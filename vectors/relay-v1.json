@@ -14,7 +14,7 @@
     "managed record: domain \"Salarium managed address record v1\", payload = Borsh(body) with body = (binding, relay, issued_at u64, nonce [u8; 16], signer)",
     "managed ack: domain \"Salarium managed mailbox ack v1\", payload = Borsh(account [20], msg_id String, at u64, signer)",
     "browser grant (09-relay §10.8): Borsh(version u8, network [32], account [20], authority, keys, phone DeviceKey, issued_at u64); authority = tag 0 Plain(KeyBinding, DeviceCert) | tag 1 Managed(ManagedBinding); keys = (messaging_secret [32], vault_key [32], grain_secret [32]); DeviceKey = tag 0 Ed25519 [32] | tag 1 P256 [33]; carried as the plaintext of a link payload",
-    "sign request: Borsh(sid [16], network [32], account [20], device [32], expires_at u64, op); op = tag 0 Transfer(to String, asset u8, amount u64, memo String, sealed bool); commit = BLAKE3 derive_key(\"Salarium sign request v1\", Borsh(request)); QR = \"salarium-sign:1:\" ‖ base64url(sid) ‖ \":\" ‖ base64url(commit)",
+    "sign request: Borsh(sid [16], network [32], account [20], device [32], expires_at u64, op); op = tag 0 Transfer(to String, amount u64, memo String, sealed bool) — SALT alone, the amount in base units, a billionth of a SALT each; commit = BLAKE3 derive_key(\"Salarium sign request v1\", Borsh(request)); QR = \"salarium-sign:1:\" ‖ base64url(sid) ‖ \":\" ‖ base64url(commit)",
     "own-device frame: Borsh(account [20], at u64, body, signer DeviceKey, signature [64]); body = 0 SignFetch(sid, commit) | 1 SignRequest(request) | 2 SignAck(sid, commit) | 3 SignResult(sid, commit, outcome u8, tx Option<[32]>, reason String) | 4 SignCancel(sid, commit) | 5 Renew(DeviceCert) | 6 Rekey(device [32], sealed Vec<u8>) | 7 Unlink(device [32]) | 8 SignGot(sid, commit) | 9 AppOp(op String); the signature is the signer's over BLAKE3 derive_key(\"Salarium own device frame v1\", Borsh of the fields before it): Ed25519, or ECDSA P-256 over SHA-256 of it as r ‖ s with a low s",
     "sync payload: E ‖ XChaCha20-Poly1305(key, nonce = 24 zero bytes, aad = account id) of the frame, sealed to the account's messaging key M: key = BLAKE3 derive_key(\"Salarium own device seal v1\", S ‖ E ‖ M); sent as base64url",
     "rekey payload: Borsh(authority, keys), sealed like the link payload to the browser's box key Q (its link QR's X25519 key) with key = BLAKE3 derive_key(\"Salarium rekey payload v1\", S ‖ E ‖ Q) and aad = account id ‖ device key",
@@ -243,16 +243,15 @@
     {
       "account_hex": "b3649dd3c56c9258e0de11871e95b43ff9714327",
       "amount": 1500000000,
-      "asset": 0,
-      "commit_hex": "2e327510538260aefa1f917433437a29374a103b9db18462f4944b82fae538c5",
+      "commit_hex": "572ccee2a565d86b63d6059b5f13b7b90640aba5cc21d536822d9393473231ec",
       "device_key_hex": "a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0",
-      "encoded_hex": "919191919191919191919191919191910101010101010101010101010101010101010101010101010101010101010101b3649dd3c56c9258e0de11871e95b43ff9714327a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0202b53c4a001000000100000006473616c743171726563697069656e7400002f6859000000000d000000d0b7d0b020d0bed0b1d0b5d0b401",
+      "encoded_hex": "919191919191919191919191919191910101010101010101010101010101010101010101010101010101010101010101b3649dd3c56c9258e0de11871e95b43ff9714327a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0202b53c4a001000000100000006473616c743171726563697069656e74002f6859000000000d000000d0b7d0b020d0bed0b1d0b5d0b401",
       "expires_at": 1790000180000,
       "kind": "sign_request",
       "memo": "за обед",
       "name": "sign request for a transfer",
       "network_hex": "0101010101010101010101010101010101010101010101010101010101010101",
-      "qr": "salarium-sign:1:kZGRkZGRkZGRkZGRkZGRkQ:LjJ1EFOCYK76H5F0M0N6KTdKEDudsYRi9JRLgvrlOMU",
+      "qr": "salarium-sign:1:kZGRkZGRkZGRkZGRkZGRkQ:VyzO4qVl2Gtj1gWbXxO3uQZAq6XMIdU2gi2Tk0cyMew",
       "sealed": true,
       "sid_hex": "91919191919191919191919191919191",
       "to": "dsalt1qrecipient"
@@ -260,28 +259,28 @@
     {
       "account_hex": "b3649dd3c56c9258e0de11871e95b43ff9714327",
       "at": 1790000001000,
-      "encoded_hex": "b3649dd3c56c9258e0de11871e95b43ff9714327e86f50c4a001000001919191919191919191919191919191910101010101010101010101010101010101010101010101010101010101010101b3649dd3c56c9258e0de11871e95b43ff9714327a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0202b53c4a001000000100000006473616c743171726563697069656e7400002f6859000000000d000000d0b7d0b020d0bed0b1d0b5d0b40100a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0414defca4deb76c2e8002195c29b2cc2bf6217111fa5d89e2aa878962a756e442ffc0e9f95c1f48cbaab31001ad350ed627ecaeb07bc8136990b56b348a83909",
+      "encoded_hex": "b3649dd3c56c9258e0de11871e95b43ff9714327e86f50c4a001000001919191919191919191919191919191910101010101010101010101010101010101010101010101010101010101010101b3649dd3c56c9258e0de11871e95b43ff9714327a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0202b53c4a001000000100000006473616c743171726563697069656e74002f6859000000000d000000d0b7d0b020d0bed0b1d0b5d0b40100a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0fd91f4f40d0d577adba0f945d0d47526a963ad1015d862b5f970ed9793d87e28f82945201534c4ac547da9ec2fd31d6758903689259316a2e1bd36aac8772a06",
       "ephemeral_secret_hex": "8383838383838383838383838383838383838383838383838383838383838383",
       "kind": "own_frame",
       "messaging_secret_hex": "2323232323232323232323232323232323232323232323232323232323232323",
       "name": "sign request frame by the browser",
-      "signature_hex": "414defca4deb76c2e8002195c29b2cc2bf6217111fa5d89e2aa878962a756e442ffc0e9f95c1f48cbaab31001ad350ed627ecaeb07bc8136990b56b348a83909",
+      "signature_hex": "fd91f4f40d0d577adba0f945d0d47526a963ad1015d862b5f970ed9793d87e28f82945201534c4ac547da9ec2fd31d6758903689259316a2e1bd36aac8772a06",
       "signer_hex": "00a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0",
       "signer_private_key_hex": "2222222222222222222222222222222222222222222222222222222222222222",
-      "sync_payload": "JaSfnHV0lAcE7mDaEDlnNlLwkOl0slSJPfafGfKYmnpN0ox3hvhYpQuN41m1IyCbB4j-z5BLoTrzYsnZEXg4x2dOQCKvYiQFzHW7KTBq4uBq4zepNubyuMI8y6wzizywUq5MzFUX1vP8VL9yVJiWcMTrdoSGGlCKe-ZEEfKIzkMyFm38VPOScX-LI4TtjvmcG1g-bzA6rfpMTNF_SP01d79EabJr_yoy97UH6r-19ujgditCaI3feE_zuLFjhDGTMaDt0mTChPY12OQfOIYzZr6fT4VwWf4tARFBe20XAers-41auiqiwWJ3INTnf0b2QAjNqdw0xmTxzgIbmtTDim6QXzddmgByGA3PExd5-ghSGGBlrRQAZIHOYWfB0BdYiMeLYuv_rEpMc5mLyVQ7bY_ZXsHWD6rPaYnkcHAqDN-44YwWqukdmkFe"
+      "sync_payload": "JaSfnHV0lAcE7mDaEDlnNlLwkOl0slSJPfafGfKYmnpN0ox3hvhYpQuN41m1IyCbB4j-z5BLoTrzYsnZEXg4x2dOQCKvYiQFzHW7KTBq4uBq4zepNubyuMI8y6wzizywUq5MzFUX1vP8VL9yVJiWcMTrdoSGGlCKe-ZEEfKIzkMyFm38VPOScX-LI4TtjvmcG1g-bzA6rfpMTNF_SP01d79EabJr_yoy97UH6r-19ujgditCaI3feE_zuLFjhDG8dpG00mTCifs12DR4X-ajltDxLuQVPJqYALF7RDyZHNQ1VFv2Fw5TxlzGTIBZ4m-Z3H6gLx04p5Wlw9KigRODNmKJF8453xacEmYT3BB9Pc8_fzogQhHyb8dyZ97vWrZd0B9MYDbQZYR7xmvDipqvx6wOevwqdJVNVrAVKWM03nQI1nyeqabkgy4"
     },
     {
       "account_hex": "b3649dd3c56c9258e0de11871e95b43ff9714327",
       "at": 1790000002000,
-      "encoded_hex": "b3649dd3c56c9258e0de11871e95b43ff9714327d07350c4a001000003919191919191919191919191919191912e327510538260aefa1f917433437a29374a103b9db18462f4944b82fae538c5000177777777777777777777777777777777777777777777777777777777777777770000000001020217e617f0b6443928278f96999e69a23a4f2c152bdf6d6cdf66e5b80282d4edcda9fab20f1f9c50a2f67c1d8704eb842b7cd7343253bc031ce28d462e8de78b3ab329a10edb3c7c33ea9dfd54de58a7fe8db3be329f5f2cdc970065fa6a552c",
+      "encoded_hex": "b3649dd3c56c9258e0de11871e95b43ff9714327d07350c4a00100000391919191919191919191919191919191572ccee2a565d86b63d6059b5f13b7b90640aba5cc21d536822d9393473231ec000177777777777777777777777777777777777777777777777777777777777777770000000001020217e617f0b6443928278f96999e69a23a4f2c152bdf6d6cdf66e5b80282d4edf24558c01648126064fc9359cd05d51e51530c7a4668a4ecf66876c21d36ba3d2e06292a0c0a50bcd9336fb439dd79060a8919eab8ff75ea602560764fa9bb12",
       "ephemeral_secret_hex": "8383838383838383838383838383838383838383838383838383838383838383",
       "kind": "own_frame",
       "messaging_secret_hex": "2323232323232323232323232323232323232323232323232323232323232323",
       "name": "sign result frame by the phone",
-      "signature_hex": "cda9fab20f1f9c50a2f67c1d8704eb842b7cd7343253bc031ce28d462e8de78b3ab329a10edb3c7c33ea9dfd54de58a7fe8db3be329f5f2cdc970065fa6a552c",
+      "signature_hex": "f24558c01648126064fc9359cd05d51e51530c7a4668a4ecf66876c21d36ba3d2e06292a0c0a50bcd9336fb439dd79060a8919eab8ff75ea602560764fa9bb12",
       "signer_hex": "01020217e617f0b6443928278f96999e69a23a4f2c152bdf6d6cdf66e5b80282d4ed",
       "signer_private_key_hex": "1111111111111111111111111111111111111111111111111111111111111111",
-      "sync_payload": "JaSfnHV0lAcE7mDaEDlnNlLwkOl0slSJPfafGfKYmnpN0ox3hvhYpQuN41m1IyCbB4j-z6hXoTrzYsnZE3g4x2dOQCKvYiQFzHW7KTBF0ZR7sbTImR3sKLcOidcbvXehaDL8STbiQ7l_r1tLkCvzmmBZbWGpjfnsi4-m0roGyHdiwYAu1_6CX4jTraZiJaO2D_338xGGLeQ_rhjCSeFHXNn93IgNZWQe4p7Ih9Nq9H45GN2n9DIT4ZSMzkhdUsfvA0-wOeDp-CwB6rdzjEphyygPEtMr1p2woR863bTQkRBIL3z7SCzzX_ZRGkJWgG9h3Za1gwkunHPibCTou05nmeABd18_"
+      "sync_payload": "JaSfnHV0lAcE7mDaEDlnNlLwkOl0slSJPfafGfKYmnpN0ox3hvhYpQuN41m1IyCbB4j-z6hXoTrzYsnZE3g4x2dOQCKvYiQFzHW7KTA8zy-JR1NwXIQlvFhi2RqLjH0a9mNsGGKU-mFuEoxCuSvzmmBZbWGpjfnsi4-m0roGyHdiwYAu1_6CX4jTraZiJaO2D_338xGGLeQ_rhjCSeFHXNn93IgNZWQe4p7Ih9Nq9H45GN2n9A3_Q-aVmcZtlM0ARwWxB3qT1_dPnoxrY6DrMKw8qY6dwiiwKh3rsXQ6SOIBQn_a6dj39aLbemiQPN0BziN2bTfp2C-0ZDU-CpIkBhjReRUG"
     },
     {
       "account_hex": "b3649dd3c56c9258e0de11871e95b43ff9714327",
