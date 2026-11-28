@@ -18,8 +18,8 @@
     "own-device frame: Borsh(account [20], at u64, body, signer DeviceKey, signature [64]); body = 0 SignFetch(sid, commit) | 1 SignRequest(request) | 2 SignAck(sid, commit) | 3 SignResult(sid, commit, outcome u8, tx Option<[32]>, reason String) | 4 SignCancel(sid, commit) | 5 Renew(DeviceCert) | 6 Rekey(device [32], sealed Vec<u8>) | 7 Unlink(device [32]) | 8 SignGot(sid, commit) | 9 AppOp(op String); the signature is the signer's over BLAKE3 derive_key(\"Salarium own device frame v1\", Borsh of the fields before it): Ed25519, or ECDSA P-256 over SHA-256 of it as r ‖ s with a low s",
     "sync payload: E ‖ XChaCha20-Poly1305(key, nonce = 24 zero bytes, aad = account id) of the frame, sealed to the account's messaging key M: key = BLAKE3 derive_key(\"Salarium own device seal v1\", S ‖ E ‖ M); sent as base64url",
     "rekey payload: Borsh(authority, keys), sealed like the link payload to the browser's box key Q (its link QR's X25519 key) with key = BLAKE3 derive_key(\"Salarium rekey payload v1\", S ‖ E ‖ Q) and aad = account id ‖ device key",
-    "account profile (09-relay §1.5): SignedProfile = Borsh(profile, signature [64]); profile = (version u8 = 1, account [20], first_name String, last_name String, issued_at u64, signer); signer = tag 0 Key(account_key [32], device Option<cert>) | tag 1 Managed(seq u32, managed signer); signature over BLAKE3 derive_key(\"Salarium profile v1\", Borsh(profile)) by the account key, the certificate's device (a phone), a root or a device of the log (not a browser): Ed25519, or ECDSA P-256 over SHA-256 of it as r ‖ s with a low s; at most 1 024 bytes encoded; frames carry it as base64url",
-    "kind 6 account (salarium/specs/04-kind6-relays.md): its signing device signs EIP-712 typed data under EIP712Domain(string name,string version,uint256 chainId,bytes32 salt) = (\"Salarium\", \"1\", the chain id, the genesis hash), the digest keccak256(0x19 ‖ 0x01 ‖ separator ‖ hashStruct), as a 64-byte EIP-2098 compact signature r ‖ (yParity · 2^255 + s) with a low s, recovering the account's address; ethereum enrollment = Borsh(account [20], messaging_key [32], key_epoch u32, devices_after u64, device_key [32], kind u8, issued_at u64, expires_at u64, signature [64]) of SalariumDevice, one signature for the device and the epoch's messaging key; ethereum record = Borsh(body, signature [64]) with body = (enrollment, relay, issued_at u64, nonce [u8; 16]), signed by the enrollment's device under \"Salarium ethereum address record v2\"; ethereum ack = Borsh(account [20], msg_id String, at u64, enrollment, signature [64]) by the device under \"Salarium ethereum mailbox ack v2\"; vault item signer tag 3 ‖ enrollment with the account id in the owner's slot; profile signer tag 2 Ethereum(account [20], Option<enrollment>): the account's SalariumProfile typed data when no enrollment; with one, the enrolled phone's signature over the profile's own message, as a certified device's (a browser signs none)",
+    "account profile (09-relay §1.5): SignedProfile = Borsh(profile, signature [64]); profile = (version u8 = 1, account [20], first_name String, last_name String, issued_at u64, signer); signer = tag 0 Key(account_key [32], device Option<cert>) | tag 1 Managed(seq u32, managed signer); signature over BLAKE3 derive_key(\"Salarium profile v1\", Borsh(profile)) by the account key, the certificate's device (a phone), a root or a device of the log (not a browser): Ed25519, or ECDSA P-256 over SHA-256 of it as r ‖ s with a low s; at most 1 024 bytes encoded; frames carry it as base64url; version 2 (32-images §5.3) is version 1's bytes and then avatar Option<[32]>; version 3 (09-relay §1.5) is version 2's and then the name its account is shown by: name [32], label Option<[32]> — each a name as the kernel writes it, its characters then zeros —, written `@name` or `@label.name`. A relay checks their forms alone (`profile_shown_form`); a reader shows the name only by what it proved (`profile_shown`): with no label the name's record, held by the account; with one the reading of the zone's record at the label (zones-v1.json `readings`), standing and leading to the account",
+    "kind 6 account (salarium/specs/04-kind6-relays.md): its signing device signs EIP-712 typed data under EIP712Domain(string name,string version,uint256 chainId,bytes32 salt) = (\"Salarium\", \"1\", the chain id, the genesis hash), the digest keccak256(0x19 ‖ 0x01 ‖ separator ‖ hashStruct) — a profile's of SalariumProfile, and of SalariumNamedProfile(address account,uint8 version,string firstName,string lastName,uint64 issuedAt,bool hasAvatar,bytes32 avatar,string name,string label) where it names what its account is shown by, the label's characters none where it names no label —, as a 64-byte EIP-2098 compact signature r ‖ (yParity · 2^255 + s) with a low s, recovering the account's address; ethereum enrollment = Borsh(account [20], messaging_key [32], key_epoch u32, devices_after u64, device_key [32], kind u8, issued_at u64, expires_at u64, signature [64]) of SalariumDevice, one signature for the device and the epoch's messaging key; ethereum record = Borsh(body, signature [64]) with body = (enrollment, relay, issued_at u64, nonce [u8; 16]), signed by the enrollment's device under \"Salarium ethereum address record v2\"; ethereum ack = Borsh(account [20], msg_id String, at u64, enrollment, signature [64]) by the device under \"Salarium ethereum mailbox ack v2\"; vault item signer tag 3 ‖ enrollment with the account id in the owner's slot; profile signer tag 2 Ethereum(account [20], Option<enrollment>): the account's SalariumProfile typed data when no enrollment; with one, the enrolled phone's signature over the profile's own message, as a certified device's (a browser signs none)",
     "profile names: first_name 1–64 (0–64 in version 2 with an empty last_name: a photo without a name, or the empty profile that clears the ones before it; vectors/images-v1.json `profiles`) and last_name 0–64 Unicode scalar values; in NFC; refused: Cc, Cf (connect-v1.json's list), U+2028, U+2029, private use (U+E000–U+F8FF, U+F0000–U+FFFFD, U+100000–U+10FFFD); no White_Space (U+0009–000D, U+0020, U+0085, U+00A0, U+1680, U+2000–200A, U+2028, U+2029, U+202F, U+205F, U+3000) first or last; not starting with @; `profile_name` vectors say which texts each field takes",
     "vault items are relay-vault-v1.json's (10-storage §12): an item names its account by the address's 20 bytes, and a key's account's signer carries the key that makes it"
   ],
@@ -551,6 +551,425 @@
       "text_hex": "5a6fc3ab"
     },
     {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "address": "dsalt1q2r0yefc2zy9cer8mgl80x7fd2cgx9rxqqag6nu",
+      "encoded_hex": "0350de4ca70a110b8c8cfb47cef3792d5610628cc004000000416e6e6100000000b0a250c4a001000000d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c97787370000616e6e610000000000000000000000000000000000000000000000000000000000db188010eb282e5f473f2fea3fd764f1f6e9c2bc15a2da632716efed02a35042a28d263c9a39f91acfdae1f84a528f0a9cb0a73856e1dcdb2bb6f03a7e8ba70e",
+      "first_name": "Anna",
+      "issued_at": 1790000014000,
+      "kind": "profile_v3",
+      "last_name": "",
+      "message_hex": "cfabc28378a959d8b26e0664c1f8e3ade8ca066756d1bd5065e6cec28bab988d",
+      "name": "profile that names the name its account is shown by",
+      "profile_b64": "A1DeTKcKEQuMjPtHzvN5LVYQYozABAAAAEFubmEAAAAAsKJQxKABAAAA0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzcAAGFubmEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANsYgBDrKC5fRz8v6j_XZPH26cK8FaLaYycW7-0Co1BCoo0mPJo5-RrP2uH4SlKPCpywpzhW4dzbK7bwOn6Lpw4",
+      "shown": {
+        "label": null,
+        "name": "anna",
+        "written": "@anna"
+      },
+      "signature_hex": "db188010eb282e5f473f2fea3fd764f1f6e9c2bc15a2da632716efed02a35042a28d263c9a39f91acfdae1f84a528f0a9cb0a73856e1dcdb2bb6f03a7e8ba70e",
+      "signer": {
+        "key": "account",
+        "private_key_hex": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "signer_hex": "00d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c977873700",
+      "version": 3
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "address": "dsalt1q2r0yefc2zy9cer8mgl80x7fd2cgx9rxqqag6nu",
+      "encoded_hex": "0350de4ca70a110b8c8cfb47cef3792d5610628cc0000000000000000098a650c4a001000000d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737000061636d650000000000000000000000000000000000000000000000000000000001616e6e610000000000000000000000000000000000000000000000000000000092b44e7897ca552139bbe338b5061fdbbd653dbfc9e6d59ef147c4131874252056b43240bb8c0d1ebd82a31c189d01391430a3c43d9f5492cb2d4f4c86b7860c",
+      "first_name": "",
+      "issued_at": 1790000015000,
+      "kind": "profile_v3",
+      "last_name": "",
+      "message_hex": "a92b3749149f5daac0cb9317585ed9c68e02c8c9adfe0e0756a9ec5e6582dc39",
+      "name": "profile shown by a label under a name, with no names of its own",
+      "profile_b64": "A1DeTKcKEQuMjPtHzvN5LVYQYozAAAAAAAAAAACYplDEoAEAAADQSrIydCu0qzoTaL1GFeTm0CJKtxoBa6-FIKMyyXeHNwAAYWNtZQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABYW5uYQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACStE54l8pVITm74zi1Bh_bvWU9v8nm1Z7xR8QTGHQlIFa0MkC7jA0evYKjHBidATkUMKPEPZ9UksstT0yGt4YM",
+      "shown": {
+        "label": "anna",
+        "name": "acme",
+        "written": "@anna.acme"
+      },
+      "signature_hex": "92b44e7897ca552139bbe338b5061fdbbd653dbfc9e6d59ef147c4131874252056b43240bb8c0d1ebd82a31c189d01391430a3c43d9f5492cb2d4f4c86b7860c",
+      "signer": {
+        "key": "account",
+        "private_key_hex": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "signer_hex": "00d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c977873700",
+      "version": 3
+    },
+    {
+      "kind": "profile_shown_form",
+      "label_hex": null,
+      "name": "a name",
+      "name_hex": "616e6e6100000000000000000000000000000000000000000000000000000000",
+      "well_formed": true
+    },
+    {
+      "kind": "profile_shown_form",
+      "label_hex": null,
+      "name": "a name of 32 characters",
+      "name_hex": "6132333435363738393031323334353637383930313233343536373839303132",
+      "well_formed": true
+    },
+    {
+      "kind": "profile_shown_form",
+      "label_hex": "616e6e6100000000000000000000000000000000000000000000000000000000",
+      "name": "a label under a name",
+      "name_hex": "61636d6500000000000000000000000000000000000000000000000000000000",
+      "well_formed": true
+    },
+    {
+      "kind": "profile_shown_form",
+      "label_hex": "73616c617269756d000000000000000000000000000000000000000000000000",
+      "name": "a label of a word a name may not be: a label's reserved words are none",
+      "name_hex": "61636d6500000000000000000000000000000000000000000000000000000000",
+      "well_formed": true
+    },
+    {
+      "kind": "profile_shown_form",
+      "label_hex": null,
+      "name": "no name: thirty-two zeros",
+      "name_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "well_formed": false
+    },
+    {
+      "kind": "profile_shown_form",
+      "label_hex": null,
+      "name": "a digit first",
+      "name_hex": "31616e6e61000000000000000000000000000000000000000000000000000000",
+      "well_formed": false
+    },
+    {
+      "kind": "profile_shown_form",
+      "label_hex": null,
+      "name": "an upper case letter",
+      "name_hex": "416e6e6100000000000000000000000000000000000000000000000000000000",
+      "well_formed": false
+    },
+    {
+      "kind": "profile_shown_form",
+      "label_hex": null,
+      "name": "two underscores together",
+      "name_hex": "616e5f5f6e610000000000000000000000000000000000000000000000000000",
+      "well_formed": false
+    },
+    {
+      "kind": "profile_shown_form",
+      "label_hex": null,
+      "name": "an underscore last",
+      "name_hex": "616e6e615f000000000000000000000000000000000000000000000000000000",
+      "well_formed": false
+    },
+    {
+      "kind": "profile_shown_form",
+      "label_hex": null,
+      "name": "a zero byte inside",
+      "name_hex": "616e006e61000000000000000000000000000000000000000000000000000000",
+      "well_formed": false
+    },
+    {
+      "kind": "profile_shown_form",
+      "label_hex": null,
+      "name": "a byte after the zeros",
+      "name_hex": "616e6e6100000000000000000000000000000000000000000000000000000061",
+      "well_formed": false
+    },
+    {
+      "kind": "profile_shown_form",
+      "label_hex": null,
+      "name": "a dot inside: a label is a field of its own",
+      "name_hex": "616e6e612e61636d650000000000000000000000000000000000000000000000",
+      "well_formed": false
+    },
+    {
+      "kind": "profile_shown_form",
+      "label_hex": "31616e6e61000000000000000000000000000000000000000000000000000000",
+      "name": "a label with a digit first",
+      "name_hex": "61636d6500000000000000000000000000000000000000000000000000000000",
+      "well_formed": false
+    },
+    {
+      "kind": "profile_shown_form",
+      "label_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "name": "a label of no characters",
+      "name_hex": "61636d6500000000000000000000000000000000000000000000000000000000",
+      "well_formed": false
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a name whose record the account holds",
+      "reading": null,
+      "record": {
+        "owner_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0"
+      },
+      "shown": {
+        "label": null,
+        "name": "anna",
+        "written": "@anna"
+      },
+      "shows": true
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a name whose record of protocol version 4's form the account holds",
+      "reading": null,
+      "record": {
+        "owner_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0"
+      },
+      "shown": {
+        "label": null,
+        "name": "anna",
+        "written": "@anna"
+      },
+      "shows": true
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a name another account holds: sold, or never the account's",
+      "reading": null,
+      "record": {
+        "owner_hex": "2222222222222222222222222222222222222222"
+      },
+      "shown": {
+        "label": null,
+        "name": "anna",
+        "written": "@anna"
+      },
+      "shows": false
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a name released",
+      "reading": null,
+      "record": {
+        "released": 1790000000000
+      },
+      "shown": {
+        "label": null,
+        "name": "anna",
+        "written": "@anna"
+      },
+      "shows": false
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a name nobody holds",
+      "reading": null,
+      "record": null,
+      "shown": {
+        "label": null,
+        "name": "anna",
+        "written": "@anna"
+      },
+      "shows": false
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a name alone is shown by its record, whatever a zone's record says",
+      "reading": {
+        "count": 7,
+        "reading": "stands",
+        "target": {
+          "account": "0x50de4ca70a110b8c8cfb47cef3792d5610628cc0"
+        },
+        "until": 0
+      },
+      "record": null,
+      "shown": {
+        "label": null,
+        "name": "anna",
+        "written": "@anna"
+      },
+      "shows": false
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a label whose record stands and leads to the account",
+      "reading": {
+        "count": 7,
+        "reading": "stands",
+        "target": {
+          "account": "0x50de4ca70a110b8c8cfb47cef3792d5610628cc0"
+        },
+        "until": 0
+      },
+      "record": null,
+      "shown": {
+        "label": "anna",
+        "name": "acme",
+        "written": "@anna.acme"
+      },
+      "shows": true
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a label under a name another holds: the zone's record alone is asked",
+      "reading": {
+        "count": 7,
+        "reading": "stands",
+        "target": {
+          "account": "0x50de4ca70a110b8c8cfb47cef3792d5610628cc0"
+        },
+        "until": 0
+      },
+      "record": {
+        "owner_hex": "2222222222222222222222222222222222222222"
+      },
+      "shown": {
+        "label": "anna",
+        "name": "acme",
+        "written": "@anna.acme"
+      },
+      "shows": true
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a label that leads to another account",
+      "reading": {
+        "count": 7,
+        "reading": "stands",
+        "target": {
+          "account": "0x2222222222222222222222222222222222222222"
+        },
+        "until": 0
+      },
+      "record": null,
+      "shown": {
+        "label": "anna",
+        "name": "acme",
+        "written": "@anna.acme"
+      },
+      "shows": false
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a label that leads to a key",
+      "reading": {
+        "count": 7,
+        "reading": "stands",
+        "target": {
+          "key": "0x3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        "until": 0
+      },
+      "record": null,
+      "shown": {
+        "label": "anna",
+        "name": "acme",
+        "written": "@anna.acme"
+      },
+      "shows": false
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a label that leads to another name, though the account holds that name",
+      "reading": {
+        "count": 7,
+        "reading": "stands",
+        "target": {
+          "name": "anna"
+        },
+        "until": 0
+      },
+      "record": {
+        "owner_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0"
+      },
+      "shown": {
+        "label": "anna",
+        "name": "acme",
+        "written": "@anna.acme"
+      },
+      "shows": false
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a label withdrawn or lapsed",
+      "reading": {
+        "count": 8,
+        "reading": "nothing"
+      },
+      "record": null,
+      "shown": {
+        "label": "anna",
+        "name": "acme",
+        "written": "@anna.acme"
+      },
+      "shows": false
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "an answer of another naming",
+      "reading": {
+        "reading": "another"
+      },
+      "record": null,
+      "shown": {
+        "label": "anna",
+        "name": "acme",
+        "written": "@anna.acme"
+      },
+      "shows": false
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a record the zone did not sign",
+      "reading": {
+        "reading": "unsigned"
+      },
+      "record": null,
+      "shown": {
+        "label": "anna",
+        "name": "acme",
+        "written": "@anna.acme"
+      },
+      "shows": false
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a record below the count the reader holds",
+      "reading": {
+        "reading": "below"
+      },
+      "record": null,
+      "shown": {
+        "label": "anna",
+        "name": "acme",
+        "written": "@anna.acme"
+      },
+      "shows": false
+    },
+    {
+      "account_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0",
+      "kind": "profile_shown",
+      "name": "a label nobody answered for, though the account holds the name",
+      "reading": null,
+      "record": {
+        "owner_hex": "50de4ca70a110b8c8cfb47cef3792d5610628cc0"
+      },
+      "shown": {
+        "label": "anna",
+        "name": "acme",
+        "written": "@anna.acme"
+      },
+      "shows": false
+    },
+    {
       "account_hex": "db6359d005dfa080db00d78ef08d9b0305293e94",
       "address_salt": "dsalt1qmd34n5q9m7sgpkcq6780prvmqvzjj055czdqaf",
       "chain_id": 23066,
@@ -621,6 +1040,18 @@
       "name": "the profile by the signing device",
       "profile_b64": "AdtjWdAF36CA2wDXjvCNmwMFKT6UBAAAAEFubmEAAAAAoHtQxKABAAAC22NZ0AXfoIDbANeO8I2bAwUpPpQA_Hy24U0DhQKZV7FpUu5zUXa-JkecNGJt6biTURGY5DXGJ6k4JuiDLjPoMeHcjm21kgnFD1pYptkIGc0uWqpEog",
       "signature_hex": "fc7cb6e14d0385029957b16952ee735176be26479c34626de9b893511198e435c627a93826e8832e33e831e1dc8e6db59209c50f5a58a6d90819cd2e5aaa44a2"
+    },
+    {
+      "digest_hex": "5f2f4375dadc64c22ca61462a4ce873f309cafc6688bcacc75ddd39c2e55e03a",
+      "encoded_hex": "03db6359d005dfa080db00d78ef08d9b0305293e9404000000416e6e6100000000708350c4a001000002db6359d005dfa080db00d78ef08d9b0305293e94000061636d650000000000000000000000000000000000000000000000000000000001616e6e6100000000000000000000000000000000000000000000000000000000bfcb326ee2398d341f9649b88b4d35cb6b9d4baa23e93033d4ef9f00b6c2a92b99b1e8a9dd8a0cb18c5c691e4c4767fd1122748f8b609fb658489eac0b6e47fe",
+      "kind": "ethereum_profile_v3",
+      "name": "the profile by the signing device that names what its account is shown by, SalariumNamedProfile",
+      "profile_b64": "A9tjWdAF36CA2wDXjvCNmwMFKT6UBAAAAEFubmEAAAAAcINQxKABAAAC22NZ0AXfoIDbANeO8I2bAwUpPpQAAGFjbWUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWFubmEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAv8sybuI5jTQflkm4i001y2udS6oj6TAz1O-fALbCqSuZseip3YoMsYxcaR5MR2f9ESJ0j4tgn7ZYSJ6sC25H_g",
+      "shown": {
+        "label": "anna",
+        "name": "acme"
+      },
+      "signature_hex": "bfcb326ee2398d341f9649b88b4d35cb6b9d4baa23e93033d4ef9f00b6c2a92b99b1e8a9dd8a0cb18c5c691e4c4767fd1122748f8b609fb658489eac0b6e47fe"
     },
     {
       "avatar_hex": "7777777777777777777777777777777777777777777777777777777777777777",

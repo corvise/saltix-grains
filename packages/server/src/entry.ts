@@ -18,7 +18,7 @@ const ENTRY: Readonly<Record<NetworkName, string>> = {
   mainnet: "",
   testnet: "",
   devnet:
-    "lpPpdDF1SXwQ/jK4qLFaG0dDj5oRT9R6D9zZEPPl8/RSvDTY/IXn9g0Yl838Uhoisk0XqPEueCM4jkKxBNc9lu6XRLKnZ1qykEY7BhIltJHoqz+XnEZ/zEmJZ2pV72kOUKnOaW5wJFcanKjzhpBmqSS2Hk8IaNFjD0At/+cIJ7fpajnTPnH97ZEbOQF4dCX7koCp7p0Itc2kgGCfV6viLpnyr+qvHbIF37ynPIwNcsvIda8I3NE9bGZuRWKcIliEFzQ8cAv9znSDekFgXR/B9UrX8Keq+wkKL8L9qvSkVs3mtbCvhRHNMRExJfqtyto60g1/fVbyWC70v8ukjE/qfARULzAvFPOHP0lqcmzlnF0pfcq9UA==",
+    "lpPpdDF1SXwQ/jK4qLFaG0dDj5oRT9R6D9zZEPPl8/RSvDTY/IXn9g0Yl838Uhoisk0XqPEueCM4jkKxBNc9lu6XRLKnZ1qykEY7BhIltJHoqz+XnEZ/zEmJZ2pV72kOUKnOaWt8P0Afhrf+hJBjqCq/HUwIbstvHkEs/bJUKrTpPGqDZXzw5ZQdbVJ1dHz+kN6g55IKtsjz0zXKWffhLc/zqruoH+IB0LLwPN4GLMmeIvoJ2II/O18TQWLVN1iTHSgjdQfr0nOCYF5nXRPI9knX9r2m7gYDecau+qb2A5qzuu3y2k7DMhU2Iar7m4s41AtxJgyrCnvx6Z+nik+9fFYEfWsnQfSHaBlqcW+3kwdyJsvuVaU=",
 };
 
 /** By network: the genesis hash (hex) of the network `ENTRY` serves; empty where this release knows none. */
