@@ -47,7 +47,7 @@ shows a QR code for 2 minutes and then a new one, with a new slot and keys, leav
 
 ```text
 salarium-connect:1:<relay node key>:<sid>:<Q>:<P>:<origin>:<name>
-https://salarium.io/connect#salarium-connect:1:…        the same text after the #, for a page on the phone itself
+https://saltix.io/connect#salarium-connect:1:…          Saltix's link: the same text after the #, for a page on the phone itself
 ```
 
 - Every value is base64url without padding: the relay's node key, `sid`, `Q` and `P` are 32 bytes each; `origin` and
@@ -58,8 +58,9 @@ https://salarium.io/connect#salarium-connect:1:…        the same text after th
 - `name` is what the page calls itself, 1 to 40 bytes. Refused: Unicode's `Cc` and `Cf` characters (the bidirectional
   controls among them) and the line and paragraph separators (U+2028, U+2029). `vectors/connect-v1.json` lists the
   refused characters and an offer refused for each rule.
-- The link is exactly `https://salarium.io/connect#` and the text: the fragment never reaches a server, so whoever serves
-  that page learns nothing of the offer.
+- The text is the network's; the link is the wallet's (19-connect §17.4). Saltix's is exactly `https://saltix.io/connect#`
+  and the text — its App Link, whose page hands the offer to the app or offers the app —: the fragment never reaches a
+  server, so whoever serves that page learns nothing of the offer.
 - The wallet takes an offer only from its scanner or from that link, never from a page's script.
 
 ## 4. The wallet

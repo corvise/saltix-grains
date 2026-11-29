@@ -31,7 +31,7 @@ The site's own profile is signed once, offline, with `grain connect-profile`. Th
 2. **It shows the Sign in with Saltix button** (`signInButton`, `connect.css`).
 3. **A tap opens a session** (`createConnect(…).offer()`): the page makes a slot at a relay and fresh keys, and shows the
    offer: on a computer a QR code in a dialog titled "Saltix Connect" ("Scan with Saltix to sign in"), on a phone the link
-   `https://salarium.io/connect#salarium-connect:1:…` ("Open Saltix"), which opens Saltix. An offer nobody scanned is
+   `https://saltix.io/connect#salarium-connect:1:…` ("Open Saltix"), Saltix's own link, which opens Saltix. An offer nobody scanned is
    replaced by itself after 2 minutes (the page's `qrLifeMs`, below), at once when a grant for it is refused after
    them.
 4. **Saltix shows its Connect sheet**: "Saltix Connect" on top, the site's host in large type and its origin in full,

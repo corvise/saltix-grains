@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- connect: **the link to Saltix on the same phone is Saltix's own** (Saltix 19-connect §17.4; [docs/protocol/connect.md](docs/protocol/connect.md)):
+  `LINK_PREFIX` is `https://saltix.io/connect#` — Saltix's App Link, whose page hands the offer to the app or offers
+  it —, where it named the network's site, which serves no such page; the offer's text stays the network's
+  (`salarium-connect:1:`). The network's vectors no longer carry a link (`offer.link`, `link_prefix`): the tests build it
+  of the SDK's own prefix.
+
 - cli, server, docs: **what a developer's coding agent is told when the network is out of reach, and a new app's first
   steps** (the same agent's remarks of 2026-11-11, after the SDK itself was brought up to the network):
   - **A release behind the network says so.** A relay that answers with another certificate than its pin is no longer

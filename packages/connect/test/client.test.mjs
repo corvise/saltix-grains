@@ -71,7 +71,7 @@ test("an offer, the wallet's notice and a grant: connected, kept, restored, disc
   const parsed = parseOffer(offer.text);
   assert.equal(parsed.origin, ORIGIN);
   assert.equal(parsed.name, "Example DEX");
-  assert.equal(offer.link, `https://salarium.io/connect#${offer.text}`);
+  assert.equal(offer.link, `https://saltix.io/connect#${offer.text}`);
   assert.match(offer.qr.svg, /^<svg [^>]*viewBox="0 0 \d+ \d+"[^>]*>.*<path d="M/);
   assert.ok(offer.qr.size > 25 && offer.qr.path.length > 100);
   assert.ok(offer.expiresAt > Date.now());

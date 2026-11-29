@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { ed25519, x25519 } from "@noble/curves/ed25519";
 import { decodeSignedProfile, encodeAddress, fromHex, policyOf, profileToJson, toHex, verifyByDeviceKey } from "@saltix/grain-server/web";
 import {
-  ConnectError, RefusalReason, b64url, checkAccount, checkAnswer, checkConfirm, checkGrant, checkSiteProfileDocument, decodeAnswer, decodeConfirm,
+  ConnectError, LINK_PREFIX, RefusalReason, b64url, checkAccount, checkAnswer, checkConfirm, checkGrant, checkSiteProfileDocument, decodeAnswer, decodeConfirm,
   decodePayload, encodeConfirm, encodeGrant, encodeLogin, encodeRefusal, encodeReply, encodeSeen, fromB64url, isAndroid, loginMessage, makeRefusal,
   offerAppLink, offerIntentLink, offerLink, offerText, openLinkPayload, parseOffer, readSiteProfile, refusalMoment, refusalReasonOf, sealLinkPayload,
 } from "../dist/index.js";
@@ -46,8 +46,8 @@ test("the offer's text and link from the session's keys", () => {
   assert.equal(toHex(offer.boxKey), s.box_public_hex);
   assert.equal(toHex(offer.page), s.page_public_hex);
   assert.equal(offerText(offer), v.offer.text);
-  assert.equal(offerLink(offer), v.offer.link);
-  assert.deepEqual(parseOffer(v.offer.link), offer);
+  assert.equal(offerLink(offer), LINK_PREFIX + v.offer.text, "Saltix's link: the offer's text after its #");
+  assert.deepEqual(parseOffer(LINK_PREFIX + v.offer.text), offer);
   assert.deepEqual(parseOffer(v.offer.text), offer);
 });
 
@@ -212,16 +212,16 @@ test("the page's refusals open for the wallet with their reason and moment, and 
 test("the link that opens Saltix keeps the page: an intent link on Android, the https link elsewhere (§14.1)", () => {
   const offer = parseOffer(v.offer.text);
   const intent = offerIntentLink(offer);
-  assert.equal(intent, `intent:${v.offer.text.slice("salarium-connect:".length)}#Intent;scheme=salarium-connect;package=io.saltix.app;S.browser_fallback_url=${encodeURIComponent(v.offer.link)};end`);
+  assert.equal(intent, `intent:${v.offer.text.slice("salarium-connect:".length)}#Intent;scheme=salarium-connect;package=io.saltix.app;S.browser_fallback_url=${encodeURIComponent(LINK_PREFIX + v.offer.text)};end`);
   assert.ok(!intent.includes("#salarium-connect"), "the offer is the intent's own URI, never its fragment");
-  assert.equal(decodeURIComponent(intent.split("S.browser_fallback_url=")[1].split(";end")[0]), v.offer.link, "without Saltix, the https link");
+  assert.equal(decodeURIComponent(intent.split("S.browser_fallback_url=")[1].split(";end")[0]), LINK_PREFIX + v.offer.text, "without Saltix, the https link");
   const android = "Mozilla/5.0 (Linux; Android 15; SM-F966B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
   const ios = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
   const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
   assert.equal(offerAppLink(offer, android), intent);
-  assert.equal(offerAppLink(offer, ios), v.offer.link);
-  assert.equal(offerAppLink(offer, mac), v.offer.link);
-  assert.equal(offerAppLink(offer, ""), v.offer.link);
+  assert.equal(offerAppLink(offer, ios), LINK_PREFIX + v.offer.text);
+  assert.equal(offerAppLink(offer, mac), LINK_PREFIX + v.offer.text);
+  assert.equal(offerAppLink(offer, ""), LINK_PREFIX + v.offer.text);
   assert.ok(isAndroid(android) && !isAndroid(ios) && !isAndroid("Androidish"));
 });
 

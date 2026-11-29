@@ -94,7 +94,7 @@ test("a slot is opened and offered with the relay's key, the page's origin and n
   assert.deepEqual(offer.relay, RELAY_KEY);
   assert.equal(offer.origin, ORIGIN);
   assert.equal(offer.name, "Example DEX");
-  assert.ok(last(h).link.startsWith("https://salarium.io/connect#salarium-connect:1:"));
+  assert.ok(last(h).link.startsWith("https://saltix.io/connect#salarium-connect:1:"));
   assert.ok(named(h, "connect_open"));
   // Telemetry names no key, slot or account.
   for (const { meta } of h.events) for (const value of Object.values(meta ?? {})) assert.ok(String(value).length < 20);

@@ -7,8 +7,9 @@ import { b64url, fromB64url } from "./codec.js";
 /** The offer's scheme: the wallet opens it (an intent, a QR code). */
 export const OFFER_SCHEME = "salarium-connect";
 export const OFFER_PREFIX = `${OFFER_SCHEME}:1:`;
-/** The link, the wallet's App Link: the offer follows the `#`, which never reaches a server. */
-export const LINK_PREFIX = "https://salarium.io/connect#";
+/** Saltix's link, its App Link (19-connect §17.4): the offer follows the `#`, which never reaches a server. The offer's
+ *  text is the network's; the link is the wallet's, and saltix.io's page hands the offer to Saltix or offers it. */
+export const LINK_PREFIX = "https://saltix.io/connect#";
 /** An offer's name at most, bytes. */
 export const MAX_NAME = 40;
 
