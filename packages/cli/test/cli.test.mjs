@@ -2,10 +2,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
-import { mkdirSync, statSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, statSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { ed25519 } from "@noble/curves/ed25519";
 import { UNOWNED, accountId, toHex, fromHex, verifyManifest } from "@saltix/grain-server";
@@ -274,6 +274,30 @@ test("lint: a page that signs in shows only its splash until the gate decides (c
   assert.deepEqual(shownBeforeSignIn('<body><section class="a" hidden data-x="1"><p>x</p></section></body>'), []);
   assert.deepEqual(shownBeforeSignIn('<body><section class="hidden"><p>x</p></section></body>'), ["<section.hidden>"], "a class named hidden hides nothing");
   assert.deepEqual(shownBeforeSignIn('<body><div title="a > b"><span>x</span></div></body>'), ["<div>"]);
+});
+
+test("a key is read from a file that is its owner's alone, or through a descriptor: a pipe is the process's own", () => {
+  const dir = scratch("grain-key-");
+  const secret = "5c".repeat(32);
+  const file = join(dir, "owner.key");
+  writeFileSync(file, secret + "\n", { mode: 0o600 });
+  assert.equal(toHex(readKey(file)), secret);
+  if (process.platform === "win32") return;
+  // A file others may read is refused, whichever of them: a key in it is no secret.
+  for (const mode of [0o640, 0o604, 0o660]) {
+    chmodSync(file, mode);
+    assert.throws(() => readKey(file), /readable by others; chmod 600 it/, mode.toString(8));
+  }
+  // A key kept elsewhere — a keychain — comes through a pipe, whose mode says nothing of who reads it: read as it
+  // is, once, and never written to a disk.
+  const read = `import(${JSON.stringify(new URL("../dist/project.js", import.meta.url).href)}).then(({ readKey }) => ` +
+    'process.stdout.write(Buffer.from(readKey("/dev/stdin")).toString("hex")))';
+  assert.equal(execFileSync("node", ["-e", read], { input: secret + "\n", stdio: ["pipe", "pipe", "pipe"] }).toString(), secret);
+  // What a pipe gives is held to a key's form as a file's text is, and nothing of it is said.
+  const refused = spawnSync("node", ["-e", read], { input: secret.slice(2), encoding: "utf8" });
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /\/dev\/stdin: 64 hex digits expected/);
+  assert.ok(!refused.stderr.includes(secret.slice(2)));
 });
 
 test("init makes a project the owner alone can sign for", () => {

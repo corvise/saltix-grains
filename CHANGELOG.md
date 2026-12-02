@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- server: **a sealed app's origin for a name with `_`** — `sealedOrigin(name)` writes each `_` as `-`, as Saltix
+  does when it serves the page (`https://space-game.grain.invalid` for `@space_game`: a host's name takes no `_`,
+  and a name no `-`, so every name has its own; [protocol/apps.md §1](docs/protocol/apps.md#1-an-app-is-a-package-and-a-record)).
+  Before it a sign-in of such an app's page named an origin its server did not expect, and was refused.
+- cli: **a key kept in a keychain or a secrets manager needs no file** — every command that takes `--key` reads it
+  through a descriptor too (`grain publish --key <(command)`, `--key /dev/fd/3`), once; nothing of it is written to a
+  disk or named on a command's line. A key file is held to its mode as before (its owner's alone).
 - server, cli: **an app's server keys and its access on the Salarium chain** (Saltix 54-apps §6, §6.1;
   [protocol/apps.md §5](docs/protocol/apps.md#5-documents)): what an app says of who serves it and who may use it is
   documents its key signs, kept by the nodes that keep it.

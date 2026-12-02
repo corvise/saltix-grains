@@ -279,6 +279,11 @@ account's.
 4. `npx grain show`: what the chain holds of the app, each fact proven — its owner, version and package, the day its
    keeping is paid through, how many keepers hold it.
 
+A key that is kept elsewhere — a keychain, a secrets manager, a CI's secret — needs no file: every command that
+takes `--key` reads it through a descriptor too, `npx grain publish --key <(your command that prints it)` (or
+`--key /dev/fd/3`), once, and nothing of it is written to a disk or named on a command's line. A key *file* must be
+its owner's alone (`chmod 600`).
+
 **How long it takes.** The chain makes a block about three times a second and a block is final at once, so a
 transaction is applied within a second or two; a first publish — two transactions, the bytes brought, the keepers
 waited for, the app opened back — takes about twenty seconds for a small page (the test network's first, on

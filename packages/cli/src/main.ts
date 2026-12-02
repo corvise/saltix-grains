@@ -248,7 +248,9 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            network's faucet: 100 SALT an address in an hour, and ten grants an
                                            hour for one computer's network; --wait until a block took the grant
 
-  --manifest F   the manifest (grain.json); --key F   a key file (owner.key): the owner's calls only when named
+  --manifest F   the manifest (grain.json); --key F   a key file (owner.key): the owner's calls only when named;
+                 a key kept in a keychain or a secrets manager comes through a descriptor, --key <(command) or
+                 --key /dev/fd/3, and is never written to a disk
   --network N    whose relays a registry command finds and goes through: devnet, Saltix's test network (the default)
   --relay R      or a relay ticket (SALARIUM-RELAY:…: grain doctor --json prints them as relays.answered wherever the
                  SDK reaches the network), or a relay you name, pinned by its certificate's

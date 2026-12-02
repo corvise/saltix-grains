@@ -22,6 +22,11 @@ const GRAIN = fromHex("77".repeat(32), 32);
 const grainKey = toHex(ed25519.getPublicKey(GRAIN));
 const ORIGIN = sealedOrigin("access");
 
+test("a sealed app's origin is its name's, each _ of a name written -: a host's name takes none", () => {
+  assert.equal(sealedOrigin("access"), "https://access.grain.invalid");
+  assert.equal(sealedOrigin("space_game_2"), "https://space-game-2.grain.invalid");
+});
+
 /** A public grain whose members are a developer, a viewer and a user (or private, with `open` false). */
 function teamChain(open = true) {
   const fake = fakeChain();

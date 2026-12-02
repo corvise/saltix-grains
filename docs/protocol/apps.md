@@ -55,8 +55,10 @@ package = H("Salarium app manifest v1", borsh(Manifest))        what the name's 
   record's count, and the record is its owner's word.
 - **Sealed**: the bundle's files — one ZIP in the form the network keeps, at most 16 MiB, at most 4 096 files, no
   comment, nothing encrypted — served by the wallet itself from an origin of its own, reaching only the manifest's
-  `connect` origins. **Hosted**: pages from the HTTPS origins the manifest names. **Chat**: no page; such an app asks
-  for notifications alone.
+  `connect` origins. That origin is `https://<name>.grain.invalid`, each `_` of the name written `-` (a host's name
+  takes no `_` and a name no `-`, so every name has its own): it is the `origin` a page's sign-in names and the one
+  origin your server answers CORS for (`sealedOrigin(name)`). **Hosted**: pages from the HTTPS origins the manifest
+  names. **Chat**: no page; such an app asks for notifications alone.
 - A manifest is at most 16 KiB, in its one encoding: one that does not encode back to its own bytes is no manifest.
 - **The SDK never encodes a manifest itself.** The chain's client makes the package of an app's words and bytes
   (`packageOf`) and checks it as every keeper checks one — the manifest's fields, the bundle's form, the icon's —,

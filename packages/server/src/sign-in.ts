@@ -23,8 +23,10 @@ export const SIGN_IN_CHALLENGES = 1024;
 /** The longest `member` taken: hex of a `SignedMemberProof`, whose Borsh is about 210 bytes. */
 const MAX_MEMBER_HEX = 1024;
 
-/** The virtual origin a wallet serves a sealed grain's page at (12-grains §8): what its sign-ins name. */
-export const sealedOrigin = (slug: string): string => `https://${slug}.grain.invalid`;
+/** The virtual origin a wallet serves a sealed app's page at (12-grains §8; an app of the chain, 54-apps §10.1): what
+ *  its sign-ins name. A host's name takes no `_` and a name of the chain no `-`, so each `_` is written `-` and every
+ *  name has an origin of its own; a registry's slug holds no `_` and is written as it is. */
+export const sealedOrigin = (slug: string): string => `https://${slug.replaceAll("_", "-")}.grain.invalid`;
 
 /** Who signed in, as `SignIns.check` found it. */
 export interface SignedIn {

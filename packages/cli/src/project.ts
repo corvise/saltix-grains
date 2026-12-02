@@ -70,10 +70,16 @@ export function readManifest(path: string): { manifest: Manifest; signed: Signed
   return { manifest: o as unknown as Manifest, signed: null };
 }
 
-/** The owner's 32-byte secret from a key file of 64 hex digits; the file must be the owner's alone. */
+/**
+ * The owner's 32-byte secret from a key file of 64 hex digits; the file must be the owner's alone. A key kept
+ * elsewhere — a keychain, a secrets manager — is given through a descriptor instead (`--key /dev/fd/3`, a shell's
+ * `--key <(command)`): a pipe is this process's own and is read once, so nothing of the key is written to a disk
+ * or named on a command's line. Only a file is held to its mode.
+ */
 export function readKey(path: string): Uint8Array {
   if (!existsSync(path)) throw new Error(`${path}: no key file (grain init makes one)`);
-  if (process.platform !== "win32" && (statSync(path).mode & 0o077) !== 0) {
+  const stat = statSync(path);
+  if (process.platform !== "win32" && stat.isFile() && (stat.mode & 0o077) !== 0) {
     throw new Error(`${path}: readable by others; chmod 600 it`);
   }
   const text = readFileSync(path, "utf8").trim();
