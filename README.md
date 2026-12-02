@@ -33,8 +33,10 @@ npx grain publish --key owner.key    # into the network: the name bought, the re
 
 The slug is the app's name on the network — people open it as `@my_game_2026` —: `a-z`, `0-9` and `_`, a letter
 first, 8 characters or more to be bought at once (10 SALT). Every next version is `npx grain publish`. **What is on the
-network today is this path**; an app's program (a chat, payments, notifications), pairing a server and signing a
-publish in the owner's Saltix are being moved onto it, and a command whose part has not moved says so when run
+network today is this path**, and an app's own word on who serves it and who may use it — its server keys and its
+access, documents the app's key signs (`grain configure`, `grain access`). An app's chat, its payments and
+notifications, pairing a server by a scan and signing a publish in the owner's Saltix are being moved onto it, and a
+command whose part has not moved says so when run
 ([The network today](docs/how-it-works.md#the-network-today); the steps without a phone:
 [No phone, test network](docs/how-it-works.md#no-phone-test-network)). Servers, keys and pairing are for an app with a
 program: [Your first app in ten minutes](docs/first-app.md).
@@ -142,7 +144,11 @@ and `git pull && npm install && npm run build` in its checkout brings it up.
 - **The bytes go through the same relays**: `grain publish` gives the manifest, the icon and the bundle to the relay it
   reads through, which offers them to the nodes that keep them
   ([where the bundle goes](docs/how-it-works.md#where-the-bundle-goes)).
-- **The commands of the registry** — `profile`, `access`, `configure`, `pair`, `bind`, `rate`, `retire`, `sponsor`,
+- **An app's documents go the same way**: `grain configure` and `grain access` sign one here, with the key the
+  app's package names, and bring it through the relay they read through to the nodes that keep the app
+  ([apps §5](docs/protocol/apps.md#5-documents)). `--node URL` sends either to a registry behind a node of your own
+  instead — a development registry's.
+- **The commands of the registry** — `profile`, `pair`, `bind`, `rate`, `retire`, `sponsor`,
   `app-key`, and `status` for an app with a program — ask the registry of the network before, whose part is being
   moved onto the chain: on the release's network they say so, ask nobody, and make or sign nothing (`grain status`
   says `not_moved`). `--relay` and `--node` still take them
@@ -201,11 +207,12 @@ npx grain pair                            # a project paired once keeps the fiel
 npx grain pair --no-wait                  # the offer only (a coding agent shows it), then grain pair to wait
 npx grain pair --new                      # a new key for the same app (rotation, or one that stopped working), or for another app
 npx grain doctor                          # the project's state and the exact next step; exit 0, 1 or 75 (below)
-npx grain configure --slug dice --server server.key --category games   # the registry names the server key
+npx grain configure --server server.key --category games   # the app's server keys: server.key's own word, signed here; what is named replaces what stood
+npx grain configure --server <key>:<proof>                # a server elsewhere gave its word for this app (it shows it as this command)
 npx grain app-key make --slug dice        # app.key for server.key, owner-only, never printed (test networks without a phone)
 npx grain app-key --file app.key          # app.key's public parts, and whether the registry names it
-npx grain access --slug dice --private --member dsalt1q…:user+developer   # its owner and members only
-npx grain access --slug dice --public     # anyone
+npx grain access --private --member tsalt1q…:user+developer   # its owner and members only; what is said replaces what stood
+npx grain access --public                 # anyone
 npx grain bind --handle @dice --slug dice # a username you hold opens the app's chat
 npx grain rate --slug chess --score 5 --review "Good" --key rater.key   # rate someone else's app
 npx grain access --slug dice --public --node http://127.0.0.1:30334   # a registry command, through a node of your own
@@ -217,10 +224,18 @@ npx grain access --slug dice --public --node http://127.0.0.1:30334   # a regist
   `--json`, `--fix`, `--check`, `--tap`, `--no-buy`)
   takes none, so `grain init --chat coach` makes `coach`. A flag a command does not take is refused (exit 2), never
   ignored.
-- **The commands of the registry are being moved onto the chain** (`retire`, `configure`, `access`, `rate`, `bind`,
+- **`grain configure` and `grain access` say a document of the app's, whole** ([apps §5](docs/protocol/apps.md#5-documents)):
+  its server keys with its category, or who may use it with its members. Each is signed by the key the app's package
+  names for its documents — `grain.json`'s `app_key`: the key file that published the app, unless it names another
+  (`--key` names the file) — and kept by the nodes that keep the app. They send no transaction and cost nothing; with
+  nothing to change they say so and sign nothing; exit 0 done, 1 something to do, 75 when only the network is waited
+  for. A server key is named with **its own word** that it serves this app: a key file on this computer signs it
+  here, and a server elsewhere gives it as `<key>:<proof>` (64 and 128 hex digits, both public). `--slug S` names
+  another app than the project's; `--node URL` sends the call to a registry of your own instead.
+- **The other commands of the registry are being moved onto the chain** (`retire`, `rate`, `bind`,
   `profile`, `pair`, `sponsor`, `app-key`): on the release's network each says so at once — it asks nobody, and makes
-  or signs nothing —; what this page says of them below is how they work at a node of the registry's kind (`--node`,
-  `--relay`), and will work once moved.
+  or signs nothing —; what this page says of them below, and of `configure` and `access` with `--node`, is how they
+  work at a node of the registry's kind, and will work once moved.
 - A registry call signed with a key file (`retire`, `configure`, `access`, `rate`, `bind`, `profile`)
   returns once its transaction landed and the registry holds what it makes: **about 1.5 to 2.5 minutes** at such a
   node (it gives up after 6 minutes a transaction, and the next run goes on). Meanwhile it says what it waits for, for how
@@ -295,6 +310,13 @@ npx grain access --slug dice --public --node http://127.0.0.1:30334   # a regist
   what each version was.
 - Who signs is said before anything is signed: the key file of the account that owns, or will own, the name. Signing
   in the owner's Saltix, after the PIN, is being moved onto the network.
+- **`app_key` in `grain.json` is the key that signs the app's documents** — its server keys, who may use it —, its
+  public half: `grain publish` writes the publishing key file's own there at a first publish, and uses whatever the
+  file names after. It is part of the package: commit it, so that the project makes the same package wherever it is
+  built, and change it only to end every document the app has (a new key begins with none).
+- **An app's documents go with it to its next version.** A node keeps them with a package and lets them go with it:
+  `grain publish` reads what stands before it sets the next package, holds it in `.grain/documents.json` — public
+  bytes —, and brings it to the new package's keepers. A run cut short there is finished by the next.
 - **A key file signs by itself when its account owns the app's name**; `--key` names one explicitly, which a first
   publish needs (`grain init`'s `owner.key` never buys a name by itself). On the test network ([No phone, test network](docs/how-it-works.md#no-phone-test-network))
   it reads the name's record with a proof: nobody's and sold at once → bought, then the package set; this account's →

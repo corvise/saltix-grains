@@ -204,8 +204,8 @@ one grant and, where more are needed, says when to run it again):
 
 ```sh
 grain faucet --wait                                                # test SALT for owner.key's account: the grants a first publish takes
-grain access --slug your-app --private --member dsalt1q…:user      # members, while private
-grain access --slug your-app --public                              # anyone
+grain access --private --member tsalt1q…:user                      # its owner and members only: a document the app's key signs
+grain access --public                                              # anyone
 grain bind --handle @your_app --slug your-app                      # a username you hold opens its chat
 grain profile                                                      # the Connect profile from connect.json
 grain status                                                       # the server's key: paired? what next?

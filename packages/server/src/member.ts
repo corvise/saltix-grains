@@ -35,12 +35,20 @@ export interface MemberProof {
   expires_at: number;
 }
 
+/** The key a proof is signed by: a device's, or — its third form, one byte `2` where a device's key stood — the
+ *  account's own key in its signing device (Saltix 24-app-studio §2a, 54-apps §6.1). Such a proof names no key: it is
+ *  signed as typed data, and the key is the one its signature recovers, held to the proof's account. */
+export type MemberKey = DeviceKey | "account";
+
+const ACCOUNT_KEY = 2;
+
 /** A proof with the key that signed it, one that speaks for its account. */
 export interface SignedMemberProof {
   proof: MemberProof;
-  key: DeviceKey;
+  key: MemberKey;
   /** Ed25519 over `memberProofToSign`, or ECDSA P-256 over its SHA-256 as `r ‖ s` with a low `s`, as a device signs a
-   *  transaction. */
+   *  transaction; of the account's own key, secp256k1 over the typed data's digest in EIP-2098's compact form, which
+   *  the chain's client checks (`NamedView`): this module holds no rule of the chain. */
   signature: string;
 }
 
@@ -72,11 +80,15 @@ export function readMemberProof(r: Reader): MemberProof {
 }
 
 export function writeSignedMemberProof(w: Writer, s: SignedMemberProof): Writer {
-  return writeDeviceKey(writeMemberProof(w, s.proof), s.key).fixed(fromHex(s.signature, 64), 64);
+  const proved = writeMemberProof(w, s.proof);
+  return (s.key === "account" ? proved.u8(ACCOUNT_KEY) : writeDeviceKey(proved, s.key)).fixed(fromHex(s.signature, 64), 64);
 }
 
 export function readSignedMemberProof(r: Reader): SignedMemberProof {
-  return { proof: readMemberProof(r), key: readDeviceKey(r), signature: toHex(r.fixed(64)) };
+  const proof = readMemberProof(r);
+  // The third form is one byte: read where a device's key begins, which is read from that byte on otherwise.
+  const key: MemberKey = r.peek() === ACCOUNT_KEY ? (r.u8(), "account") : readDeviceKey(r);
+  return { proof, key, signature: toHex(r.fixed(64)) };
 }
 
 export const encodeMemberProof = (p: MemberProof): Uint8Array => writeMemberProof(new Writer(), p).done();
@@ -107,7 +119,9 @@ export function signMemberProof(p: MemberProof, accountSecret: Uint8Array, genes
  * Whether `key` speaks for the account `account` (hex) now (13-accounts §5): with no `controller`, its own Ed25519 key
  * (the account is the key's personal one); once managed, one of its devices, a guardian excepted.
  */
-export function keyStandsFor(controller: Controller | null, account: string, key: DeviceKey): boolean {
+export function keyStandsFor(controller: Controller | null, account: string, key: MemberKey): boolean {
+  // The account's own key in its signing device: its signature is what says so, and that is read elsewhere.
+  if (key === "account") return true;
   if (controller === null) return "ed25519" in key && /^[0-9a-f]{64}$/.test(key.ed25519) && toHex(accountId(fromHex(key.ed25519, 32))) === account;
   return controller.devices.some((d) => sameDeviceKey(d.key, key) && d.kind !== "guardian");
 }
@@ -125,7 +139,14 @@ export function memberProofProblem(
   if (p.slug !== check.slug || p.grain_key !== check.grainKey) return "mismatch";
   if (!memberProofTimely(p.expires_at, check.now)) return "expired";
   if (!keyStandsFor(check.controller, p.account, signed.key)) return "signer";
-  return verifyByDeviceKey(signed.key, memberProofToSign(p, check.genesis), signed.signature) ? null : "signature";
+  return signedByItsKey(signed, check.genesis) ? null : "signature";
+}
+
+/** Whether the device's key a proof names signed it on the network of `genesis`. A proof of an account's own key is
+ *  signed as typed data under a network's domain — a rule of the chain's, which this module holds none of: here such
+ *  a proof is nobody's, and the chain's client is who reads one (`NamedView`). */
+function signedByItsKey(signed: SignedMemberProof, genesis: string): boolean {
+  return signed.key !== "account" && verifyByDeviceKey(signed.key, memberProofToSign(signed.proof, genesis), signed.signature);
 }
 
 /** The roles of `account` in a grain: every role for the owner, none for a stranger. */
@@ -190,7 +211,7 @@ type ProofCheck = { genesis: string; slug: string; requestKey: string; proof: Si
 export function holdsButSigner(s: SignedMemberProof, check: ProofCheck): boolean {
   const p = s.proof;
   return p.slug === check.slug && p.grain_key === check.requestKey && memberProofTimely(p.expires_at, check.now) &&
-    verifyByDeviceKey(s.key, memberProofToSign(p, check.genesis), s.signature);
+    signedByItsKey(s, check.genesis);
 }
 
 /** Whether the server needs the account's controller to judge `proof` (`admits` cannot refuse it without one): a proof

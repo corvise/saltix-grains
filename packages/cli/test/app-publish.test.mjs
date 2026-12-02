@@ -9,8 +9,13 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CHAIN, chainModule, madePackage } from "@saltix/grain-server";
-import { KEEPING_SOON_DAYS, appNameOf, lintApp, publishedFindings, readAppProject, recordInManifest, saltOfWei } from "../dist/app-publish.js";
+import { ed25519 } from "@noble/curves/ed25519";
+import { keyOf } from "@salarium/client";
+import { CHAIN, DocumentRefused, ROLES, chainModule, madePackage } from "@saltix/grain-server";
+import { UsageError } from "../dist/args.js";
+import {
+  KEEPING_SOON_DAYS, accessSaid, appNameOf, lintApp, publishedFindings, readAppProject, recordInManifest, saltOfWei, serversSaid, wordsWith,
+} from "../dist/app-publish.js";
 import { makeBundle } from "../dist/bundle.js";
 import { connectJson } from "../dist/template.js";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
@@ -238,6 +243,14 @@ test("misuse and what a project lacks are said before any relay is asked", async
     [["fund", "--slug", "My-App"], 2, /"My-App" is no name of the network/],
     [["fund", "--no-buy"], 2, /takes no --no-buy/],
     [["fund", "--relay", "wss://10.0.0.1:30335/"], 78, /relay 1 given/],
+    // An app's documents are the chain's too: what is said of its server keys and of who may use it.
+    [["configure"], 2, /--server KEY \(up to 4\), or --revoke-all to name none: nothing would speak for the app but its package/],
+    [["configure", "--server", "server.key", "--revoke-all"], 2, /--server or --revoke-all, not both/],
+    [["configure", "--revoke-all", "--slug", "My-App"], 2, /"My-App" is no name of the network/],
+    [["configure", "--revoke-all", "--relay", "wss://10.0.0.1:30335/"], 78, /relay 1 given/],
+    [["access"], 2, /--public or --private/],
+    [["access", "--public", "--private"], 2, /--public or --private/],
+    [["access", "--private", "--slug"], 2, /--slug S: a name of the network/],
     [["publish", "--relay", "wss://10.0.0.1:30335/"], 78, /relay 1 given: not wss:\/\/host:port\/#<the SHA-256 of its certificate, 64 hex>/],
     [["faucet", "--relay", "SALARIUM-RELAY:x"], 78, /relay 1 given/],
   ]) {
@@ -257,6 +270,12 @@ test("misuse and what a project lacks are said before any relay is asked", async
   const unpaid = await grain(["fund", "--slug", "notes2026", "--key", "missing.key"], keyless);
   assert.equal(unpaid.code, 1);
   assert.match(unpaid.stderr, /missing\.key: no key file\. An app's keeping is paid for by the account whose key file signs/);
+  // An app's documents are signed by the key its package names: no key file, nobody asked.
+  for (const args of [["configure", "--revoke-all"], ["access", "--private"]]) {
+    const unsigned = await grain([...args, "--key", "missing.key"], keyless);
+    assert.equal(unsigned.code, 1, args.join(" "));
+    assert.match(unsigned.stderr, /missing\.key: no key file\. An app's documents are signed by the key its package names/);
+  }
 });
 
 test("relays that answer nothing the chain's client takes: said in words with no address, and nothing is sent", tls, async (t) => {
@@ -342,4 +361,105 @@ test("a slug is one thing to every part of the SDK: the page's own rule is the s
   for (const slug of samples) assert.equal(linked(slug), slugOk(slug), JSON.stringify(slug));
   assert.ok(samples.filter(slugOk).length >= 8 && samples.filter((slug) => !slugOk(slug)).length >= 8);
   for (const not of [undefined, null, 7, {}]) assert.equal(slugOk(not), false);
+});
+
+test("a project names the key that signs its app's documents, and its package is made with it wherever it is built", async () => {
+  const dir = project();
+  const plain = readAppProject(join(dir, "grain.json"));
+  assert.equal(plain.words.app_key, undefined, "a project that names none: the key file that publishes it signs them");
+  const manifest = JSON.parse(readFileSync(join(dir, "grain.json"), "utf8"));
+  writeFileSync(join(dir, "grain.json"), JSON.stringify({ ...manifest, app_key: "ab".repeat(32) }));
+  const named = readAppProject(join(dir, "grain.json"));
+  assert.equal(named.words.app_key, "ab".repeat(32));
+  // The key is part of what the network keeps: another key is another package, the same key the same one.
+  const module = await chainModule();
+  const pack = (words) => madePackage(module, words, { bundle: named.bundle }).made.package;
+  assert.notEqual(pack(named.words), pack(plain.words));
+  assert.equal(pack(named.words), pack({ ...plain.words, app_key: "ab".repeat(32) }));
+  // What grain publish publishes: the key the project names, and for a project that names none the publishing key
+  // file's own — its public half, bare —, which grain publish then writes into grain.json.
+  assert.equal(wordsWith(named.words, `0x${"cd".repeat(32)}`).app_key, "ab".repeat(32), "the key the project names stays");
+  assert.equal(wordsWith(plain.words, `0x${"cd".repeat(32)}`).app_key, "cd".repeat(32));
+  assert.equal(wordsWith(plain.words, "cd".repeat(32)).app_key, "cd".repeat(32));
+  assert.equal(plain.words.app_key, undefined, "the project's own words are as they were read");
+  // Lint makes the package the project's own files give: the one grain publish made, with no key file read.
+  assert.equal((await lintApp(join(dir, "grain.json"))).error, null);
+  for (const bad of ["AB".repeat(32), "ab".repeat(31), `0x${"ab".repeat(32)}`, 7, null]) {
+    writeFileSync(join(dir, "grain.json"), JSON.stringify({ ...manifest, app_key: bad }));
+    assert.throws(() => readAppProject(join(dir, "grain.json")), /app_key is the key that signs the app's documents/, String(bad));
+  }
+});
+
+test("an app's server keys are said by their own words, whole: a key file's word signed here, a server's word as it gave it", async () => {
+  const dir = project();
+  const appKey = "ab".repeat(32);
+  // The chain's client says what a server key signs; here, the bytes it is asked to sign for this name and app key.
+  const message = (name, key) => Buffer.from(`serves ${name} under ${key}`);
+  const reached = { light: { serverWord: (name, key) => `0x${message(name, key).toString("hex")}` } };
+  const standing = (servers) => ({ appKey, said: { servers, access: { owner: "0x00", public: true, members: [] }, silent: [] } });
+  const secret = new Uint8Array(32).fill(0x63);
+  const serverKey = Buffer.from(ed25519.getPublicKey(secret)).toString("hex");
+  writeFileSync(join(dir, "server.key"), Buffer.from(secret).toString("hex"), { mode: 0o600 });
+  const said = serversSaid(reached, "notes2026", standing(null), [join(dir, "server.key")], "games");
+  const [named] = said.said.servers.keys;
+  assert.equal(named.key, `0x${serverKey}`);
+  assert.ok(ed25519.verify(Buffer.from(named.proof.slice(2), "hex"), message("notes2026", `0x${appKey}`), Buffer.from(serverKey, "hex")), "the key's own word, for this name and this app key");
+  assert.deepEqual([said.said.servers.category, said.same], [4, false]);
+  assert.match(said.line, new RegExp(`^@notes2026's server keys: ${serverKey.slice(0, 16)}…; category games$`));
+  // A server elsewhere gave its word: named as it was given, with nothing of its key here.
+  const word = `${"CD".repeat(32)}:${"EF".repeat(64)}`;
+  const given = serversSaid(reached, "notes2026", standing(null), [word], undefined);
+  assert.deepEqual(given.said, { servers: { keys: [{ key: `0x${"cd".repeat(32)}`, proof: `0x${"ef".repeat(64)}` }], category: 0 } });
+  // What is named replaces what stood; with no category said, the one that stands stays.
+  const stood = { keys: [`0x${"CD".repeat(32)}`, `0x${serverKey}`], category: 3 };
+  const both = serversSaid(reached, "notes2026", standing(stood), [join(dir, "server.key"), word], undefined);
+  assert.deepEqual([both.said.servers.category, both.same], [3, true], "the same keys in any order and the same category: nothing to change");
+  assert.equal(serversSaid(reached, "notes2026", standing(stood), [word], undefined).same, false);
+  assert.equal(serversSaid(reached, "notes2026", standing(stood), [join(dir, "server.key"), word], "tools").same, false);
+  // No key at all is a word too: said once, and not again.
+  const none = serversSaid(reached, "notes2026", standing(stood), [], undefined);
+  assert.deepEqual([none.said.servers.keys, none.same], [[], false]);
+  assert.match(none.line, /server keys: none — nothing speaks for it but its package; category social/);
+  assert.equal(serversSaid(reached, "notes2026", standing({ keys: [], category: 3 }), [], undefined).same, true);
+  assert.equal(serversSaid(reached, "notes2026", standing(null), [], undefined).same, false, "an app that said nothing has not said none");
+  // Refused before anything is signed: a category the network has none of, a key that is neither a file nor a word,
+  // and a package that names no key for its documents.
+  assert.throws(() => serversSaid(reached, "notes2026", standing(null), [], "cooking"), (e) => e instanceof UsageError && /--category cooking: 0 to 9, or other, tools/.test(e.message));
+  assert.throws(() => serversSaid(reached, "notes2026", standing(null), ["cd".repeat(32)], undefined), (e) => e instanceof UsageError && /a server's key file on this computer.*<its key>:<its proof>/.test(e.message));
+  assert.throws(() => serversSaid(reached, "notes2026", { appKey: null, said: null }, [], undefined), (e) => e instanceof DocumentRefused && e.why === "no_key");
+});
+
+test("who may use an app is said whole, its members by addresses the chain's own code reads", async () => {
+  const module = await chainModule();
+  const account = (byte) => keyOf(module, `0x${byte.repeat(32)}`, CHAIN.prefix);
+  const [ann, ben] = [account("61"), account("62")];
+  const standing = (access, document = { kind: 2, lapsed: false }, silent = []) =>
+    ({ documents: document === null ? [] : [document], said: { servers: null, access: { owner: "0x00", ...access }, silent } });
+  const open = standing({ public: true, members: [] }, null);
+  const said = accessSaid(module, "notes2026", open, false, [`${ann.address}:developer`, `${ben.hex}:user+viewer`]);
+  assert.deepEqual(said.said, { access: { public: false, members: [{ account: ann.address, roles: ROLES.developer }, { account: ben.address, roles: ROLES.user | ROLES.viewer }] } });
+  assert.equal(said.same, false);
+  assert.equal(said.line, `@notes2026 is its owner's and its members' alone; members: ${ann.address} (developer), ${ben.address} (user+viewer)`);
+  // What stands, in any order and either written form: nothing to change.
+  const stood = { public: false, members: [{ account: ben.hex.toUpperCase().replace("0X", "0x"), roles: 5 }, { account: ann.hex, roles: 2 }] };
+  assert.equal(accessSaid(module, "notes2026", standing(stood), false, [`${ann.address}:2`, `${ben.address}:5`]).same, true);
+  assert.equal(accessSaid(module, "notes2026", standing(stood), true, [`${ann.address}:2`, `${ben.address}:5`]).same, false);
+  assert.equal(accessSaid(module, "notes2026", standing(stood), false, [`${ann.address}:3`, `${ben.address}:5`]).same, false);
+  assert.equal(accessSaid(module, "notes2026", standing(stood), false, [`${ann.address}:2`]).same, false);
+  // An app that said nothing of its access is open to all — and has not said so: saying it is a word of its own.
+  // A document that says nothing now — its time past, its body unread — is no word that stands either.
+  assert.equal(accessSaid(module, "notes2026", open, true, []).same, false);
+  assert.equal(accessSaid(module, "notes2026", standing({ public: true, members: [] }), true, []).same, true);
+  assert.equal(accessSaid(module, "notes2026", standing({ public: true, members: [] }, { kind: 2, lapsed: true }), true, []).same, false);
+  assert.equal(accessSaid(module, "notes2026", standing({ public: true, members: [] }, { kind: 2, lapsed: false }, [2]), true, []).same, false);
+  assert.equal(accessSaid(module, "notes2026", open, true, []).line, "@notes2026 is open to anyone; no members");
+  // Refused before anything is signed: a member with no roles, roles the network has none of, an address of no
+  // account or of another network.
+  const other = keyOf(module, `0x${"61".repeat(32)}`, CHAIN.prefix === "dsalt" ? "tsalt" : "dsalt").address;
+  for (const [member, pattern] of [
+    [ann.address, /<address>:<roles>/], [`${ann.address}:admin`, /<address>:<roles>/], [`${ann.address}:0`, /<address>:<roles>/],
+    ["nobody:user", /no address of the test network/], [`${other}:user`, /no address of the test network/],
+  ]) {
+    assert.throws(() => accessSaid(module, "notes2026", open, false, [member]), (e) => e instanceof UsageError && pattern.test(e.message), member);
+  }
 });

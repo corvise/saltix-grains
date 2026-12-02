@@ -135,6 +135,37 @@ export class Light {
     newRoot(account, publicKey, nextDigest) {
         return this.#call({ op: "new_root", account, public_key: publicKey, next_digest: nextDigest }).message;
     }
+    /**
+     * What a server key signs to be named among an app's (specs/54-apps.md §6.1): its word for this network, the name
+     * and the key that signs the app's documents. The server's key signs the message as it is.
+     */
+    serverWord(name, appKey) {
+        return this.#call({ op: "server_word", name, app_key: appKey }).message;
+    }
+    /**
+     * An app's document made of its signer's words (specs/54-apps.md §6), its body held to its kind's rules as every
+     * reader holds it: what the app's key signs, as it is. {@link Refused} `document` where the body would say
+     * nothing — a server key without its word, an account twice, a role nobody knows.
+     */
+    documentMessage(document) {
+        return this.#call({ op: "document", document });
+    }
+    /**
+     * The document `document` signed: its bytes, which a relay takes at `PUT /_app/<name>/<package>/document`.
+     * {@link Refused} `signature` where that is not the app's key's over this document.
+     */
+    documentSigned(document, signature) {
+        return this.#call({ op: "document", document, signature });
+    }
+    /**
+     * A member's proof held to all a reader holds it to before it reads anything of an account (specs/24-app-studio.md
+     * §2a): for the app `app` and the key `key` its account uses in it, alive at `now` (Unix ms), and signed on this
+     * network — by the key it names, or as typed data by the key that makes its account. What is left to judge is
+     * the task `signer`'s: a server asks this, then that task where `judge` names one, and holds neither rule.
+     */
+    memberProof(proof, app, key, now) {
+        return this.#call({ op: "member_proof", proof, app, key, now });
+    }
     /** The account of an Ed25519 key, in both written forms of its network. */
     address(key) {
         return addressOf(this.#module, key, this.#status.chain.prefix);

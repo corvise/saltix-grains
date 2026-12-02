@@ -35,22 +35,19 @@ test("a command goes to a relay's gateway trusted by its pin; another certificat
   const g = await gateway({ grain: { slug: "chess", owner: ownerId, version: 2, retired: null, servers: [] } });
   t.after(() => g.close());
   const dir = project();
-  // An owner's call, signed with the key file (the app is its account's) and submitted through the gateway; the owner
-  // said first.
-  const server = toHex(ed25519.getPublicKey(fromHex("63".repeat(32), 32)));
-  const configured = await grain(["configure", "--slug", "chess", "--server", server, "--relay", g.relay], dir);
-  assert.equal(configured.code, 0, configured.stderr);
-  assert.match(configured.stdout, /^owner: dsalt1\S+, owner\.key's account on this computer, which the registry names as the owner$/m);
-  assert.match(configured.stdout, new RegExp(`configure: transaction ${"ab".repeat(32)} \\(fee [0-9.]+ SALT\\)`));
+  // An owner's call of a registry reached through a relay of one's own, signed with the key file and submitted
+  // through the gateway.
+  const retired = await grain(["retire", "--slug", "chess", "--relay", g.relay], dir);
+  assert.equal(retired.code, 0, retired.stderr);
+  assert.match(retired.stdout, new RegExp(`retire chess: transaction ${"ab".repeat(32)} \\(fee [0-9.]+ SALT\\)`));
   // The relay named is probed first — alone, it is asked for no tickets, which no other relay could confirm (41-transport
-  // §18.5) —, then the registry and the network's protocol version are read again before signing (a call that changes
-  // nothing is never sent; its form is the version's); then it waits for the call to land: this gateway's node says
-  // nothing of transactions, so it stops there. Never relay_list.
+  // §18.5) —, then the registry and the network's protocol version are read before signing (the call's form is the
+  // version's); then it waits for the call to land: this gateway's node says nothing of transactions, so it stops
+  // there. Never relay_list.
   assert.ok(g.asked.every((a) => a.path === "POST /rpc"));
-  assert.deepEqual(g.asked.map((a) => a.method), ["node_status",
-    "grain_get", "node_status", "grain_get", "node_status", "grain_get", "node_status", "account_get", "transaction_submit", "transaction_get"]);
+  assert.deepEqual(g.asked.map((a) => a.method), ["node_status", "grain_get", "node_status", "account_get", "transaction_submit", "transaction_get"]);
   g.asked.length = 0;
-  const wrong = await grain(["configure", "--slug", "chess", "--server", server, "--relay", `${g.url}#${"ab".repeat(32)}`], dir);
+  const wrong = await grain(["retire", "--slug", "chess", "--relay", `${g.url}#${"ab".repeat(32)}`], dir);
   assert.equal(wrong.code, 1);
   // Said with what was tried and the way out (41-transport §18.5), never a bare error.
   assert.match(wrong.stderr, /no relay of devnet answered \(1 tried/);
@@ -132,15 +129,15 @@ test("a command of the registry on the release's network says at once what has n
   const dir = project();
   writeFileSync(join(dir, "grain.json"), JSON.stringify({ slug: "chess", entry: { chat: {} } }));
   for (const args of [
-    ["access", "--slug", "chess", "--private"], ["configure", "--slug", "chess", "--revoke-all"], ["pair", "--app", "chess", "--no-wait"],
+    ["pair", "--app", "chess", "--no-wait"],
     ["profile"], ["bind", "--handle", "@chess", "--slug", "chess"], ["app-key", "make", "--slug", "chess"], ["sponsor"],
     // Said before a key file is asked for, a flag missed or a file read: nobody makes a key for a call that cannot be sent.
-    ["retire", "--slug", "chess", "--key", "no-such.key"], ["rate", "--slug", "chess", "--score", "5", "--key", "no-such.key"], ["access"], ["configure"],
+    ["retire", "--slug", "chess", "--key", "no-such.key"], ["rate", "--slug", "chess", "--score", "5", "--key", "no-such.key"],
   ]) {
     const r = await grain(args, dir);
     assert.equal(r.code, 1, `${args.join(" ")}: ${r.stdout}${r.stderr}`);
     assert.match(r.stderr, new RegExp(`^error: grain ${args[0]} asks the registry .* has not moved to the Salarium chain yet: it is coming`), args.join(" "));
-    assert.match(r.stderr, /grain publish \(an app's page, with no server\), grain show, grain faucet, grain doctor/);
+    assert.match(r.stderr, /grain publish \(an app's page\), grain configure and grain access \(its server keys, who may use it\), grain fund, grain show, grain faucet, grain doctor/);
     assert.equal(r.stdout, "", `${args.join(" ")} says nothing else: no note of a release behind, no offer shown`);
   }
   // A pairing that cannot be made left no key behind, and nothing of the project changed but its steps' log.

@@ -20,12 +20,13 @@
 // And an app's keeping paid for longer by whoever cares to (`fundApp`): the call is anyone's, which is what keeps
 // an app in the network when its owner is gone.
 import {
-  packageOf,
-  type AppKeepView, type By, type Call, type Chain, type Fields, type Judge, type Module, type NameSaleView, type OpenedApp, type Package,
-  type PackageForm,
+  Refused, packageOf,
+  type AppKeepView, type By, type Call, type Chain, type Fields, type Hex, type Judge, type Module, type NameSaleView, type OpenedApp,
+  type Package, type PackageForm,
 } from "@salarium/client";
 import { toHex } from "./bytes.js";
 import type { Reached } from "./chain.js";
+import { DOCUMENT_KINDS, DocumentRefused, bringDocument, standingOf } from "./documents.js";
 
 /** A name as the chain holds it, of what an app's publisher reads of it (`name_held`). */
 export interface HeldName {
@@ -78,6 +79,15 @@ export interface AppChain {
   put(name: string, pack: string, blob: string, bytes: Uint8Array): Promise<{ status: number; retryAfter: number | null }>;
   /** How many of the core's keepers hold it, of those the network gives it; nothing where the relay does not say. */
   kept(name: string, pack: string): Promise<{ keepers: number; of: number } | null>;
+  /** Of `held` — documents the publisher carries — and what the keepers of the package the name carries now give,
+   *  the highest count of each kind that package's key signed: a proven read of the app by the chain's client,
+   *  every kind asked. `core` is that package's manifest and its blobs' hashes where the publisher holds them, so
+   *  that no byte of the app is fetched for it. None where the network keeps that package no more: its documents
+   *  went with it. */
+  documents(name: string, held: readonly Hex[], core?: PackageCore): Promise<Hex[]>;
+  /** A signed document brought to the keepers of `pack` within `waitMs`: kept, or held there already at that count
+   *  or a later one; false where its time is past, and it says nothing wherever it stands. */
+  bring(name: string, pack: string, signed: Hex, waitMs: number): Promise<boolean>;
   /** The app opened as a phone opens it, through a relay other than the one it was brought through where there is
    *  one: its record proven, its bytes held to it. */
   opened(name: string): Promise<OpenedApp>;
@@ -90,6 +100,8 @@ export class NotPublished extends Error {
     readonly why:
       | "name_form" | "name_reserved" | "name_cooling" | "name_taken" | "name_auction" | "no_issuer" | "no_keeping"
       | "funds" | "call_failed" | "put_refused" | "no_room" | "not_brought" | "not_served" | "another_package"
+      /** The app's documents are not at its package's keepers yet: none took them within the wait. */
+      | "documents"
       /** Of `fundApp`: the name carries no app; its keeping is paid as far ahead as the network takes. */
       | "no_app" | "paid_ahead",
     readonly detail: Record<string, string> = {},
@@ -99,12 +111,31 @@ export class NotPublished extends Error {
   }
 }
 
+/** A package as whoever made it holds it, for a read of its app that fetches nothing of it: its hash, its
+ *  manifest's bytes and the hashes of the blobs the manifest names — its icon, its bundle —, each `0x` and its hex,
+ *  as the chain's client takes what its host holds. */
+export interface PackageCore {
+  package: string;
+  manifest: Hex;
+  blobs: Hex[];
+}
+
+/** `made` as its maker holds it (`PackageCore`): a package names its blobs by their bare hex, which is how a relay's
+ *  path writes one. */
+export const coreOf = (made: Package): PackageCore => ({
+  package: made.package,
+  manifest: made.manifest,
+  blobs: made.blobs.filter((blob) => blob.kind !== "manifest").map((blob): Hex => `0x${blob.hash.replace(/^0x/, "")}`),
+});
+
 /** What a tool says as publishing goes: a step's name with its figures, never a key. */
 export type PublishStep =
   | { step: "name"; state: "held" | "bought"; price?: string }
   | { step: "keeping"; state: "paid" | "funded" | "unchanged"; value: string; rate: string; days: number; paid: number }
   | { step: "put"; kind: string; bytes: number; state: "taken" | "held" }
   | { step: "kept"; keepers: number; of: number }
+  /** The app's documents brought with its package: how many stand at its keepers. */
+  | { step: "documents"; carried: number }
   | { step: "opened"; blobs: number };
 
 export interface PublishOptions {
@@ -114,6 +145,15 @@ export interface PublishOptions {
   bringMs?: number;
   /** Whether a name that is free is bought (its price is the network's, said in `name`'s step). */
   buyName?: boolean;
+  /** The app's documents its publisher holds from before, each as its key signed it, and the package they were last
+   *  brought to (64 hex with `0x`; null: carried, and at no package yet) — the project's own copy, so that a run cut
+   *  short between a record set and its documents brought loses none. `core` is the package the publisher last
+   *  published from here, with its manifest and its blobs' hashes: where it is the one the name carries, its
+   *  documents are read with no byte of it fetched. */
+  documents?: { held: readonly Hex[]; at: string | null; core?: PackageCore };
+  /** Told what the publisher is to hold from here on, each time it changes: the documents and the package they
+   *  stand at — null while they are carried and not yet at the package the record names. */
+  holding?: (held: readonly Hex[], at: string | null) => void;
   tell?: (step: PublishStep) => void;
   now?: () => number;
 }
@@ -182,6 +222,17 @@ export async function publishApp(
   if (standing.keep === null) throw unkept(standing);
   const today = standing.keep.today;
   const same = held.kept?.package === made.package;
+  // Whoever brings a package brings its documents with it (54-apps §6): a keeper keeps them with the package, and
+  // lets them go with it. What stands at the package this one replaces is read before the record lets it go — by
+  // the chain's client, of what the publisher holds and what the keepers give —, and the publisher holds it from
+  // then on: a read the network did not answer ends the run here, with nothing sent.
+  const mine = options.documents ?? { held: [], at: null };
+  let carried: Hex[] = [...mine.held];
+  if (!same && held.kept !== null) {
+    const core = mine.core?.package === held.kept.package ? mine.core : undefined;
+    carried = [...new Set([...carried, ...await chain.documents(name, carried, core)])];
+    if (carried.length > 0) options.holding?.(carried, null);
+  }
   if (same && held.kept !== null && held.kept.paid >= today) {
     tell({ step: "keeping", state: "unchanged", value: "0", rate: standing.keep.rate, days: held.kept.paid - today + 1, paid: held.kept.paid });
   } else {
@@ -234,6 +285,24 @@ export async function publishApp(
     }
   } else {
     tell({ step: "kept", keepers: before.keepers, of: before.of });
+  }
+
+  // 5. Its documents, where it has any and they are not at this package's keepers already. Of what is carried and
+  // what the keepers hold, the chain's client leaves the highest count of each kind the package's key signed: a
+  // document of a key the package no longer names ended with that key, and is carried no further.
+  if (carried.length > 0 && !(same && mine.at === made.package)) {
+    try {
+      const standing = await chain.documents(name, carried, coreOf(made));
+      const stands: Hex[] = [];
+      for (const signed of standing) {
+        if (await chain.bring(name, made.package, signed, Math.max(deadline - (options.now ?? Date.now)(), 10_000))) stands.push(signed);
+      }
+      options.holding?.(stands, made.package);
+      tell({ step: "documents", carried: stands.length });
+    } catch (error) {
+      if (error instanceof DocumentRefused) throw new NotPublished("documents", { stage: "bring", reason: error.why });
+      throw error;
+    }
   }
 
   // As a phone opens it: the record proven, the manifest held to it, each blob to the manifest.
@@ -454,6 +523,23 @@ export function appChain(
       return { status: answer.status, retryAfter: retry !== undefined && /^\d{1,4}$/.test(retry) ? Number(retry) : null };
     },
     kept: (name, pack) => keptAt(reached, name, pack),
+    documents: async (name, held, core) => {
+      try {
+        const holds = { ...(core === undefined ? {} : { manifest: core.manifest, blobs: core.blobs }), documents: [...held] };
+        return (await standingOf(reached, name, holds, DOCUMENT_KINDS)).documents.map((each) => each.signed);
+      } catch (error) {
+        // The network keeps the package the name carries no more — its keeping ran past its grace, its bytes are at
+        // no keeper —: its documents went with it, and nothing stands to carry on.
+        const gone = (error instanceof DocumentRefused && error.why === "no_app")
+          || (error instanceof Refused && (error.refusal === "unserved" || error.refusal === "missing"));
+        if (gone) return [];
+        throw error;
+      }
+    },
+    bring: (name, pack, signed, waitMs) => bringDocument(reached, name, pack, signed, { waitMs }).then(() => true, (error: unknown) => {
+      if (error instanceof DocumentRefused && error.why === "lapsed") return false;
+      throw error;
+    }),
     opened: async (name) => (await opening()).run((chain) => chain.app(name, { forMs: 120_000 })),
     rest: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };

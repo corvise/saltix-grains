@@ -7,7 +7,7 @@
  * `Chain` carries a task's.
  */
 import type { Module } from "./module.js";
-import type { AddressForms, By, Call, CallData, Envelope, Fields, Hex, Judge, KeyForm, LightStatus, Made, Package, PackageForm, Step, Task, ToSign } from "./types.js";
+import type { AddressForms, By, Call, CallData, DocumentForm, Envelope, Fields, Hex, Judge, KeyForm, LightStatus, Made, MemberProofRead, Package, PackageForm, Step, Task, ToSign } from "./types.js";
 /** `0x` and the hex of `bytes`. */
 export declare function hexOf(bytes: Uint8Array): Hex;
 /** The account of an Ed25519 key `key`, in both written forms of the network of `prefix` (`salt`, `tsalt`, `dsalt`). */
@@ -73,6 +73,36 @@ export declare class Light {
     pendingCall(to: string, value: string, data?: Hex): Hex;
     /** What a new phrase's first root — its key `publicKey` — signs to take `account` over. */
     newRoot(account: string, publicKey: Hex, nextDigest: Hex): Hex;
+    /**
+     * What a server key signs to be named among an app's (specs/54-apps.md §6.1): its word for this network, the name
+     * and the key that signs the app's documents. The server's key signs the message as it is.
+     */
+    serverWord(name: string, appKey: Hex): Hex;
+    /**
+     * An app's document made of its signer's words (specs/54-apps.md §6), its body held to its kind's rules as every
+     * reader holds it: what the app's key signs, as it is. {@link Refused} `document` where the body would say
+     * nothing — a server key without its word, an account twice, a role nobody knows.
+     */
+    documentMessage(document: DocumentForm): {
+        kind: number;
+        message: Hex;
+    };
+    /**
+     * The document `document` signed: its bytes, which a relay takes at `PUT /_app/<name>/<package>/document`.
+     * {@link Refused} `signature` where that is not the app's key's over this document.
+     */
+    documentSigned(document: DocumentForm, signature: Hex): {
+        kind: number;
+        count: string;
+        signed: Hex;
+    };
+    /**
+     * A member's proof held to all a reader holds it to before it reads anything of an account (specs/24-app-studio.md
+     * §2a): for the app `app` and the key `key` its account uses in it, alive at `now` (Unix ms), and signed on this
+     * network — by the key it names, or as typed data by the key that makes its account. What is left to judge is
+     * the task `signer`'s: a server asks this, then that task where `judge` names one, and holds neither rule.
+     */
+    memberProof(proof: Hex, app: string, key: Hex, now: number): MemberProofRead;
     /** The account of an Ed25519 key, in both written forms of its network. */
     address(key: Hex): AddressForms;
     /** The public key of the account key whose secret is `secret`, and its account in both written forms. */

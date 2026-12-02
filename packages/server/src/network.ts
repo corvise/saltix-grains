@@ -3,10 +3,16 @@
 // `POST /rpc` on its client port), found when the SDK runs and never from a list it carries (41-transport §18:
 // `RelayFinder`), and a view of the chain the server reads its grain's registry record and its members' keys from,
 // cached per tip.
-import type { NetworkName } from "./address.js";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { type AppHolds, type DeviceKey as ChainDeviceKey, type OpenedApp, Refused } from "@salarium/client";
+import { type NetworkName, networkOf } from "./address.js";
+import { toHex } from "./bytes.js";
+import type { Reached } from "./chain.js";
+import { heldOf } from "./documents.js";
 import { type RelayCache, type RelayReport, RelayFinder } from "./discovery.js";
 import { entryPoints } from "./entry.js";
-import type { Controller } from "./member.js";
+import { type Controller, type SignedMemberProof, encodeSignedMemberProof, holdsButSigner, keyStandsFor } from "./member.js";
 import { RpcError, nodeOnly, rpc } from "./node.js";
 import type { RegisteredGrain } from "./registry.js";
 import { type RelayEndpoint, relayFailure, relayId, relayName, usableEndpoint, withoutAddresses } from "./relay.js";
@@ -245,12 +251,39 @@ export interface NodeStatus {
 const STATUS_MS = 2_000;
 const MAX_ACCOUNTS = 1_024;
 
+/** What a member's proof is asked for: the network it is signed on, the app, the key its account uses in the app —
+ *  a request's, a hello's or a sign-in's —, and the clock it is held to. */
+export interface ProofAsked {
+  genesis: string;
+  slug: string;
+  key: string;
+  now: number;
+}
+
 /**
- * A grain server's view of the chain: the node's status for at most 2 seconds, a grain's registry record while the
- * beacon chain's tip is the same (the registry lives there), and an account's keys while its shard's tip is. So a
- * member removed, a key replaced or a device dropped takes effect with the block that does it.
+ * What an app's server reads of the network its app is on, however that network is reached: its status, the app's
+ * record — who owns it, whether it is live, the server keys that speak for it, who may use it —, and the two
+ * questions a member's proof is asked (Saltix 24-app-studio §2a). A server holds one, and no rule of who signs.
  */
-export class ChainView {
+export interface AppView {
+  nodeStatus(fresh?: boolean): Promise<NodeStatus>;
+  /** The app's record now (`fresh`: asked now), or null where the network holds none. */
+  grain(slug: string, fresh?: boolean): Promise<RegisteredGrain | null>;
+  /** Whether `proof` holds but for its signer — for this app and key, alive, its signature its key's — with nothing
+   *  read of any account: what every proof is asked before a read is spent on one. */
+  holds(proof: SignedMemberProof, asked: ProofAsked): Promise<boolean>;
+  /** Whether the key that signed `proof`, one that `holds`, speaks for the proof's account now. Throws where the
+   *  network did not say. */
+  speaks(proof: SignedMemberProof, asked: ProofAsked): Promise<boolean>;
+}
+
+/**
+ * A grain server's view of a registry behind a node's wallet interface — a developer's own computer under `grain
+ * dev`, a test's —: the node's status for at most 2 seconds, a grain's registry record while the beacon chain's tip
+ * is the same (the registry lives there), and an account's keys while its shard's tip is. So a member removed, a key
+ * replaced or a device dropped takes effect with the block that does it.
+ */
+export class ChainView implements AppView {
   private status: { at: number; value: NodeStatus } | null = null;
   private readonly grains = new Map<string, { tip: string; value: RegisteredGrain | null }>();
   private readonly accounts = new Map<string, { tip: string; shard: string; controller: Controller | null }>();
@@ -289,4 +322,172 @@ export class ChainView {
     this.accounts.set(account, { tip: tipOf(shard), shard, controller: a.controller ?? null });
     return a.controller ?? null;
   }
+
+  async holds(proof: SignedMemberProof, asked: ProofAsked): Promise<boolean> {
+    return holdsButSigner(proof, { genesis: asked.genesis, slug: asked.slug, requestKey: asked.key, proof, now: asked.now });
+  }
+
+  async speaks(proof: SignedMemberProof): Promise<boolean> {
+    return keyStandsFor(await this.controller(proof.proof.account), proof.proof.account, proof.key);
+  }
+}
+
+/** How long an app's record is taken as read before it is read again: a block or two of the chain. */
+export const RECORD_MS = 5_000;
+
+const bare = (hex: string): string => hex.replace(/^0x/, "").toLowerCase();
+
+/** The network a chain was reached on, of its own genesis — never the release's, which a development network is not
+ *  of —: its id (64 hex) and the kind its addresses' prefix names. */
+export function reachedNetwork(reached: Reached): { name: NetworkName; genesis: string } {
+  const chain = reached.light.status.chain;
+  const name = networkOf(chain.prefix);
+  if (name === null) throw new Error(`the chain's addresses are written with a prefix of no network (${chain.prefix})`);
+  return { name, genesis: bare(chain.genesis) };
+}
+
+/**
+ * Where a server keeps, between its runs, what its reads of an app left it (`fileAppHolds`): the manifest and the
+ * blobs it was given once, and the app's documents as it took them — so that a server that starts again is handed no
+ * older document than it held before (Saltix 54-apps §6.1: whoever reads holds the highest count). Without one a
+ * server's first read after a start takes whatever count the keepers asked then hold.
+ */
+export interface AppHoldsStore {
+  load(slug: string): AppHolds | undefined;
+  save(slug: string, holds: AppHolds): void;
+}
+
+const isHex = (value: unknown): value is string => typeof value === "string" && /^0x([0-9a-f]{2})*$/.test(value);
+const hexes = (value: unknown): value is string[] => Array.isArray(value) && value.every(isHex);
+
+/** What a file holds of an app, where it reads as what a server keeps: anything else is nothing held. */
+function holdsOf(kept: unknown): AppHolds | undefined {
+  if (typeof kept !== "object" || kept === null) return undefined;
+  const { manifest, blobs, documents } = kept as Record<string, unknown>;
+  if ((manifest !== undefined && !isHex(manifest)) || !hexes(blobs ?? []) || !hexes(documents ?? [])) return undefined;
+  return { ...(manifest === undefined ? {} : { manifest }), blobs: (blobs ?? []) as string[], documents: (documents ?? []) as string[] };
+}
+
+/**
+ * An `AppHoldsStore` in `file`, of the network of `genesis` (64 hex): the apps' public bytes as the chain's client
+ * gave them, nothing of a key or an account; written whole or not at all, owner-only. A file that does not read, or
+ * is another network's, holds nothing, and one that cannot be written costs the next start its memory and no more.
+ */
+export function fileAppHolds(file: string, genesis: string): AppHoldsStore {
+  const read = (): Record<string, unknown> => {
+    try {
+      const kept = JSON.parse(readFileSync(file, "utf8")) as { genesis?: unknown; apps?: unknown };
+      return kept.genesis === genesis && typeof kept.apps === "object" && kept.apps !== null ? kept.apps as Record<string, unknown> : {};
+    } catch {
+      return {};
+    }
+  };
+  return {
+    load: (slug) => holdsOf(read()[slug]),
+    save(slug, holds) {
+      try {
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(`${file}.tmp`, JSON.stringify({ genesis, apps: { ...read(), [slug]: holds } }) + "\n", { mode: 0o600 });
+        renameSync(`${file}.tmp`, file);
+      } catch {
+        // The next start reads the app whole again.
+      }
+    },
+  };
+}
+
+/**
+ * An app's server's view of the Salarium chain, through the chain's own client (`reachChain`): the app's record is
+ * its name's — proven —, and its server keys and its access are what its documents say, by the client's one reading
+ * of them (Saltix 54-apps §6.1). A member's proof is held by the client, and its signer judged by the client's task:
+ * this class holds no rule of the chain, and none of who signs for an account.
+ */
+export class NamedView implements AppView {
+  private readonly records = new Map<string, { at: number; holds: AppHolds; value: RegisteredGrain | null; title: Record<string, string> | null }>();
+
+  constructor(
+    private readonly reached: Reached, private readonly clock: () => number = Date.now, private readonly store: AppHoldsStore | null = null,
+  ) {}
+
+  /** The network as the client knows it of its genesis: no node is asked which network it is of. */
+  async nodeStatus(): Promise<NodeStatus> {
+    const { name, genesis } = reachedNetwork(this.reached);
+    return { network: name, genesis, slot: 0, beacon: { height: 0, hash: "" } };
+  }
+
+  /**
+   * The app `slug` names: its record, read anew once `RECORD_MS` passed (`fresh`: now). What was read before — by
+   * this server, in this run or, with a store, in an earlier one — is handed to the next read: the manifest and the
+   * blobs, so that they are not fetched again, and the documents, so that a relay hands this server no older one
+   * than it took. Null for a name nobody holds, and for one that carries no app the network keeps.
+   */
+  async grain(slug: string, fresh = false): Promise<RegisteredGrain | null> {
+    const now = this.clock();
+    const known = this.records.get(slug);
+    if (!fresh && known && now - known.at < RECORD_MS && now >= known.at) return known.value;
+    const read = (holds: AppHolds) => this.reached.run((chain) => chain.app(slug, { kinds: [1, 2], holds }));
+    let before = known?.holds ?? this.store?.load(slug) ?? {};
+    let opened: OpenedApp;
+    try {
+      opened = await read(before);
+    } catch (error) {
+      // What the client will not take of what this server held — a file changed under it — is let go, and the app
+      // is read whole: a server never stands on what it kept.
+      if (!(error instanceof Refused && error.refusal === "holds") || Object.keys(before).length === 0) throw error;
+      before = {};
+      opened = await read(before);
+    }
+    const value = recordOf(slug, opened);
+    const holds = heldOf(opened, before);
+    if (this.store !== null && JSON.stringify(holds) !== JSON.stringify(before)) this.store.save(slug, holds);
+    this.records.set(slug, { at: now, holds, value, title: opened.manifest?.name ?? known?.title ?? null });
+    return value;
+  }
+
+  /** The app's name by language, as the manifest its record names gives it: read with the record (`grain`); null
+   *  where the name carries no app. */
+  async title(slug: string): Promise<Record<string, string> | null> {
+    const value = await this.grain(slug);
+    return value === null ? null : this.records.get(slug)?.title ?? null;
+  }
+
+  async holds(proof: SignedMemberProof, asked: ProofAsked): Promise<boolean> {
+    return !("refused" in this.read(proof, asked));
+  }
+
+  async speaks(proof: SignedMemberProof, asked: ProofAsked): Promise<boolean> {
+    const read = this.read(proof, asked);
+    if ("refused" in read) return false;
+    // The account's own key signed: its signature is the whole of it.
+    if (read.judge === null) return true;
+    const { account, key } = read.judge;
+    const judged = await this.reached.run((chain) => chain.signer(account, key as ChainDeviceKey));
+    return judged.verdict === "speaks";
+  }
+
+  private read(proof: SignedMemberProof, asked: ProofAsked) {
+    return this.reached.light.memberProof(`0x${toHex(encodeSignedMemberProof(proof))}`, asked.slug, `0x${asked.key}`, asked.now);
+  }
+}
+
+/** An app's record as a server reads one, of what the client's task came to. */
+function recordOf(slug: string, opened: OpenedApp): RegisteredGrain | null {
+  const record = opened.record as { owner: string; version: number; issued: string } | null;
+  if (record === null || opened.app === null || opened.said === null) return null;
+  const { servers, access } = opened.said;
+  return {
+    slug,
+    owner: bare(access.owner),
+    version: record.version,
+    id: bare(opened.app.package),
+    registered: Number(record.issued),
+    updated: opened.height,
+    retired: null,
+    deposit: "0",
+    manifest: null,
+    servers: (servers?.keys ?? []).map(bare),
+    ...(servers === null ? {} : { category: servers.category }),
+    public: access.public,
+    members: access.members.map((member) => ({ account: bare(member.account), roles: member.roles })),
+  };
 }

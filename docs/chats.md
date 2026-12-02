@@ -70,7 +70,7 @@ file signs instead for an app it owns, or when `--key` names it, on test network
 grain pair                                                   # the owner's Saltix pairs this computer's own key (QR code)
 grain status                                                 # paired, waiting, replaced…, and the next step
 grain cert init                                              # or, on test networks: server.key, a key of your own
-grain configure --slug S --server server.key                 # the registry names it (--revoke-all names none)
+grain configure --slug S --server server.key                 # the app's server keys name it (--revoke-all names none)
 grain app-key make --slug S                                  # app.key for server.key, owner-only, never printed (no phone)
 grain app-key --file app.key                                 # its public parts, and whether the registry names it
 ```
@@ -270,8 +270,9 @@ one) before their next answer; `chat.pushSpec(user)` sends it now.
 
 ## Private apps and members
 
-An app is public (anyone) or private (its owner and members, at most 64), as its registry record says (`SetGrainAccess`;
-`grain access --slug S --private --member <address>:user+developer`). Roles: *user* uses the app while it is private,
+An app is public (anyone) or private (its owner and members, at most 64), as its access says: on the Salarium chain
+a document the app's key signs ([apps §5](protocol/apps.md#5-documents)), in a registry its record (`SetGrainAccess`);
+`grain access --slug S --private --member <address>:user+developer` says either. Roles: *user* uses the app while it is private,
 *developer* holds a server key of the app, *viewer* reads its page in My apps.
 
 The wallet of a member adds a **member proof** to every request to a private app: the account, the grain key it uses in

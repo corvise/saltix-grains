@@ -14,8 +14,8 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
 | | On the network now | Being moved onto it |
 |---|---|---|
 | A page that works on its own | made, tried, published and kept, with no server: `grain init`, `grain dev`, `grain lint`, `grain icon`, `grain publish`, `grain show`, `grain doctor`, its keeping paid for by anyone with `grain fund`, and test SALT from `grain faucet` | signing a publish in the owner's Saltix (today a key file signs, on the test network); opening the app in Saltix's Apps tab, which arrives with the Saltix release that follows |
-| An app's program | — | its chat, payments it delivers on, notifications, a page for some people only, pairing a server: the sections below say how they work, and their commands say plainly when their part has not moved |
-| What the network keeps of an app | its manifest, icon and bundle (a page of up to 16 MiB) at 8 nodes | files of any size beside the bundle, kept as fragments at 30 nodes; the Connect profile and the access list as documents the app signs |
+| An app's program | who serves it and who may use it, as documents the app's key signs: its **server keys**, each named by its own word (`grain configure`), and its **access** — anyone, or its owner and members with their roles (`grain access`); a server reads both, proven, and checks a team's sign-in by them (`NamedView`, `Members`) | its chat, payments it delivers on, notifications, pairing a server by a scan in the owner's Saltix, a team's sign-in from Saltix (its next release): the sections below say how they work, and their commands say plainly when their part has not moved |
+| What the network keeps of an app | its manifest, icon and bundle (a page of up to 16 MiB) at 8 nodes, and with them its documents — its server keys, its access — as its key signed them | files of any size beside the bundle, kept as fragments at 30 nodes; the Connect profile as a document the app signs |
 
 ## The pieces
 
@@ -53,8 +53,9 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
 - **The registry** of the network before held what an app's program needs: the **server keys** it may speak with, who
   may use the app (**access**), its **Connect profile** and a username bound to it
   ([grains §3](protocol/grains.md#3-registry), [app-studio §2](protocol/app-studio.md#2-the-registry)). On the chain
-  those are documents the app signs with a key its manifest names; that part is being moved, and the pieces below that
-  lean on it — the chat, the program, its key — are as they will be once it has.
+  those are documents the app signs with a key its manifest names ([apps §5](protocol/apps.md#5-documents)): its
+  server keys and its access are there now (`grain configure`, `grain access`), its Connect profile and a username
+  follow, and the pieces below that lean on the rest — the chat, pairing by a scan — are as they will be once it has.
 - **The page** (if the app has one) is HTML, JavaScript and CSS that Saltix opens full screen in a WebView, with its
   own controls `⋯ | ✕` in the corner. It talks to Saltix only through the bridge, `window.saltix`, which
   [`@saltix/grain`](../packages/grain) wraps: the user's key in this app and its sign-in, payments through Saltix's own

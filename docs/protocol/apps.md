@@ -1,8 +1,9 @@
 # Apps on the nodes: the package, the record and the keeping
 
-> Reflects Saltix 54-apps (draft 15: an app's package, the record that names it, the nodes that keep it, how a
-> phone opens it and by what it keeps a person's dealings with it), with what a publisher asks of the chain's client
-> from 58-node-interface (draft 28) and the names of 49-kernel §9, as of corvise/saltix `6224ea43` (2026-12-02). Section numbers are this page's own: it gathers what an
+> Reflects Saltix 54-apps (draft 16: an app's package, the record that names it, the nodes that keep it, how a
+> phone opens it and by what it keeps a person's dealings with it, its documents and the two kinds every host
+> reads), with what a publisher and an app's server ask of the chain's client from 58-node-interface (draft 32) and
+> the names of 49-kernel §9, as of corvise/saltix `2507668e` (2026-12-02). Section numbers are this page's own: it gathers what an
 > app's developer needs from three specifications.
 
 On the Salarium chain a mini-app is **a package on the network's nodes and a record on the chain**. The package is the
@@ -141,14 +142,77 @@ own storage, and the person's key in it (what `grain.login` signs with). So:
 - **A sign-in still names the app by its name**: the `slug` a server reads in a login is the name, whatever the
   person's data is kept by.
 
-## 5. Documents, and what is not built yet
+## 5. Documents
 
 What an app says of itself that changes often is **documents**, off the chain, signed by the key its manifest names
-(`app_key`) and kept with the package: its server keys (who speaks for it in its chats), its access (open to all or
-to its members), its Connect profile, an account that is paid for it, its anchors. A new package with another key
-ends every document before it.
+(`app_key`) and kept by the nodes that keep its package:
+
+```text
+Document       { name: [u8; 32], kind: u8, count: u64, until: u64, body: bytes }
+                 name: as the chain writes a name;  until: the slot after which it says nothing, 0 for none
+SignedDocument { document, signature: [u8; 64] }
+                 Ed25519 by `app_key` over H("Salarium app document v1", genesis id ‖ borsh(Document))
+```
+
+| `kind` | It says |
+|---:|---|
+| 1 | the app's server keys: which keys speak for it, and the category it lists itself under |
+| 2 | its access: open to all or to its members, and who they are |
+| 3 | its Connect profile |
+| 4 | the account that is paid for it, where it is not its owner's |
+| 5 | its anchors |
+
+- **A document is the app's while its package names the key that signed it.** A new package with another `app_key`,
+  or none, ends every document before it: that is how an owner withdraws everything, for certain.
+- **A document says its kind whole, and the highest count wins.** What is said replaces what stood; a reader that
+  holds count *n* takes none below it, so a node between a reader and the app hands it no older word.
+- **A document may name its end** (`until`, a slot of the chain's clock). Past it it says nothing, and nothing below
+  it speaks in its place.
+- **Documents go where the package goes.** A node keeps them with a package and lets them go with it: whoever brings
+  an app's next package brings its documents to the new keepers. `grain publish` does — it reads what stands before
+  it sets the next package, holds it until it stands at the new one (`.grain/documents.json`, public bytes), and a
+  run cut short there is finished by the next.
+
+### 5.1. The server keys and the access
+
+Two kinds are read by every host of an app's program — its server, a wallet, a service that takes the server's
+requests —, so each has one form and one reading, the chain's client's own:
+
+```text
+kind 1  ServerKeys { servers: Vec<ServerKey>, category: u8 }     at most 4 keys, none twice
+        ServerKey  { key: [u8; 32], proof: [u8; 64] }
+                     proof: Ed25519 by `key` over H("Salarium app server v1", genesis id ‖ name ‖ app_key)
+kind 2  Access     { public: bool, members: Vec<Member> }        at most 64 members, in their accounts' order
+        Member     { account: [u8; 20], roles: u8 }               roles: user 1, developer 2, viewer 4
+```
+
+- **A server key agrees to be named.** Its proof is its own word for this network, this name and the key that signs
+  the app's documents: no app names a key whose holder did not give it to that app. The word is public; the key's
+  secret stays where the server runs. `grain configure --server server.key` signs the word here; a server elsewhere
+  gives it as `<key>:<proof>`.
+- **The owner is the name's.** A document names members and never the owner: whoever holds the name owns the app, at
+  the header its reader proved. The owner and the members who develop or view the app are its team.
+- **An app that said nothing of its access is open to all, and its team is its owner.** One whose document says
+  nothing now — its time is past, or its body does not read — is its owner's alone: an app is never opened by a word
+  nobody can read.
+- **An app with no server keys' document, or one that says nothing, has no server key**: nothing speaks for it but
+  its package.
+- **A member proves itself** by the member proof of [app-studio §2a](app-studio.md#2a-access-private-or-public-and-members), whose
+  `slug` is the app's name: signed by a key that speaks for the account — its own, or a phone of its record —, or,
+  by an account whose key a signing device holds, by that key itself as typed data (`SalariumAppMember(address
+  account,string app,bytes32 key,uint64 until)` under the network's domain). Such a proof names no key: where a
+  device's key stood, its form holds one byte, 2.
+
+The SDK asks the chain's client for all of it and reads no document itself: `NamedView` is an app's record as its
+server reads one — its owner, its server keys, who may use it —, `Members` whom a sign-in's member proof shows
+(`new SignIns({ …, members: (proof, key) => members.member(proof, key) })`), and `standingOf`, `serverWord` and
+`putDocument` (`documents.ts`) where a tool makes and brings a document; `grain configure` and `grain access` are
+those, from the command line.
+
+## 6. What is not built yet
 
 Built on the network today: the manifest, the icon and the bundle of an app, kept at its keepers and opened by the
-chain's client. Specified and being built: files of any size beside the bundle (the content: segments of 16 MiB
-coded into 30 fragments, any 10 of which remake one, kept at 30 nodes), the documents above as the SDK's commands,
-and their signing by the owner's phone.
+chain's client; its server keys' and its access's documents. Specified and being built: files of any size beside the
+bundle (the content: segments of 16 MiB coded into 30 fragments, any 10 of which remake one, kept at 30 nodes); the
+Connect profile, the account and the anchors as documents the SDK's commands make; an app's chat on the chain's
+relays; and the signing of all of it in the owner's Saltix.

@@ -8,10 +8,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
-  CHAIN, NotPublished, appChain, chainFailure, chainModule, daysLeft, endpointText, fundApp, handleProblem, keptAt, madePackage, publishApp,
-  reachChain, type AppWords, type HeldName, type Manifest, type PublishStep, type Published, type Reached,
+  CATEGORIES, CHAIN, DocumentRefused, NotPublished, appChain, categoryOf, chainFailure, chainModule, daysLeft, endpointText, fundApp, handleProblem,
+  coreOf, keepChain, keptAt, keptChain, madePackage, parseRoles, publishApp, putDocument, reachChain, roleNames, serverWord, standingOf,
+  type AppDocuments, type AppWords, type PackageCore, type HeldName, type Manifest, type PublishStep, type Published, type Reached,
 } from "@saltix/grain-server";
-import { NodeError, Refused, keyOf, readAddress, type AppKeepView, type Hex, type NameSaleView } from "@salarium/client";
+import { NodeError, Refused, keyOf, readAddress, type AppHolds, type AppKeepView, type DocumentForm, type Hex, type NameSaleView } from "@salarium/client";
 import { UsageError } from "./args.js";
 import { type Bundle, makeBundle } from "./bundle.js";
 import { TEMPLATE_NEXT, stillTemplate } from "./connect.js";
@@ -21,6 +22,11 @@ import { readKey, readManifest } from "./project.js";
 /** What the client holds between a project's runs, and what the project last published. */
 const CHAIN_FILE = join(".grain", "chain.json");
 export const PUBLISHED_FILE = join(".grain", "published.json");
+/** The app's documents as its publisher carries them between its packages (54-apps §6: whoever brings a package
+ *  brings its documents with it): each as its key signed it — public bytes —, and the package they were last
+ *  brought to. Written by `grain publish`, so that a run cut short between a record set and its documents brought
+ *  loses none. */
+export const DOCUMENTS_FILE = join(".grain", "documents.json");
 
 /** What `.grain/published.json` holds: the network, the app's name, and the package the network was last seen to
  *  hold for it from here. */
@@ -33,6 +39,10 @@ export interface PublishedState {
   paid: number;
   paid_until: number;
   at: string;
+  /** That package as its maker holds it (`coreOf`: its manifest's bytes, its blobs' hashes — public bytes), so that
+   *  the next publish reads the documents that stand at it with nothing of it fetched; absent of a publish made
+   *  before it was kept. */
+  core?: PackageCore;
 }
 
 /** Wei as SALT in digits, exact: `10.5`, `0.000000325`. */
@@ -75,7 +85,13 @@ export function readAppProject(manifestPath: string): AppProject {
   const { manifest } = readManifest(manifestPath);
   const name = appNameOf(manifest);
   const entry = manifest.entry ?? {};
+  const appKey = (manifest as { app_key?: unknown }).app_key;
+  if (appKey !== undefined && (typeof appKey !== "string" || !/^[0-9a-f]{64}$/.test(appKey))) {
+    throw new Error("grain.json: app_key is the key that signs the app's documents — its server keys, who may use it —, 64 lower-case hex digits: " +
+      "grain publish writes it; leave it out and the key file that publishes the app signs them");
+  }
   const words: AppWords = {
+    ...(appKey === undefined ? {} : { app_key: appKey }),
     name: manifest.name,
     description: manifest.description ?? {},
     permissions: manifest.permissions ?? 0,
@@ -101,23 +117,19 @@ export function readAppProject(manifestPath: string): AppProject {
   return project;
 }
 
-/** What the client kept at the project's last run on this network, if anything. */
-function keptChain(dir: string): string | undefined {
-  try {
-    const kept = JSON.parse(readFileSync(join(dir, CHAIN_FILE), "utf8")) as { genesis?: unknown; saved?: unknown };
-    return kept.genesis === CHAIN.genesis && typeof kept.saved === "string" ? kept.saved : undefined;
-  } catch {
-    return undefined;
-  }
-}
+/**
+ * A project's words as `grain publish` publishes them: with the key that signs the app's documents (54-apps §6) —
+ * the one grain.json names, else the publishing key file's own (`signerKey`, its public key in hex), which
+ * `grain publish` then writes into grain.json. One rule for what is published and for what `grain doctor` says would
+ * be: a project whose grain.json names no key yet makes, at its next publish, the package that names its key file's.
+ */
+export const wordsWith = (words: AppWords, signerKey: string): AppWords => ({ ...words, app_key: words.app_key ?? signerKey.replace(/^0x/, "") });
 
-function keepChain(dir: string, reached: Reached): void {
-  try {
-    mkdirSync(join(dir, ".grain"), { recursive: true });
-    writeFileSync(join(dir, CHAIN_FILE), JSON.stringify({ genesis: CHAIN.genesis, saved: reached.save() }) + "\n", { mode: 0o600 });
-  } catch {
-    // A project that cannot be written to starts from the release's checkpoint again.
-  }
+/** `app_key` written into the project's manifest: the public key that signs the app's documents. */
+function nameAppKey(manifestPath: string, appKey: string): void {
+  const value = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+  ((value.manifest ?? value) as Record<string, unknown>).app_key = appKey;
+  writeFileSync(manifestPath, JSON.stringify(value, null, 2) + "\n");
 }
 
 /** The project's last publish from here on this network, or null. */
@@ -134,7 +146,7 @@ export function readPublished(dir: string): PublishedState | null {
  *  names, a relay by its place's number alone. */
 export async function reachFor(dir: string, relays: readonly string[], log: DevLog): Promise<Reached> {
   const reached = await reachChain({
-    relays, saved: keptChain(dir),
+    relays, saved: keptChain(join(dir, CHAIN_FILE)),
     on: (event) => log.step(`chain_${event.event}`, "refusal" in event ? "refused" : "ok", "refusal" in event ? event.refusal : undefined,
       { ...("reader" in event ? { reader: event.reader } : {}), ...("ms" in event ? { ms: event.ms } : {}) }),
   });
@@ -172,6 +184,8 @@ function refusalWords(e: NotPublished, name: string, signer: string, key: string
       : `the app's bytes are at ${d.keepers} of its ${d.of} keepers so far: the relay offers them for an hour — grain show says when all hold it, and grain publish again brings them anew`;
     case "not_served": return "the network holds the record and does not serve the app's bytes yet: grain show says where it stands; run grain publish again";
     case "another_package": return "the name's record changed while this ran: another package was set for it — run grain publish again";
+    case "documents": return "the app's package is in the network, and its documents (its server keys, who may use it) are not at its keepers yet: " +
+      "run grain publish again — it brings them, and pays nothing twice";
     case "no_app": return `@${name} carries no app on ${networkWords()}: there is nothing to keep (grain show --slug ${name} says what the chain holds of the name)`;
     case "paid_ahead": return `nothing to pay: @${name}'s keeping is paid for ${d.days} days ahead — as far as this asks, or as the network takes (${d.most} days at the most)`;
   }
@@ -190,13 +204,45 @@ function stepWords(step: PublishStep, name: string, genesisMs: number): string {
     }
     case "put": return `bytes    the ${step.kind}, ${step.bytes} bytes: ${step.state === "taken" ? "taken by the relay" : "held already"}`;
     case "kept": return `keepers  ${step.keepers} of ${step.of} hold it`;
+    case "documents": return `documents ${step.carried} of the app's own — its server keys, who may use it — brought with it to its keepers`;
     case "opened": return "opened   as a phone opens it: the record proven, every byte held to it";
   }
 }
 
 /** Why nothing is to do here but wait: for the keepers, for a relay's room, or for the network's move to the version
  *  that sells names and keeps apps. */
-const WAITED_FOR: ReadonlySet<string> = new Set(["not_brought", "no_room", "not_served", "no_issuer", "no_keeping"]);
+const WAITED_FOR: ReadonlySet<string> = new Set(["not_brought", "no_room", "not_served", "no_issuer", "no_keeping", "documents"]);
+
+/** The documents the project carries for `name` on this network, and the package they were last brought to. */
+function heldDocuments(dir: string, name: string): { held: Hex[]; at: string | null } {
+  try {
+    const kept = JSON.parse(readFileSync(join(dir, DOCUMENTS_FILE), "utf8")) as { genesis?: unknown; name?: unknown; at?: unknown; held?: unknown };
+    if (kept.genesis !== CHAIN.genesis || kept.name !== name || !Array.isArray(kept.held)) return { held: [], at: null };
+    const held = kept.held.filter((each): each is Hex => typeof each === "string" && /^0x([0-9a-f]{2})+$/.test(each));
+    return { held, at: typeof kept.at === "string" ? kept.at : null };
+  } catch {
+    return { held: [], at: null };
+  }
+}
+
+/** The package the project last published from here as `name`, as a read of its app takes one it need not fetch:
+ *  none where the file holds none of its form. */
+function lastCore(dir: string, name: string): { core?: PackageCore } {
+  const core = readPublished(dir)?.core;
+  const hex = (value: unknown): value is Hex => typeof value === "string" && /^0x([0-9a-f]{2})+$/.test(value);
+  const whole = core !== undefined && typeof core === "object" && core !== null && readPublished(dir)!.name === name
+    && hex(core.package) && hex(core.manifest) && Array.isArray(core.blobs) && core.blobs.every(hex);
+  return whole ? { core } : {};
+}
+
+function holdDocuments(dir: string, name: string, held: readonly Hex[], at: string | null): void {
+  try {
+    mkdirSync(join(dir, ".grain"), { recursive: true });
+    writeFileSync(join(dir, DOCUMENTS_FILE), JSON.stringify({ genesis: CHAIN.genesis, name, at, held }, null, 2) + "\n", { mode: 0o600 });
+  } catch {
+    // A project that cannot be written to carries what stands at the keepers alone.
+  }
+}
 
 export interface PublishRun {
   manifestPath: string;
@@ -229,9 +275,13 @@ export async function publishRun(run: PublishRun): Promise<number> {
   const reached = await reachFor(project.dir, run.relays, log);
   const secret = readKey(run.keyPath);
   const signer = keyOf(reached.module, `0x${Buffer.from(secret).toString("hex")}` as Hex, CHAIN.prefix);
+  // The key that signs the app's documents (54-apps §6) is the one its package names: the key file's own, unless
+  // grain.json names another — a phone's, a server's. It is public, and written into grain.json before anything is
+  // sent, so that the project makes the same package wherever it is built.
+  const words = wordsWith(project.words, signer.public);
   let made: ReturnType<typeof madePackage>;
   try {
-    made = madePackage(reached.module, project.words, { ...(project.bundle ? { bundle: project.bundle } : {}), ...(project.icon ? { icon: project.icon } : {}) });
+    made = madePackage(reached.module, words, { ...(project.bundle ? { bundle: project.bundle } : {}), ...(project.icon ? { icon: project.icon } : {}) });
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
     log.step("package", "refused", e.refusal);
@@ -264,19 +314,26 @@ export async function publishRun(run: PublishRun): Promise<number> {
     }
     log.step("signer", "ok", owns ? "key_owner" : "key_named");
     print(`signed by ${run.keyPath}: ${signer.address} ${owns ? "owns" : "will own"} @${project.name}`);
+    if (project.words.app_key === undefined) {
+      nameAppKey(run.manifestPath, words.app_key!);
+      print(`its documents — its server keys, who may use it — are signed by ${run.keyPath} too: grain.json names its public key (app_key)`);
+    }
     const done = await publishApp(chain, project.name, made, {
       ...(run.days === undefined ? {} : { days: run.days }),
       buyName: run.buyName,
       bringMs: run.timeoutMs,
+      documents: { ...heldDocuments(project.dir, project.name), ...lastCore(project.dir, project.name) },
+      holding: (held, at) => holdDocuments(project.dir, project.name, held, at),
       tell: (step) => {
         log.step(`publish_${step.step}`, "ok", "state" in step ? step.state : undefined,
-          step.step === "kept" ? { keepers: step.keepers, of: step.of } : step.step === "put" ? { bytes: step.bytes } : step.step === "keeping" ? { days: step.days } : {});
+          step.step === "kept" ? { keepers: step.keepers, of: step.of } : step.step === "put" ? { bytes: step.bytes } : step.step === "keeping" ? { days: step.days }
+            : step.step === "documents" ? { carried: step.carried } : {});
         print(stepWords(step, project.name, genesisMs));
       },
     });
-    keepChain(project.dir, reached);
+    keepChain(join(project.dir, CHAIN_FILE), reached);
     const until = dayEnds(genesisMs, done.paid);
-    recordPublished(project.dir, done, until);
+    recordPublished(project.dir, done, until, coreOf(made.made));
     recordInManifest(run.manifestPath, done.version, project.sealed);
     log.step("published", "ok", done.changed ? "published" : "unchanged", { version: done.version, keepers: done.keepers });
     print(done.changed
@@ -285,7 +342,7 @@ export async function publishRun(run: PublishRun): Promise<number> {
     print(`anyone may pay for its keeping, so nobody can switch it off: grain show --slug ${project.name} says where it stands`);
     return 0;
   } catch (e) {
-    keepChain(project.dir, reached);
+    keepChain(join(project.dir, CHAIN_FILE), reached);
     if (e instanceof NotPublished) {
       const waiting = WAITED_FOR.has(e.why);
       log.step("published", waiting ? "waiting" : "refused", e.why);
@@ -296,10 +353,10 @@ export async function publishRun(run: PublishRun): Promise<number> {
   }
 }
 
-function recordPublished(dir: string, done: Published, until: number): void {
+function recordPublished(dir: string, done: Published, until: number, core: PackageCore): void {
   const state: PublishedState = {
     genesis: CHAIN.genesis, name: done.name, package: done.package, version: done.version, paid: done.paid, paid_until: until,
-    at: new Date().toISOString(),
+    at: new Date().toISOString(), core,
   };
   mkdirSync(join(dir, ".grain"), { recursive: true });
   writeFileSync(join(dir, PUBLISHED_FILE), JSON.stringify(state, null, 2) + "\n");
@@ -396,14 +453,14 @@ export async function fundRun(run: FundRun): Promise<number> {
     const told: PublishStep[] = [];
     const done = await fundApp(appChain(reached, secret, { address: signer.address, hex: signer.hex, key: signer.public }), name, run.days, (step) => told.push(step));
     const genesisMs = await reached.run(async (client) => client.light.status.chain.time);
-    keepChain(run.dir, reached);
+    keepChain(join(run.dir, CHAIN_FILE), reached);
     for (const step of told) print(stepWords(step, name, genesisMs));
     log.step("funded", "ok", undefined, { days: done.days, version: done.version });
     print(`paid: @${name} v${done.version} is kept through ${dateOf(dayEnds(genesisMs, done.paid))}` +
       (done.days < run.days ? ` — ${done.days} days of the ${run.days} asked: the network takes payment no further ahead` : ""));
     return 0;
   } catch (e) {
-    keepChain(run.dir, reached);
+    keepChain(join(run.dir, CHAIN_FILE), reached);
     if (e instanceof NotPublished) {
       const nothing = e.why === "paid_ahead";
       const waiting = WAITED_FOR.has(e.why);
@@ -447,7 +504,7 @@ export async function showRun(dir: string, name: string, relays: readonly string
     const month = (read.records[2]?.record ?? null) as AppKeepView | null;
     const left = held?.kept && month ? daysLeft(held.kept, month.today) : 0;
     const keepers = held?.kept ? await keptAt(reached, name, held.kept.package).catch(() => null) : null;
-    keepChain(dir, reached);
+    keepChain(join(dir, CHAIN_FILE), reached);
     const shown: Shown = {
       name, network: CHAIN.network, genesis: CHAIN.genesis, height: read.height, held, sale, month, keepers,
       paid_until: held?.kept ? dayEnds(genesisMs, held.kept.paid) : null,
@@ -523,7 +580,7 @@ export async function faucetRun(
       return 0;
     }
     const came = await reached.run((chain) => chain.wait(answer.granted.envelope, { forMs: 60_000 }));
-    keepChain(dir, reached);
+    keepChain(join(dir, CHAIN_FILE), reached);
     if (!("applied" in came)) {
       log.step("grant", "waiting", "not_in_a_block");
       print(`${amount} SALT granted to ${address}, and no block took the grant within a minute: ask again`);
@@ -617,16 +674,18 @@ export async function doctorRun(
   if (project !== null) {
     const reached = await reachFor(dir, relays, log);
     try {
+      const signer = existsSync(keyPath)
+        ? keyOf(reached.module, `0x${Buffer.from(readKey(keyPath)).toString("hex")}` as Hex, CHAIN.prefix) : null;
       let made: ReturnType<typeof madePackage> | null = null;
       try {
-        made = madePackage(reached.module, project.words, { ...(project.bundle ? { bundle: project.bundle } : {}), ...(project.icon ? { icon: project.icon } : {}) });
+        // The package grain publish would make: with the key that signs the app's documents.
+        made = madePackage(reached.module, signer === null ? project.words : wordsWith(project.words, signer.public),
+          { ...(project.bundle ? { bundle: project.bundle } : {}), ...(project.icon ? { icon: project.icon } : {}) });
         findings.push({ ok: true, what: "package", detail: `${made.made.package.slice(2, 18)}…, ${made.made.core} bytes: the network's own check takes it` });
       } catch (e) {
         if (!(e instanceof Refused)) throw e;
         findings.push({ ok: false, what: "package", detail: `the network would not keep it: ${e.message}`, next: "fix what it names in grain.json or public/, then grain doctor" });
       }
-      const signer = existsSync(keyPath)
-        ? keyOf(reached.module, `0x${Buffer.from(readKey(keyPath)).toString("hex")}` as Hex, CHAIN.prefix) : null;
       findings.push(signer
         ? { ok: true, what: "key", detail: `${keyPath}: the account ${signer.address} signs what this project publishes` }
         : { ok: false, what: "key", detail: `${keyPath}: no key file`, next: "grain init makes owner.key (signing in the owner's Saltix comes with the app's next release)" });
@@ -634,7 +693,7 @@ export async function doctorRun(
         const chain = appChain(reached, new Uint8Array(32), { address: signer.address, hex: signer.hex, key: signer.public });
         const standing = await chain.standing(project.name, { package: made.made.package, size: made.made.size }, 0);
         const genesisMs = await reached.run(async (client) => client.light.status.chain.time);
-        keepChain(dir, reached);
+        keepChain(join(dir, CHAIN_FILE), reached);
         const has = standing.account?.spendable ?? 0n;
         const held = standing.held;
         const faucet = CHAIN.network === "mainnet" ? "" : "grain faucet --wait, then ";
@@ -678,3 +737,167 @@ export async function doctorRun(
   const outcome = first === undefined ? "done" : first.waiting ? "waiting" : "fix";
   return { findings, outcome, next: first?.next ?? "nothing: the app is in the network (a change to public/ or grain.json is its next version: grain publish)" };
 }
+
+// ── An app's documents (54-apps §6.1): its server keys, who may use it ──
+
+export interface SaidRun {
+  /** Where the chain's facts are kept between runs, and the app's project, where the command runs in one. */
+  dir: string;
+  manifestPath: string;
+  /** The app's name on the network. */
+  name: string;
+  /** The key file that signs: the key the app's package names for its documents. */
+  keyPath: string;
+  relays: readonly string[];
+  log: DevLog;
+  print: (line: string) => void;
+}
+
+/** Why a document was not brought, as what to do about it. */
+function saidWords(e: DocumentRefused, name: string, keyPath: string): string {
+  switch (e.why) {
+    case "no_app": return `@${name} carries no app on ${networkWords()}: grain publish puts one there first (grain show --slug ${name} says what the chain holds of the name)`;
+    case "no_key": return `@${name}'s package names no key for its documents: run grain publish in its project — it names the publishing key file's (grain.json's app_key) — and then this again`;
+    case "not_its_key": return `@${name}'s documents are signed by another key than ${keyPath}'s: name the key file its package names with --key (grain.json's app_key is its public key)`;
+    case "form": return `the network would not take this${e.detail === "" ? "" : `: ${e.detail}`} — nothing was signed`;
+    case "stale": return `@${name} was given a later word of this kind while this ran: run it again — it reads what stands now`;
+    case "lapsed": return "the document's time was past before a keeper took it: run it again";
+    case "not_kept": return `no keeper of @${name} took the document within the wait${e.detail === "" ? "" : ` (${e.detail})`}: run it again — nothing is paid, and what stood stands until it is taken`;
+  }
+}
+
+/** What the asker holds of the app, so that its bytes are not fetched for a question of its documents: the project's
+ *  own package where the command runs in the app's project, nothing elsewhere. */
+function projectHolds(reached: Reached, run: SaidRun): AppHolds {
+  if (!existsSync(run.manifestPath)) return {};
+  try {
+    const project = readAppProject(run.manifestPath);
+    if (project.name !== run.name) return {};
+    const { made } = madePackage(reached.module, project.words, { ...(project.bundle ? { bundle: project.bundle } : {}), ...(project.icon ? { icon: project.icon } : {}) });
+    const { manifest, blobs } = coreOf(made);
+    return { manifest, blobs };
+  } catch {
+    // A project that does not read is no reason to refuse a question of the chain: the app's bytes are fetched.
+    return {};
+  }
+}
+
+/**
+ * One document of the app's said and brought: `say` is given where the app's documents stand, and gives what the
+ * next one of its kind says, whether that is what stands already, and a line of it for a person. Nothing is signed
+ * where nothing changes; what is signed is held to its kind's rules by the chain's own client first.
+ */
+async function saidRun(
+  run: SaidRun, step: "servers" | "access",
+  say: (reached: Reached, standing: AppDocuments) => Said,
+): Promise<number> {
+  const { log, print, name } = run;
+  if (handleProblem({ name }) !== null) throw new UsageError(`--slug: "${name}" is no name of the network (a-z, 0-9 and _, a letter first)`);
+  if (!existsSync(run.keyPath)) {
+    log.step("signer", "refused", "no_key_file");
+    throw new Error(`${run.keyPath}: no key file. An app's documents are signed by the key its package names — the key file that published it, ` +
+      "unless grain.json's app_key names another: name it with --key");
+  }
+  const reached = await reachFor(run.dir, run.relays, log);
+  const secret = readKey(run.keyPath);
+  try {
+    const standing = await standingOf(reached, name, projectHolds(reached, run));
+    if (standing.appKey === null) throw new DocumentRefused("no_key");
+    const { said, same, line } = say(reached, standing);
+    if (same) {
+      keepChain(join(run.dir, CHAIN_FILE), reached);
+      log.step(step, "ok", "unchanged");
+      print(`nothing to change: ${line} already`);
+      return 0;
+    }
+    const put = await putDocument(reached, name, standing, secret, said);
+    keepChain(join(run.dir, CHAIN_FILE), reached);
+    log.step(step, "ok", "kept", { count: Number(put.count) });
+    print(`${line} — signed by ${run.keyPath}, kept by the network (its word number ${put.count} of this kind)`);
+    return 0;
+  } catch (e) {
+    keepChain(join(run.dir, CHAIN_FILE), reached);
+    if (e instanceof DocumentRefused) {
+      const waiting = e.why === "not_kept" || e.why === "stale" || e.why === "lapsed";
+      log.step(step, waiting ? "waiting" : "refused", e.why);
+      print(saidWords(e, name, run.keyPath));
+      return waiting ? EXIT_WAITING : 1;
+    }
+    throw chainWords(e);
+  }
+}
+
+const short = (key: string): string => `${key.replace(/^0x/, "").slice(0, 16)}…`;
+
+/** What a document of a kind is to say next, whether that is what stands already, and a line of it for a person. */
+export interface Said {
+  said: DocumentForm["said"];
+  same: boolean;
+  line: string;
+}
+
+/**
+ * The app's server keys and its category, said whole — what is named replaces what stood (54-apps §6.1, kind 1). A
+ * server key is named with its own word that it serves this app: `servers` are key files of this computer, whose
+ * word is signed here, or words a server elsewhere gave (`<key>:<proof>`, 64 and 128 hex digits); none names none,
+ * and no key speaks for the app. Without a category the one that stands stays.
+ */
+export function serversSaid(
+  reached: Pick<Reached, "light">, name: string, standing: Pick<AppDocuments, "appKey" | "said">, servers: readonly string[], category: string | undefined,
+): Said {
+  if (standing.appKey === null) throw new DocumentRefused("no_key");
+  const keys = servers.map((text) => {
+    const given = /^([0-9a-f]{64}):([0-9a-f]{128})$/i.exec(text);
+    if (given !== null) return { key: `0x${given[1]!.toLowerCase()}` as Hex, proof: `0x${given[2]!.toLowerCase()}` as Hex };
+    if (!existsSync(text)) {
+      throw new UsageError(`--server ${text.length > 40 ? `${text.slice(0, 16)}…` : text}: a server's key file on this computer (server.key), or the word a server ` +
+        "elsewhere gave for this app — <its key>:<its proof>, 64 and 128 hex digits");
+    }
+    return serverWord(reached as Reached, name, standing.appKey!, readKey(text));
+  });
+  const stood = standing.said?.servers ?? null;
+  const asked = category === undefined ? stood?.category ?? 0 : categoryOf(category);
+  if (asked === null) throw new UsageError(`--category ${category}: 0 to 9, or ${CATEGORIES.join(", ")}`);
+  const now = keys.map((each) => each.key).sort();
+  const same = stood !== null && stood.category === asked && JSON.stringify([...stood.keys].map((key) => key.toLowerCase()).sort()) === JSON.stringify(now);
+  const line = `@${name}'s server keys: ${keys.length === 0 ? "none — nothing speaks for it but its package" : keys.map((each) => short(each.key)).join(", ")}; category ${CATEGORIES[asked]}`;
+  return { said: { servers: { keys, category: asked } }, same, line };
+}
+
+/**
+ * Who may use the app, said whole — anyone, or its owner and members —, and its members with their roles (54-apps
+ * §6.1, kind 2; 24-app-studio §2a). `members` are `<address>:<roles>`, an address read by the chain's own code; the
+ * owner is the name's, and no document names it. An app that said nothing of its access is open to all with no
+ * member, and that is said already only where a document says it.
+ */
+export function accessSaid(
+  module: Reached["module"], name: string, standing: Pick<AppDocuments, "documents" | "said">, open: boolean, members: readonly string[],
+): Said {
+  const named = members.map((text) => {
+    const at = text.lastIndexOf(":");
+    const roles = at < 0 ? null : parseRoles(text.slice(at + 1));
+    if (roles === null) throw new UsageError(`--member ${text}: <address>:<roles> — roles user, developer, viewer joined by +, or 1 to 7`);
+    try {
+      const who = readAddress(module, text.slice(0, at).trim(), CHAIN.prefix);
+      return { address: who.address, hex: who.hex.toLowerCase(), roles };
+    } catch (e) {
+      if (!(e instanceof Refused)) throw e;
+      throw new UsageError(`--member ${text}: no address of ${networkWords()} (${CHAIN.prefix}1…)`);
+    }
+  });
+  const stood = standing.said?.access ?? null;
+  const written = (list: ReadonlyArray<{ hex: string; roles: number }>) => JSON.stringify([...list].sort((a, b) => a.hex.localeCompare(b.hex)).map((each) => [each.hex, each.roles]));
+  const speaks = stood !== null && standing.documents.some((each) => each.kind === 2 && !each.lapsed) && !standing.said!.silent.includes(2);
+  const same = speaks && stood.public === open && written(stood.members.map((each) => ({ hex: each.account.toLowerCase(), roles: each.roles }))) === written(named);
+  const line = `@${name} is ${open ? "open to anyone" : "its owner's and its members' alone"}; ` +
+    (named.length === 0 ? "no members" : `members: ${named.map((each) => `${each.address} (${roleNames(each.roles).join("+")})`).join(", ")}`);
+  return { said: { access: { public: open, members: named.map((each) => ({ account: each.address, roles: each.roles })) } }, same, line };
+}
+
+/** `grain configure` on the Salarium chain (`serversSaid`). */
+export const configureRun = (run: SaidRun, servers: readonly string[], category: string | undefined): Promise<number> =>
+  saidRun(run, "servers", (reached, standing) => serversSaid(reached, run.name, standing, servers, category));
+
+/** `grain access` on the Salarium chain (`accessSaid`). */
+export const accessRun = (run: SaidRun, open: boolean, members: readonly string[]): Promise<number> =>
+  saidRun(run, "access", (reached, standing) => accessSaid(reached.module, run.name, standing, open, members));

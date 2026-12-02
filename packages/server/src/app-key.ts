@@ -6,14 +6,12 @@
 //
 // No Node APIs here.
 import { ed25519 } from "@noble/curves/ed25519";
-import { type NetworkName, accountId, encodeAddress } from "./address.js";
+import { type NetworkName, accountId, encodeAddress, networkOf, prefixOf } from "./address.js";
 import { fromHex, toHex } from "./bytes.js";
 import { slugOk } from "./handle.js";
 
 /** What every developer key starts with. */
 export const APP_KEY_PREFIX = "salarium-app:1:";
-
-const HRP: Record<NetworkName, string> = { mainnet: "salt", testnet: "tsalt", devnet: "dsalt" };
 
 /** Why a text is not a developer key, as the reference names it. The text itself is never part of it. */
 export type AppKeyProblem = "not_app_key" | "unknown_network" | "malformed" | "bad_slug";
@@ -54,7 +52,7 @@ export class AppKey {
 
   private constructor(network: NetworkName, genesis: string, slug: string, secret: Uint8Array) {
     this.network = network;
-    this.hrp = HRP[network];
+    this.hrp = prefixOf(network);
     this.genesis = genesis;
     this.slug = slug;
     const publicKey = ed25519.getPublicKey(secret);
@@ -74,8 +72,8 @@ export class AppKey {
     const parts = body.slice(APP_KEY_PREFIX.length).split(":");
     if (parts.length !== 4) throw new AppKeyError("malformed");
     const [hrp, genesis, slug, secret] = parts as [string, string, string, string];
-    const network = (Object.keys(HRP) as NetworkName[]).find((n) => HRP[n] === hrp);
-    if (!network) throw new AppKeyError("unknown_network");
+    const network = networkOf(hrp);
+    if (network === null) throw new AppKeyError("unknown_network");
     if (!slugOk(slug)) throw new AppKeyError("bad_slug");
     if (!lowerHex(genesis, 8) || !lowerHex(secret, 32)) throw new AppKeyError("malformed");
     return new AppKey(network, genesis, slug, fromHex(secret, 32));

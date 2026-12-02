@@ -10,9 +10,11 @@
 // and the others witness an old start, and a relay that gives no answer that checks is passed over for the next
 // (the client's `Turns`). Relays are named in logs and errors by their fingerprints, never by an address.
 import { createHash, randomInt } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import {
-  ANSWER_MAX, Node, Refused, Relay, Turns, load, wasmUrl,
+  ANSWER_MAX, Light, Node, Refused, Relay, Turns, load, wasmUrl,
   type Chain, type Fetcher, type Hex, type Module, type RelayFetcher, type TurnEvent,
 } from "@salarium/client";
 import type { NetworkName } from "./address.js";
@@ -68,6 +70,32 @@ export function chainRelays(given: readonly string[] = []): RelayEndpoint[] {
     [entries[at], entries[other]] = [entries[other]!, entries[at]!];
   }
   return entries;
+}
+
+/**
+ * What a client held when its host last ran, kept in `file` between runs (`Reached.save`: the chain's public facts,
+ * nothing of an account), for `ReachOptions.saved`: nothing where the file holds none, or another network's than
+ * `genesis` (64 hex) — the release's unless told.
+ */
+export function keptChain(file: string, genesis: string = GENESIS): string | undefined {
+  try {
+    const kept = JSON.parse(readFileSync(file, "utf8")) as { genesis?: unknown; saved?: unknown };
+    return kept.genesis === genesis && typeof kept.saved === "string" ? kept.saved : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keep what `reached`'s client holds in `file`, whole or not at all, for its host's next run. A file that cannot be
+ *  written costs the next run a start from the release's checkpoint, and nothing else. */
+export function keepChain(file: string, reached: Reached, genesis: string = GENESIS): void {
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.tmp`, JSON.stringify({ genesis, saved: reached.save() }) + "\n", { mode: 0o600 });
+    renameSync(`${file}.tmp`, file);
+  } catch {
+    // Nothing is lost that the next start does not read again.
+  }
 }
 
 /** A relay's answer to one request: its status, its headers by their names in lower case, its body. */
@@ -150,6 +178,10 @@ export interface ReachOptions {
 export interface Reached {
   readonly module: Module;
   readonly relays: readonly RelayEndpoint[];
+  /** A client of the network's genesis that follows nothing and asks nobody: what the chain's own rules say with no
+   *  node's answer — a server key's word, a document made of its signer's words, a member's proof held before any
+   *  read. A task's client is `run`'s. */
+  readonly light: Light;
   /** What `task` comes to on the client over the relay whose turn it is (`Turns.run`). */
   run<T>(task: (chain: Chain) => Promise<T>): Promise<T>;
   /** One request to the relay that reads now, outside the client's tasks: a core's blob put, how far a core has
@@ -212,6 +244,7 @@ export async function reachChain(options: ReachOptions = {}): Promise<Reached> {
   return {
     module,
     relays,
+    light: Light.fromGenesis(module, genesis),
     run: (task) => turns.run(task),
     ask: (method, path, body, maxBytes = 64 * 1024) =>
       ask(relays[turns.reader]!, method, path, {}, body, { timeoutMs: CHAIN_REQUEST_MS, maxBytes }),

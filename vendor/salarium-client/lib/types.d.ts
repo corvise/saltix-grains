@@ -329,16 +329,34 @@ export type Task = {
     };
 };
 /** What a host holds of a name's app already (specs/58-node-interface.md §5.7): the manifest's bytes, blobs by their
- * hash — not asked again —, and of each document kind the key and the count it holds — none of a lower count of that
- * key is taken. */
+ * hash — not asked again —, and the documents a task left it of the app before, each its signed bytes
+ * (`OpenedApp.documents[].signed`) as it took them: of each kind the task leaves the higher count of the host's and
+ * a keeper's, so a relay hands the host no older document than it took. */
 export interface AppHolds {
     manifest?: Hex;
     blobs?: Hex[];
-    documents?: {
-        kind: number;
-        key: Hex;
-        count: Integer;
-    }[];
+    documents?: Hex[];
+}
+/** What an app's documents say to whoever hosts or uses it (specs/54-apps.md §6.1), by the client's one reading of
+ * them: the keys that speak for it with the category it lists itself under — `null` where none speaks —; who may
+ * use it and who its members are, under the name's owner as the task's read proved it — open to all where the app
+ * says nothing of its access, its owner's alone where what it said says nothing now —; and the kinds whose document
+ * says nothing though the app has one (its body does not read, or it lapsed): a host's to report, never to act on.
+ * A member's `roles` are the bits of 24-app-studio §2a: 1 uses the app, 2 develops it, 4 views it. */
+export interface AppSaid {
+    servers: {
+        keys: Hex[];
+        category: number;
+    } | null;
+    access: {
+        owner: Hex;
+        public: boolean;
+        members: {
+            account: Hex;
+            roles: number;
+        }[];
+    };
+    silent: number[];
 }
 /** A manifest as the client read it (specs/54-apps.md §4.1). */
 export interface ManifestView {
@@ -375,7 +393,10 @@ export interface ManifestView {
 /** What an app's task came to (specs/58-node-interface.md §5.7): the name's record as a read shows it, under the
  * header of `height`; the app it names paid for by the day — `null` where none, or one set under a deposit —, with
  * the chain's day `today` and the version's `grace`, from which a host shows the days of its keeping; the manifest
- * as it was read; each blob it asked, whole and checked, its bytes base64; and each document it took. */
+ * as it was read; each blob it asked, whole and checked, its bytes base64; of each kind of document asked the one
+ * it left — the highest count the app's key signed that the host held or a keeper gave, `lapsed` where its time is
+ * past and it says nothing —, whose `signed` bytes the host holds for its next task; and, where the host asked the
+ * documents of both kinds 1 and 2, what they say (`said`; `null` otherwise, and where the name names no app). */
 export interface OpenedApp {
     height: number;
     record: unknown | null;
@@ -386,6 +407,8 @@ export interface OpenedApp {
         class: number;
     } | null;
     today: number;
+    /** The chain's clock as the task's read proved it, in slots: what a document's `until` is counted in. */
+    slot: number;
     grace: number | null;
     manifest: ManifestView | null;
     blobs: {
@@ -397,9 +420,11 @@ export interface OpenedApp {
         kind: number;
         count: string;
         until: string;
+        lapsed: boolean;
         body: Hex;
         signed: Hex;
     }[];
+    said: AppSaid | null;
 }
 /** What a run wants next of its host: a request carried, a rest, or nothing more — its result, with the requests it
  * asked and the time it rested. */
@@ -872,6 +897,51 @@ export interface Package {
         size: number;
     }[];
 }
+/** A document as whoever signs it says it (specs/54-apps.md §6): the app's name, a count above every count its key
+ * signed of the kind, the slot it says nothing after — none where it names none —, the key that signs it, and what
+ * it says by its kind: its server keys, each with its word (`Light.serverWord`), and its category; its access, the
+ * members in any order; or, of a kind the client holds no form of (3 to 5), its maker's bytes. */
+export interface DocumentForm {
+    name: string;
+    count: Integer;
+    until?: Integer;
+    app_key: Hex;
+    said: {
+        servers: {
+            keys: {
+                key: Hex;
+                proof: Hex;
+            }[];
+            category: number;
+        };
+    } | {
+        access: {
+            public: boolean;
+            members?: {
+                account: string;
+                roles: number;
+            }[];
+        };
+    } | {
+        body: {
+            kind: number;
+            body: Hex;
+        };
+    };
+}
+/** A member's proof as the client read it (`Light.memberProof`; specs/24-app-studio.md §2a): the account it is of,
+ * its end in Unix ms, and what is left to judge — `null` where the account's own key signed it, else the account and
+ * the key as the task `signer` takes them —; or the rule that refuses it, with nothing of the account. */
+export type MemberProofRead = {
+    account: AddressForms;
+    expires_at: string;
+    judge: {
+        account: string;
+        key: DeviceKey;
+    } | null;
+} | {
+    refused: "mismatch" | "expired" | "signature";
+};
 /** An address in both written forms: the network's own, and EIP-55's for Ethereum's tools. */
 export interface AddressForms {
     address: string;

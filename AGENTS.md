@@ -56,9 +56,11 @@ something is to do (said in one line, with nothing sent that could not be carrie
 waited for — then run it again: it goes on where the chain stands and pays nothing twice. `grain doctor` says where
 the project stands and the next command, with the same three statuses
 ([its exit statuses](README.md#grain-doctor-where-a-project-stands-and-its-exit-status)); `grain show` what the chain
-holds of the app. **What is on the network today** is this path, a page with no server. An app's program — a chat,
-payments, notifications, a page for some people only, pairing a server — and signing a publish in the owner's Saltix
-are being moved onto it: [The network today](docs/how-it-works.md#the-network-today) says which, and a command whose
+holds of the app. **What is on the network today** is this path, a page with no server, and an app's own word on
+who serves it and who may use it: `grain configure` and `grain access`, documents the app's key signs
+([apps §5](docs/protocol/apps.md#5-documents)). An app's chat, payments, notifications, pairing a server by a scan —
+and signing a publish in the owner's Saltix — are being moved onto it:
+[The network today](docs/how-it-works.md#the-network-today) says which, and a command whose
 part has not moved says so when it is run. The rest of this page, and of [docs/agents/app.md](docs/agents/app.md),
 about servers, keys and pairing is for an app with a program.
 
@@ -189,7 +191,11 @@ holds before the name is bought, and has each transaction judged by the network'
 nothing is paid for what would fail. **Each run reads where the chain stands and goes on from there** — a name bought
 is not bought again, a record set is not set again, bytes the nodes hold are not brought again —, so a run cut short
 is finished by the next; with nothing changed it says "nothing to publish" and sends nothing. The version is the
-record's count: `grain publish` writes it into `grain.json` — never raise `version` by hand.
+record's count: `grain publish` writes it into `grain.json` — never raise `version` by hand. It writes `app_key`
+there too, the public key that signs the app's documents (its server keys, who may use it: `grain configure`,
+`grain access`) — the publishing key file's own unless the file names another; commit it, and never set it to a key
+the user does not hold: a new key ends every document the app has. An app's documents go with it to each next
+version: `grain publish` brings them to the new package's keepers.
 Never set up hosting, a CDN, a domain or a certificate for a page, and never ask the user for one.
 **A key file signs only when `--key` names it, or by itself for a name its account holds**
 ([No phone, test network](docs/how-it-works.md#no-phone-test-network)): `--key owner.key` goes on the first

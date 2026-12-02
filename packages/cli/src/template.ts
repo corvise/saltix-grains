@@ -314,9 +314,10 @@ const PAGE_COMMANDS = `- \`npm install\` once: it links the \`grain\` command (a
 - These commands read the chain through the network's relays by the chain's own client, which checks every answer:
   no node, nothing to configure. If a command says this release of the SDK is behind the network, update the SDK as
   it says and run it again. Never write a relay's address into the app.
-- **What is being moved onto the network**: an app's program (a chat, payments, notifications), pairing a server, the
-  Connect profile and the access list as the network holds them, and signing a publish in the owner's Saltix. A
-  command whose part has not moved says so when run; do not work around it.
+- **What is being moved onto the network**: an app's program (a chat, payments, notifications), pairing a server by
+  a scan, the Connect profile, and signing a publish in the owner's Saltix. A command whose part has not moved says
+  so when run; do not work around it. Who may use the app is on the network already: \`npx grain access\`, a document
+  the app's key signs.
 - Rewrite \`connect.json\` for this app: \`grain init\`'s describes its counter, and \`grain lint\` warns while it does
   (\`connect-template\`). It is what Saltix shows before anyone opens the app.`;
 
@@ -340,10 +341,11 @@ const CHAT_COMMANDS = `- \`npx grain status\` first, every session: whether the 
   8 characters or more) and sets its record on the chain, its keeping paid by the day; \`npx grain faucet --wait\` gives
   the key file's account test SALT first, and \`npx grain show\` says what the chain holds of the app, each fact
   proven. The app's chat answers once an app's program is on the network.
-- **What is being moved onto the network**: pairing a server (\`grain pair\`), the server's keys, the access list and
-  the Connect profile as the network holds them (\`grain configure\`, \`grain access\`, \`grain profile\`, \`grain
-  app-key\`), and signing in the owner's Saltix. A command whose part has not moved says so when run, and makes or
-  signs nothing: do not work around it.
+- **What is being moved onto the network**: pairing a server by a scan (\`grain pair\`), the Connect profile as the
+  network holds it (\`grain profile\`, \`grain app-key\`), and signing in the owner's Saltix. A command whose part has
+  not moved says so when run, and makes or signs nothing: do not work around it. The app's server keys and who may
+  use it are on the network already: \`npx grain configure --server\` and \`npx grain access\`, documents the app's
+  key signs.
 - The commands that reach the network read the chain through its relays by the chain's own client, which checks
   every answer: no node, nothing to configure. If a command says this release of the SDK is behind the network,
   update the SDK as it says and run it again. **Relays are found, never listed**: never write a relay's address into

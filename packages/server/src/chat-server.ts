@@ -32,11 +32,11 @@ import { putBundle } from "./blobs.js";
 import { signBundleUpload } from "./bundle-upload.js";
 import { namedHash } from "./named.js";
 import {
-  type GrainAccess, type MemberProblem, type Rights, type SignedMemberProof, TEAM_ROLES, admits, holdsButSigner,
-  introductionProblem, memberProofProblem, memberProofTimely, needsController, needsTeamController, onTeam, rightsOf, rolesOf, teamMemberOf,
+  type GrainAccess, type MemberProblem, type SignedMemberProof, TEAM_ROLES, mayUse, memberProofTimely, onTeam, rolesOf,
 } from "./member.js";
+import { ChatMemberUnchecked, type JudgedMember, type SignInMember, type TeamMember, accessOf, judgeMember, teamOf } from "./members.js";
 import { GivenRelayRefused, REFRESH_MS, type RelayCache, RelayFinder, checkGivenRelay, fileRelayCache, projectRelayCache } from "./discovery.js";
-import { ChainView, RelayGateways, type WalletInterface, nodeInterface } from "./network.js";
+import { type AppView, ChainView, type ProofAsked, RelayGateways, type WalletInterface, nodeInterface } from "./network.js";
 import { type GrainNotification, signNotification } from "./notification.js";
 import { readPublishText, publishTextOf } from "./publish.js";
 import { PROPOSAL_RETRY_MS, type Proposal, proposalHash, proposalStands, readProposal, writeProposal } from "./proposals.js";
@@ -323,19 +323,6 @@ export type TeamRole = "owner" | "developer" | "viewer";
 /** Whom `notifyTeam` and `report` write to unless told: the owner and the developers. */
 export const DEFAULT_TEAM_ROLES: readonly TeamRole[] = ["owner", "developer"];
 
-/** A member of the grain's team, as the registry names it now. */
-export interface TeamMember {
-  /** The account id, hex. */
-  account: string;
-  /** Whether it is the grain's owner (who has every role). */
-  owner: boolean;
-  /** A bit set of `ROLES`. */
-  roles: number;
-  /** Their address in the grain, from the proof their wallet sent in its hello (22-grain-chats §3a) or with a request;
-   *  null until it has, and the app cannot reach them before. */
-  address: string | null;
-}
-
 /** What `notifyTeam` did: messages sent, members it cannot reach yet (their wallet has not said hello nor written to the
  *  app), members whose day's budget is spent, and sends that failed. */
 export interface TeamDelivery {
@@ -365,7 +352,6 @@ function plays(m: TeamMember, roles: readonly TeamRole[]): boolean {
   return (roles.includes("developer") && (m.roles & ROLES.developer) !== 0) || (roles.includes("viewer") && (m.roles & ROLES.viewer) !== 0);
 }
 
-const accessOf = (g: RegisteredGrain): GrainAccess => ({ owner: g.owner, public: g.public !== false, members: g.members ?? [] });
 
 /** An error being folded: the facts of the last report, when it went, and how many came since. */
 interface Folding {
@@ -389,28 +375,6 @@ export interface ChatMember {
   account: string;
   /** A bit set of `ROLES` (the owner has every role). */
   roles: number;
-}
-
-/** Who a sign-in's member proof shows signs in (12-grains §5.1a): the account and its roles when the proof checks for
- *  someone the grain counts, with their rights; otherwise no account, `none`, and why. */
-export interface SignInMember {
-  /** The account id, hex; null when no proof checked. */
-  account: string | null;
-  /** A bit set of `ROLES` (the owner has every role); 0 when no proof checked. */
-  roles: number;
-  rights: Rights;
-  /** Why the proof sent was not taken; null when it was, or when none was sent. */
-  problem: MemberProblem | null;
-}
-
-/** The node did not answer while a sign-in's member proof was checked (`ChatServer.member`: the grain's registry record
- *  or the account's keys): nothing is refused for good, and the page may try again in a moment. Answer it with 503, not
- *  as a failure of the server. */
-export class ChatMemberUnchecked extends Error {
-  constructor(reason: string, cause?: unknown) {
-    super(`the member proof could not be checked now: ${reason}`, cause === undefined ? undefined : { cause });
-    this.name = "ChatMemberUnchecked";
-  }
 }
 
 /** A request the server took: who asked, what, and how to answer. */
@@ -504,7 +468,10 @@ interface Setup {
   cert: InvoiceKeyCert | null;
   chain: ChainParams;
   ownerKey: DeviceKey | null;
-  view: ChainView | null;
+  view: AppView | null;
+  /** The node's wallet interface where the app's network is a registry's: what reads a payment and takes a bundle
+   *  there. None on the Salarium chain, whose view asks the chain's client alone. */
+  wallet: WalletInterface | null;
   grain: RegisteredGrain | null;
 }
 
@@ -569,7 +536,8 @@ export class ChatServer {
   private certificate: InvoiceKeyCert | null;
   private readonly secret: Uint8Array;
   private readonly ownerKey: DeviceKey | null;
-  private readonly view: ChainView | null;
+  private readonly view: AppView | null;
+  private readonly wallet: WalletInterface | null;
   private record: RegisteredGrain | null;
   private readonly handlers = new Map<string, ChatHandler<Args>>();
   private textHandler: ChatHandler<Args> | null = null;
@@ -618,6 +586,7 @@ export class ChatServer {
     this.certificate = setup.cert;
     this.ownerKey = setup.ownerKey;
     this.view = setup.view;
+    this.wallet = setup.wallet;
     this.record = setup.grain;
     this.store = store;
     this.served = served;
@@ -740,7 +709,7 @@ export class ChatServer {
     }
     if (!chain) throw new Error("chain: the network's genesis hash and kind, or a node to read them from");
     const ownerKey = options.ownerKey ?? grain?.manifest?.manifest.owner_key ?? null;
-    const setup: Setup = { slug, secret, key, cert, chain, ownerKey, view, grain };
+    const setup: Setup = { slug, secret, key, cert, chain, ownerKey, view, wallet, grain };
 
     const signed = ChatServer.signedSpec(options.spec, setup);
     if (appKey && signed.spec.version <= STARTER_SPEC_VERSION) {
@@ -840,7 +809,7 @@ export class ChatServer {
       const every = this.options.checkEveryMs ?? REGISTRY_CHECK_MS;
       this.timers.push(setInterval(() => void this.checkRegistry(), every));
       // The relays found again every hour while it runs (41-transport §18.5), not only when every one stops answering.
-      const node = this.view.node;
+      const node = this.wallet;
       if (node instanceof RelayGateways && node.finds) this.timers.push(setInterval(() => void node.refreshed(), REFRESH_MS));
     }
     this.judgeAccess();
@@ -971,7 +940,7 @@ export class ChatServer {
   private setup(): Setup {
     return {
       slug: this.slug, secret: this.secret, key: this.key, cert: this.certificate, chain: this.chain, ownerKey: this.ownerKey,
-      view: this.view, grain: this.record,
+      view: this.view, wallet: this.wallet, grain: this.record,
     };
   }
 
@@ -1056,9 +1025,9 @@ export class ChatServer {
    */
   async paymentOf(invoice: Invoice | SignedAppInvoice, limit = 200): Promise<Payment | null> {
     const inv = "invoice" in invoice ? invoice.invoice : invoice;
-    if (!this.view) throw new Error("paymentOf: no node to read the chain from (pass node, or start from a developer key)");
+    if (!this.wallet) throw new Error("paymentOf: no node to read the chain from (pass node, or start from a developer key)");
     const payee = encodeAddress(this.chain.network, fromHex(inv.to, ID_BYTES));
-    const payment = await findPayment(this.view.node, payee, inv.reference, limit);
+    const payment = await findPayment(this.wallet, payee, inv.reference, limit);
     if (!payment || !paysAsset(inv.asset, payment.asset) || BigInt(payment.amount) < inv.amount) return null;
     return payment;
   }
@@ -1246,11 +1215,7 @@ export class ChatServer {
       await this.setTeamAddress(account, null);
       delete known[account];
     }
-    const members = access.members.filter((m) => (m.roles & TEAM_ROLES) !== 0);
-    return [
-      { account: g.owner, owner: true, roles: ROLES.user | ROLES.developer | ROLES.viewer, address: known[g.owner] ?? null },
-      ...members.map((m) => ({ account: m.account, owner: false, roles: m.roles, address: known[m.account] ?? null })),
-    ];
+    return teamOf(g, known);
   }
 
   /**
@@ -1266,37 +1231,23 @@ export class ChatServer {
   async member(proof: SignedMemberProof | null, key: string): Promise<SignInMember> {
     if (!this.view) throw new Error("members are read from the registry: start the server from a developer key, or pass node");
     if (!/^[0-9a-f]{64}$/.test(key)) throw new TypeError("key: a grain key, 64 lowercase hex digits");
-    const none = (problem: MemberProblem | null): SignInMember => {
-      if (problem) this.log("info", "chat_signin_member_refused", { reason: problem });
-      return { account: null, roles: 0, rights: "none", problem };
-    };
-    if (proof === null) return none(null);
-    const now = this.now();
-    const p = proof.proof;
-    // What fails whatever the account's keys are costs the node nothing.
-    if (p.slug !== this.slug || p.grain_key !== key) return none("mismatch");
-    if (!memberProofTimely(p.expires_at, now)) return none("expired");
-    if (!holdsButSigner(proof, { genesis: this.chain.genesis, slug: this.slug, requestKey: key, proof, now })) return none("signature");
-    // Both reads ask the node: one that does not answer leaves the proof unchecked (the page tries again), never a
-    // failure of the server. A registry that stopped naming the server's key is the server's own end, and stays it.
-    const unchecked = (e: unknown): never => {
+    // A network that does not answer leaves the proof unchecked (the page tries again), never a failure of the
+    // server. A registry that stopped naming the server's key is the server's own end, and stays it.
+    let judged: JudgedMember;
+    try {
+      judged = await judgeMember(this.view, this.asked(key, this.now()), proof, () => this.readRecord());
+    } catch (e) {
       if (e instanceof ChatKeyNotRegistered) throw e;
       const reason = e instanceof Error ? e.message : String(e);
       this.log("warn", "chat_signin_member_unchecked", { reason });
       throw new ChatMemberUnchecked(reason, e);
-    };
-    const g = await this.readRecord().catch(unchecked);
-    if (!g) return none("not_team");
-    const access = accessOf(g);
-    const roles = rolesOf(access, p.account);
-    if (access.public ? !onTeam(access, p.account) : roles === 0) return none(access.public ? "not_team" : "not_member");
-    const controller = await this.view.controller(p.account).catch(unchecked);
-    const problem = memberProofProblem(proof, { genesis: this.chain.genesis, slug: this.slug, grainKey: key, controller, now });
-    if (problem) return none(problem);
-    if (onTeam(access, p.account)) await this.remember(access, p.account, key);
-    const rights = rightsOf(access, p.account);
-    this.log("info", "chat_signin_member", { rights });
-    return { account: p.account, roles, rights, problem: null };
+    }
+    const { member, access } = judged;
+    if (member.problem) this.log("info", "chat_signin_member_refused", { reason: member.problem });
+    if (member.account === null || access === null) return member;
+    if (onTeam(access, member.account)) await this.remember(access, member.account, key);
+    this.log("info", "chat_signin_member", { rights: member.rights });
+    return member;
   }
 
   /**
@@ -1356,7 +1307,8 @@ export class ChatServer {
         throw new TypeError("bundle: not the bundle the manifest names (its hash and size)");
       }
       const statement = signBundleUpload(this.secret, this.chain.genesis, { slug: this.slug, bundle: hash, size: options.bundle.length, at: this.now() });
-      const put = await putBundle(this.view.node, options.bundle, { upload: statement, log: (level, event, meta) => this.log(level, event, meta) });
+      if (!this.wallet) throw new Error("a bundle is put through a node's wallet interface: on the Salarium chain an app's bytes are published (grain publish)");
+      const put = await putBundle(this.wallet, options.bundle, { upload: statement, log: (level, event, meta) => this.log(level, event, meta) });
       bundle = { hash, pending: put.pending };
     }
     const name = manifest.name.en ?? this.slug;
@@ -1513,27 +1465,33 @@ export class ChatServer {
    * for an account on the team. A proof from anyone else costs the node nothing; a node that does not answer leaves the
    * proof unread, and refuses nothing.
    */
-  private async learnTeam(access: GrainAccess, check: Parameters<typeof needsTeamController>[1]): Promise<string | null> {
+  private async learnTeam(access: GrainAccess, check: { key: string; proof: SignedMemberProof | null; now: number }): Promise<string | null> {
     const proof = check.proof;
     if (!proof) return null;
-    if (!needsTeamController(access, check)) {
-      this.log("info", "chat_team_proof_ignored", { reason: onTeam(access, proof.proof.account) ? "proof" : "not_team" });
+    const account = proof.proof.account;
+    const asked = this.asked(check.key, check.now);
+    if (!onTeam(access, account) || !(await this.view!.holds(proof, asked))) {
+      this.log("info", "chat_team_proof_ignored", { reason: onTeam(access, account) ? "proof" : "not_team" });
       return null;
     }
-    let controller;
+    let speaks;
     try {
-      controller = await this.view!.controller(proof.proof.account);
+      speaks = await this.view!.speaks(proof, asked);
     } catch (e) {
       this.log("warn", "chat_team_unchecked", { reason: (e as Error).message });
       return null;
     }
-    const account = teamMemberOf(access, { ...check, controller });
-    if (account === null) {
+    if (!speaks) {
       this.log("info", "chat_team_proof_ignored", { reason: "signer" });
       return null;
     }
-    await this.remember(access, account, check.requestKey);
+    await this.remember(access, account, check.key);
     return account;
+  }
+
+  /** What a member's proof is asked of the view for the key `key` at `now`. */
+  private asked(key: string, now: number): ProofAsked {
+    return { genesis: this.chain.genesis, slug: this.slug, key, now };
   }
 
   /** An address of a user in the grain, from it or from the grain key (hex). */
@@ -1568,19 +1526,27 @@ export class ChatServer {
     const g = await this.readRecord();
     if (!g) return { member: null };
     const access = accessOf(g);
-    const check = { genesis: this.chain.genesis, slug: this.slug, requestKey: signed.key, proof: signed.request.member, now };
+    const proof = signed.request.member;
+    const check = { key: signed.key, proof, now };
     if (access.public) {
       const account = await this.learnTeam(access, check);
       return { member: account === null ? null : { account, roles: rolesOf(access, account) } };
     }
-    const controller = needsController(access, check) ? await this.view.controller(signed.request.member!.proof.account) : null;
-    const problem = admits(access, { ...check, controller });
+    // A private app: the proof for this app and the request's key, alive, signed — each with nothing read —, from an
+    // account that may use the app; only then is the network asked whether its key speaks for the account.
+    const asked = this.asked(signed.key, now);
+    const problem: MemberProblem | null = !proof ? "missing"
+      : proof.proof.slug !== this.slug || proof.proof.grain_key !== signed.key ? "mismatch"
+      : !memberProofTimely(proof.proof.expires_at, now) ? "expired"
+      : !(await this.view.holds(proof, asked)) ? "signature"
+      : !mayUse(access, proof.proof.account) ? "not_member"
+      : (await this.view.speaks(proof, asked)) ? null : "signer";
     if (problem) {
       // A viewer is on the team, though it does not use a private grain: its console still gets reports.
       if (problem === "not_member") await this.learnTeam(access, check);
       return { refused: problem };
     }
-    const account = signed.request.member!.proof.account;
+    const account = proof!.proof.account;
     if (onTeam(access, account)) await this.remember(access, account, signed.key);
     return { member: { account, roles: rolesOf(access, account) } };
   }
@@ -1636,17 +1602,18 @@ export class ChatServer {
     const proof = signed.hello.member;
     // A proof that does not hold for this grain and the hello's key, or whose signature fails, is refused whatever the
     // registry says: it costs the node nothing, and neither does anything past the minute's cap.
-    if (!holdsButSigner(proof, { genesis: this.chain.genesis, slug: this.slug, requestKey: signed.key, proof, now })) return drop("proof");
+    const asked = this.asked(signed.key, now);
+    if (!(await this.view.holds(proof, asked))) return drop("proof");
     if (!this.helloCheck(now)) return f.ack();
     const account = proof.proof.account;
     let access: GrainAccess;
-    let controller;
+    let speaks;
     try {
       const g = await this.readRecord();
       if (!g) return drop("unregistered");
       access = accessOf(g);
       if (!onTeam(access, account)) return drop("not_team");
-      controller = await this.view.controller(account);
+      speaks = await this.view.speaks(proof, asked);
     } catch (e) {
       // Stopped: the frame stays in the mailbox, unanswered by this key.
       if (e instanceof ChatKeyNotRegistered) return;
@@ -1654,8 +1621,7 @@ export class ChatServer {
       f.ack();
       return;
     }
-    const refused = introductionProblem(access, { genesis: this.chain.genesis, slug: this.slug, helloKey: signed.key, proof, controller, now });
-    if (refused) return drop(`member:${refused}`);
+    if (!speaks) return drop("member:signer");
     await this.remember(access, account, signed.key);
     // A welcome under an expired certificate is one no wallet takes: the address is kept, and nothing is sent.
     if (this.certificate && this.certificate.expires_at <= now) {

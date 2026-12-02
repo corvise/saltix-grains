@@ -42,7 +42,7 @@ import {
   type SentRecord, accessDecided, forgetSent, placeholderHosted, recordOf, recordSent,
 } from "./publish-flow.js";
 import { type Fit, IconError, parseColour, runIcon } from "./icon.js";
-import { appNameOf, doctorRun, faucetRun, fundRun, lintApp, publishRun, showRun } from "./app-publish.js";
+import { accessRun, appNameOf, configureRun, doctorRun, faucetRun, fundRun, lintApp, publishRun, showRun } from "./app-publish.js";
 import { gitignoreOk } from "./pair.js";
 
 const HELP = `grain — make, serve, check, sign, register and retire grains (Saltix 12-grains)
@@ -165,15 +165,17 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
   grain cert [--server server.key | --server-key HEX] [--days 30] [--out cert.json]
                                            the owner key certifies the server key for the grain (31 days at most
                                            for chats: issue a new one before it ends)
-  grain configure --slug S --server KEY [--server KEY…] [--category C]
-                                           name the grain's server keys (a key file such as server.key, or its hex
-                                           while the network runs protocol version 1; at most 4) and its category:
-                                           both replace the registry's. From version 2 each key goes with its
-                                           proof, which its key file signs here. --revoke-all names none: every
-                                           developer key stops at once
-  grain access --slug S --public|--private [--member ADDRESS:ROLES…]
-                                           who may use the grain: anyone, or its owner and members (roles user,
-                                           developer, viewer joined by +; at most 64); both replace the registry's
+  grain configure [--slug S] --server KEY [--server KEY…] [--category C] [--key owner.key]
+                                           name the app's server keys (at most 4) and its category: what is named
+                                           replaces what stood. KEY is a server's key file on this computer
+                                           (server.key), or the word a server elsewhere gave for this app,
+                                           <its key>:<its proof>. --revoke-all names none: nothing speaks for the
+                                           app but its package. Signed by the key the app's package names for
+                                           its documents (grain.json's app_key: the key file that published it)
+  grain access [--slug S] --public|--private [--member ADDRESS:ROLES…] [--key owner.key]
+                                           who may use the app: anyone, or its owner and members (roles user,
+                                           developer, viewer joined by +; at most 64); what is said replaces what
+                                           stood. Signed as grain configure is
   grain rate --slug S --score 1-5 [--review TEXT] --key rater.key
                                            rate someone else's grain (0 withdraws your rating); public, by account
   grain bind --handle @name --slug S       (or --clear) point a username you hold at your grain: @name opens
@@ -292,9 +294,9 @@ async function ownerSigner(what: string, owner: string | null, keyPath: string, 
 /** A command of the registry asked on the release's network, the Salarium chain, which holds none. */
 class NotMovedYet extends Error {
   constructor(command: string) {
-    super(`grain ${command} asks the registry of server keys, access lists, profiles and pairing, and that part of the network has not moved to the Salarium ` +
-      "chain yet: it is coming. What the network does today: grain publish (an app's page, with no server), grain show, grain faucet, grain doctor — " +
-      "and everything on this computer: init, dev, lint, icon, bundle");
+    super(`grain ${command} asks the registry of profiles, usernames, ratings and pairing, and that part of the network has not moved to the Salarium ` +
+      "chain yet: it is coming. What the network does today: grain publish (an app's page), grain configure and grain access (its server keys, who " +
+      "may use it), grain fund, grain show, grain faucet, grain doctor — and everything on this computer: init, dev, lint, icon, bundle");
     this.name = "NotMovedYet";
   }
 }
@@ -717,6 +719,19 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return 0;
     }
     case "configure": {
+      // The release's network is the Salarium chain, where an app's server keys are a document its key signs;
+      // --node sends the call to a registry behind a node of one's own — a development registry's.
+      if (typeof flags.get("node") !== "string") {
+        const named = all("server");
+        if (named.length === 0 && flags.get("revoke-all") !== true) {
+          throw new UsageError("--server KEY (up to 4), or --revoke-all to name none: nothing would speak for the app but its package");
+        }
+        if (named.length > 0 && flags.get("revoke-all") === true) throw new UsageError("--server or --revoke-all, not both");
+        return configureRun({
+          dir: dirname(resolve(manifestPath)), manifestPath, name: nameGiven() ?? appNameOf(readManifest(manifestPath).manifest), keyPath,
+          relays: all("relay"), log, print: (line) => console.log(line),
+        }, named, typeof flags.get("category") === "string" ? (flags.get("category") as string) : undefined);
+      }
       const r = reach();
       const slug = text(flags, "slug");
       const servers = all("server").map(serverKeyArgOf);
@@ -739,6 +754,14 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return ownerCall(signer, (secret) => configureCall(r.node, slug, servers, category, secret), flags, r, log);
     }
     case "access": {
+      if (typeof flags.get("node") !== "string") {
+        const anyone = flags.get("public") === true;
+        if (anyone === (flags.get("private") === true)) throw new UsageError("--public or --private");
+        return accessRun({
+          dir: dirname(resolve(manifestPath)), manifestPath, name: nameGiven() ?? appNameOf(readManifest(manifestPath).manifest), keyPath,
+          relays: all("relay"), log, print: (line) => console.log(line),
+        }, anyone, all("member"));
+      }
       const r = reach();
       const open = flags.get("public") === true;
       if (open === (flags.get("private") === true)) throw new Error("--public or --private");

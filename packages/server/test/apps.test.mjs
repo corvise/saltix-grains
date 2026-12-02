@@ -3,11 +3,14 @@
 // What the chain itself decides (a package's form, a keeping's price, a transaction's verdict) is its own code's,
 // tested with it; here: what is bought and when, that nothing is sent whose rest would fail, that a run cut short
 // goes on where the chain stands, and each refusal by its name. The package is made by the chain's own client.
+// And the app's documents, which go where its package goes (54-apps §6): read where they stood before the record
+// lets them go — a read of the chain's client's, played here by its rule's words, the highest count of each kind
+// the package's key signed —, and brought to the next package's keepers.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { Refused, load, wasmUrl } from "@salarium/client";
-import { NotPublished, daysLeft, fundApp, madePackage, publishApp } from "../dist/index.js";
+import { DocumentRefused, NotPublished, coreOf, daysLeft, fundApp, madePackage, publishApp } from "../dist/index.js";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
 
 const module = await load(await readFile(wasmUrl));
@@ -73,9 +76,12 @@ function chainOf(world = {}) {
     account: { nonce: 3, spendable: 100n * SALT },
     names: new Map(), free: { free: true, why: null, issuer: ISSUER, at_once: (10n * SALT).toString(), start: null, auction: null, clock: "0" },
     kept: new Map(), keepersOf: 4, fetchRounds: 1, puts: [], putAnswers: [], opened: null, failing: null,
+    // The documents the keepers of each package hold, each a played one: `0x`, its kind, its count and the key that
+    // signed it, a byte each. `appKey` is the key the app's packages name.
+    documents: new Map(), appKey: "aa", readFails: null, bringFails: 0, lapsed: new Set(),
     ...world,
   };
-  const asked = { standing: 0, sent: [], fees: [], puts: [], kept: 0, opened: 0, rests: [], days: [] };
+  const asked = { standing: 0, sent: [], fees: [], puts: [], kept: 0, opened: 0, rests: [], days: [], read: [], brought: [], order: [] };
   const asked_days = asked.days;
   const mebibytes = (size) => (BigInt(size) + (1n << 20n) - 1n) >> 20n;
   /** The price the kernel would say: of a first app, of another package in a paid one's place, of days from the
@@ -118,6 +124,7 @@ function chainOf(world = {}) {
     async send(call, value, standing) {
       const [kind] = Object.keys(call);
       asked.sent.push({ kind, value, nonce: standing.account.nonce, ...call[kind] });
+      asked.order.push(`sent:${kind}`);
       if (w.failing === kind) return { applied: false, reason: "keep_days" };
       if (w.account.spendable < value + FEE) return { applied: false, reason: "balance" };
       w.account = { nonce: w.account.nonce + 1, spendable: w.account.spendable - value - FEE };
@@ -126,6 +133,8 @@ function chainOf(world = {}) {
         const held = w.names.get(call.set_app_paid.name);
         const quote = priced(call.set_app_paid.name, { package: call.set_app_paid.package, size: call.set_app_paid.size }, 0).keep;
         const days = Number((value + (BigInt(quote.days) * BigInt(quote.rate) - BigInt(quote.value))) / BigInt(quote.rate));
+        // A keeper lets a package's documents go with the package.
+        if (held.kept !== null && held.kept.package !== call.set_app_paid.package) w.documents.delete(held.kept.package);
         held.kept = { package: call.set_app_paid.package, size: String(call.set_app_paid.size), paid: w.today + days - 1, class: 0 };
         held.version += 1;
       }
@@ -153,6 +162,34 @@ function chainOf(world = {}) {
       if (at.rounds > 0) at.rounds -= 1;
       else at.keepers = at.of;
       return { keepers: at.keepers, of: at.of };
+    },
+    /** As the chain's client reads an app's documents: of what is held and what the keepers of the package the name
+     *  carries give, the highest count of each kind signed by the key the package names. */
+    async documents(name, held, core) {
+      const at = w.names.get(name).kept.package;
+      // What a host says it holds is taken by the chain's client as `0x` and its hex, and as nothing else.
+      for (const bytes of core === undefined ? [] : [core.package, core.manifest, ...core.blobs]) assert.match(bytes, /^0x([0-9a-f]{2})+$/);
+      asked.read.push({ at, held: [...held], core });
+      asked.order.push("read");
+      if (w.readFails !== null) throw w.readFails;
+      const best = new Map();
+      for (const signed of [...held, ...(w.documents.get(at) ?? [])]) {
+        const [kind, count, key] = [signed.slice(2, 4), parseInt(signed.slice(4, 6), 16), signed.slice(6, 8)];
+        if (key === w.appKey && (!best.has(kind) || parseInt(best.get(kind).slice(4, 6), 16) < count)) best.set(kind, signed);
+      }
+      return [...best.values()];
+    },
+    async bring(name, pack, signed) {
+      asked.brought.push({ pack, signed });
+      asked.order.push("bring");
+      if (w.bringFails > 0) {
+        w.bringFails -= 1;
+        throw new DocumentRefused("not_kept", "status 503");
+      }
+      if (w.lapsed.has(signed)) return false;
+      const at = w.documents.get(pack) ?? [];
+      if (!at.includes(signed)) w.documents.set(pack, [...at, signed]);
+      return true;
     },
     async opened(name) {
       asked.opened += 1;
@@ -219,6 +256,116 @@ test("a change of the app is the next version: the package set in the old one's 
   assert.deepEqual([set.kind, set.package, set.value], ["set_app_paid", next.made.package, RATE]);
   assert.deepEqual([done.version, done.changed], [2, true]);
   assert.equal(asked.sent.filter((call) => call.kind === "buy_name").length, 1);
+});
+
+test("an app's documents go with it to its next package: read where they stood before the record lets them go, brought to the new keepers", async () => {
+  const first = packaged();
+  const { chain, asked, world } = chainOf();
+  await publishApp(chain, "notes2026", first);
+  // A first publish has no package before it: nothing stood, and nothing is asked of documents.
+  assert.deepEqual([asked.read, asked.brought], [[], []]);
+  // Its server keys at count 2 and its access at count 1, put since — by a tool, or by its owner's phone.
+  const [servers, access] = ["0x0102aa", "0x0201aa"];
+  world.documents.set(first.made.package, [servers, access]);
+  asked.order.length = 0;
+  const next = packaged("<!doctype html><title>notes, again</title>");
+  const told = [];
+  const kept = [];
+  const done = await publishApp(chain, "notes2026", next, { tell: (step) => told.push(step), holding: (held, at) => kept.push([[...held], at]) });
+  // What stood was read at the package being replaced, before the call that replaces it; the publisher held it
+  // from then on, at no package yet, and at the new one once it was brought there.
+  assert.deepEqual(asked.order, ["read", "sent:set_app_paid", "read", "bring", "bring"]);
+  assert.deepEqual(kept, [[[servers, access], null], [[servers, access], next.made.package]]);
+  // The read before the record changed was of the package in place, holding nothing; the one after of the new
+  // package, with its own manifest and blobs handed to the client, so that no byte of the app was fetched for it.
+  assert.deepEqual(asked.read, [
+    { at: first.made.package, held: [], core: undefined },
+    { at: next.made.package, held: [servers, access], core: coreOf(next.made) },
+  ]);
+  // A package as its maker holds it: its manifest's bytes, and the blobs its manifest names — the icon and the
+  // bundle, never the manifest itself — each as the client takes a hash, though a package names them by bare hex.
+  const [, icon, bundle] = next.made.blobs;
+  assert.deepEqual(coreOf(next.made), { package: next.made.package, manifest: next.made.manifest, blobs: [`0x${icon.hash}`, `0x${bundle.hash}`] });
+  assert.ok(!icon.hash.startsWith("0x") && next.made.manifest.startsWith("0x"));
+  assert.deepEqual(asked.brought, [{ pack: next.made.package, signed: servers }, { pack: next.made.package, signed: access }]);
+  assert.deepEqual(world.documents.get(next.made.package), [servers, access]);
+  assert.equal(world.documents.has(first.made.package), false, "the replaced package's keepers let them go");
+  assert.deepEqual(stepsOf(told).slice(-3), ["kept:4/4", "documents", "opened"]);
+  assert.deepEqual(told.find((step) => step.step === "documents"), { step: "documents", carried: 2 });
+  assert.equal(done.changed, true);
+  // The same package again, its documents at its keepers: nothing is read of them and nothing brought.
+  const quiet = { read: asked.read.length, brought: asked.brought.length };
+  const again = await publishApp(chain, "notes2026", next, { documents: { held: [servers, access], at: next.made.package }, holding: () => assert.fail("nothing changed") });
+  assert.equal(again.changed, false);
+  assert.deepEqual([asked.read.length, asked.brought.length], [quiet.read, quiet.brought]);
+  // A publisher that holds the package in place — the one it last published from here — hands the read its
+  // manifest and blobs, and nothing of that package is fetched either; a package it holds of another version is
+  // not this one's, and is not handed.
+  const mine = coreOf(next.made);
+  const third = packaged("<!doctype html><title>notes, a third time</title>");
+  await publishApp(chain, "notes2026", third, { documents: { held: [], at: null, core: mine } });
+  assert.deepEqual(asked.read.at(-2), { at: next.made.package, held: [], core: mine });
+  const fourth = packaged("<!doctype html><title>notes, a fourth time</title>");
+  await publishApp(chain, "notes2026", fourth, { documents: { held: [], at: null, core: mine } });
+  assert.deepEqual([asked.read.at(-2).at, asked.read.at(-2).core], [third.made.package, undefined]);
+});
+
+test("of what is carried and what stands, the highest count of each kind the package's key signed goes on; a document past its time no further", async () => {
+  const first = packaged();
+  const { chain, asked, world } = chainOf();
+  await publishApp(chain, "notes2026", first);
+  // The keepers hold the server keys at count 3; the publisher's own copy holds count 2 of them, its access at
+  // count 4 — which the keepers lost —, and a document another key signed, before the package named this one.
+  world.documents.set(first.made.package, ["0x0103aa"]);
+  const mine = { held: ["0x0102aa", "0x0204aa", "0x0109bb"], at: first.made.package };
+  const next = packaged("<!doctype html><title>notes, again</title>");
+  const kept = [];
+  await publishApp(chain, "notes2026", next, { documents: mine, holding: (held, at) => kept.push([[...held], at]) });
+  assert.deepEqual(asked.brought.map((each) => each.signed).sort(), ["0x0103aa", "0x0204aa"]);
+  assert.deepEqual(kept.at(-1), [["0x0103aa", "0x0204aa"], next.made.package]);
+  // A document whose time is past says nothing wherever it stands: no keeper takes it, and the publisher holds it
+  // no longer.
+  world.lapsed.add("0x0103aa");
+  const third = packaged("<!doctype html><title>notes, a third time</title>");
+  const after = [];
+  await publishApp(chain, "notes2026", third, { documents: { held: kept.at(-1)[0], at: kept.at(-1)[1] }, holding: (held, at) => after.push([[...held], at]) });
+  assert.deepEqual(after.at(-1), [["0x0204aa"], third.made.package]);
+  assert.deepEqual(world.documents.get(third.made.package), ["0x0204aa"]);
+});
+
+test("a run cut short between the record and its documents brings them at its next; nothing is replaced while what stood is unknown", async () => {
+  const first = packaged();
+  const { chain, asked, world } = chainOf();
+  await publishApp(chain, "notes2026", first);
+  world.documents.set(first.made.package, ["0x0102aa"]);
+  // The network does not answer the read of what stands: the failure is the read's own, nothing is sent, and the
+  // package in place keeps its documents.
+  world.readFails = new Refused("no_answer", "no relay answered");
+  const next = packaged("<!doctype html><title>notes, again</title>");
+  const sent = asked.sent.length;
+  await assert.rejects(publishApp(chain, "notes2026", next), world.readFails);
+  assert.equal(asked.sent.length, sent);
+  assert.deepEqual(world.documents.get(first.made.package), ["0x0102aa"]);
+  // The record is set, and no keeper takes the document within the wait: the publisher holds it, at no package.
+  world.readFails = null;
+  world.bringFails = 1;
+  const kept = [];
+  await assert.rejects(publishApp(chain, "notes2026", next, { holding: (held, at) => kept.push([[...held], at]) }),
+    (error) => refusedAs("documents")(error) && error.detail.stage === "bring" && error.detail.reason === "not_kept");
+  assert.deepEqual(kept, [[["0x0102aa"], null]]);
+  assert.equal(world.names.get("notes2026").kept.package, next.made.package);
+  assert.equal(world.documents.has(next.made.package), false);
+  // The next run finds the same package in place, pays nothing twice, and brings what the publisher held.
+  const paid = asked.sent.length;
+  const told = [];
+  const done = await publishApp(chain, "notes2026", next, {
+    documents: { held: kept[0][0], at: kept[0][1] }, holding: (held, at) => kept.push([[...held], at]), tell: (step) => told.push(step),
+  });
+  assert.equal(asked.sent.length, paid);
+  assert.deepEqual(world.documents.get(next.made.package), ["0x0102aa"]);
+  assert.deepEqual(kept.at(-1), [["0x0102aa"], next.made.package]);
+  assert.deepEqual(stepsOf(told), ["name:held", "keeping:unchanged", "kept:4/4", "documents", "opened"]);
+  assert.equal(done.changed, false, "the package is as it was: its documents alone were brought");
 });
 
 test("the same package past its last paid day is paid for longer, its version as it was", async () => {

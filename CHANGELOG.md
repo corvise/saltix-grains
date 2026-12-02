@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+- server, cli: **an app's server keys and its access on the Salarium chain** (Saltix 54-apps §6, §6.1;
+  [protocol/apps.md §5](docs/protocol/apps.md#5-documents)): what an app says of who serves it and who may use it is
+  documents its key signs, kept by the nodes that keep it.
+  - `grain configure` and `grain access` say one whole — the server keys with the category, or who may use the app
+    with its members —, signed by the key the app's package names and brought through a relay to its keepers. They
+    send no transaction; with nothing to change they sign nothing; a body the network would refuse is refused by the
+    chain's own client before anything is signed. A server key is named with its own word that it serves the app: a
+    key file here signs it, a server elsewhere gives it as `<key>:<proof>`. `--node URL` sends either command to a
+    registry of one's own, as before.
+  - `grain publish` names the key that signs an app's documents — the publishing key file's unless `grain.json`
+    names another — and writes its public half into `grain.json` (`app_key`): commit it. An app published before
+    this gets it with its next publish, which is then its next version.
+  - **An app's documents go with it to its next version.** A node keeps them with a package and lets them go with
+    it: `grain publish` reads what stands before it sets the next package, holds it in `.grain/documents.json`, and
+    brings it to the new package's keepers (`publishApp`'s `documents` and `holding`, its step `documents`,
+    `NotPublished` `documents` — exit 75, and the next run finishes it).
+  - `documents.ts`: `standingOf`, `serverWord`, `putDocument`, `bringDocument`, `DocumentRefused`. Every read of a
+    document is the chain's client's: the SDK reads none off a relay's answer.
+- server: **an app's server reads its network through one seam** (`AppView`): a registry behind a node
+  (`ChainView`), or the Salarium chain (`NamedView` over `reachChain`: the name's record proven, the server keys
+  and the access as the app's documents say). `Members` checks a page's sign-ins with no chat started, `judgeMember`
+  is the one check a chat's server makes too, `teamOf` an app's team. A member's proof has a third signer — an
+  account whose key a signing device holds, by typed data —, read by the chain's client (`SignedMemberProof.key`
+  `"account"`). `fileAppHolds` and `keptChain`/`keepChain` keep, between a server's runs, what its reads left and
+  what its client held; `reachedNetwork` is the network a chain was reached on; `networkOf` and `prefixOf` are the
+  one table of a network's addresses' prefix. A failure of the network is journaled and answered without a relay's
+  address (`chainFailure`).
 - docs: **Saltix opens a published app** (its 0.4.15: `@<slug>` in Apps' field, or a link by the slug), and
   [protocol/apps.md](docs/protocol/apps.md) follows Saltix 54-apps draft 15: what a phone keeps of a person's
   dealings with an app — their leave, what the app stored, its pages' storage, their key in it — it keeps by the

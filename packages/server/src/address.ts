@@ -11,6 +11,13 @@ export type NetworkName = "mainnet" | "testnet" | "devnet";
 export const ID_BYTES = 20;
 
 const PREFIX: Record<NetworkName, string> = { mainnet: "salt", testnet: "tsalt", devnet: "dsalt" };
+
+/** The prefix a network's addresses are written with (`salt`, `tsalt`, `dsalt`). */
+export const prefixOf = (network: NetworkName): string => PREFIX[network];
+
+/** The network whose addresses are written with `prefix`: null for a prefix of no network. */
+export const networkOf = (prefix: string): NetworkName | null =>
+  (Object.keys(PREFIX) as NetworkName[]).find((n) => PREFIX[n] === prefix) ?? null;
 const CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 const BECH32M = 0x2bc830a3;
 
@@ -72,8 +79,8 @@ export function decodeAddress(address: string): { network: NetworkName; kind: nu
   const sep = text.lastIndexOf("1");
   if (sep < 1) return null;
   const hrp = text.slice(0, sep);
-  const network = (Object.keys(PREFIX) as NetworkName[]).find((n) => PREFIX[n] === hrp);
-  if (!network) return null;
+  const network = networkOf(hrp);
+  if (network === null) return null;
   const data = [...text.slice(sep + 1)].map((c) => CHARSET.indexOf(c));
   if (data.length < 8 || data.some((d) => d < 0)) return null;
   if (polymod([...hrpExpand(hrp), ...data]) !== BECH32M) return null;

@@ -148,6 +148,11 @@ export class Reader {
   u8(): number {
     return this.take(1)[0]!;
   }
+  /** The next byte, left where it is: what tells two forms apart that begin alike. */
+  peek(): number {
+    if (this.at >= this.data.length) throw new TypeError("borsh: short input");
+    return this.data[this.at]!;
+  }
   u16(): number {
     return new DataView(this.take(2).buffer).getUint16(0, true);
   }

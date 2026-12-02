@@ -483,8 +483,10 @@ doctor`, `grain faucet --wait`, `grain publish --key owner.key`, `grain show`. W
   console from the app's server (`chat.proposeUpdate`) is part of the program's path, which is being moved onto the
   network ([publishing a page](../how-it-works.md#publish-a-page)).
 - **Public**: an app published on the network opens to whoever types its name, and its files are served to anyone by
-  their hashes — never publish what must stay private, and never put a secret under `public/`. Private apps, their
-  members and roles (`grain access`) are being moved onto the network, as a document the app signs.
+  their hashes — never publish what must stay private, and never put a secret under `public/`. Who may use an app —
+  anyone, or its owner and members with their roles — is the app's own word (`grain access`: a document its key
+  signs, [apps §5](../protocol/apps.md#5-documents)): its server holds every sign-in to it, and refuses anyone the
+  app does not count. The files stay public bytes whoever may use the app.
 
 ## An error report from the console
 
