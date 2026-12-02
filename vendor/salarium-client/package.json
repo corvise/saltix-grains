@@ -1,0 +1,24 @@
+{
+  "name": "@salarium/client",
+  "version": "0.2.22",
+  "private": true,
+  "description": "The new chain's client for apps: a node's answers checked by the chain's own code in WebAssembly — headers by their certificates against the lists followed by the epochs' passages, records by their proofs, results by their receipts' paths — and transactions signed (specs/58-node-interface.md)",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "import": "./lib/index.js"
+    },
+    "./wasm": "./wasm/salarium_client.wasm"
+  },
+  "files": [
+    "lib",
+    "wasm"
+  ]
+}

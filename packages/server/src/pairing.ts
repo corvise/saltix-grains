@@ -23,6 +23,7 @@ import { Reader, Writer, derive, fromBase64, fromHex, toBase64, toHex } from "./
 import { ed25519KeyValid, verifyEd25519 } from "./keys.js";
 import { grainOwnerPayload, refusedChar } from "./profile.js";
 import type { RegisteredGrain } from "./registry.js";
+import { SLUG_FORM, slugOk } from "./handle.js";
 
 /** The domain of an offer's code. */
 export const PAIRING_CODE_DOMAIN = "Salarium grain pairing code v1";
@@ -42,7 +43,6 @@ export const PAIR_LINK_PREFIX = "salt:grain-pair?o=";
 export const PAIR_COMMAND = "grain pair";
 
 const HRP: Record<NetworkName, string> = { mainnet: "salt", testnet: "tsalt", devnet: "dsalt" };
-const slugOk = (slug: string) => /^[a-z0-9][a-z0-9-]{2,31}$/.test(slug);
 const lowerHex = (text: string, bytes: number) => new RegExp(`^[0-9a-f]{${2 * bytes}}$`).test(text);
 
 /** The three public facts the command from the app's page names (§3a, *The command*): the app, its owner and the
@@ -106,7 +106,7 @@ const EXPLAINED: Record<Exclude<PairingProblem, "version">, string> = {
   malformed: "a malformed or non-canonical pairing offer or command",
   unknown_network: "an offer of an unknown network",
   key: "the offer's key is not a valid Ed25519 public key",
-  slug: "the slug names no app: 3 to 32 of [a-z0-9-], not starting with -",
+  slug: `the slug names no app: ${SLUG_FORM}`,
   name: "a server's name is at most 32 characters, with no control or format characters",
   life: "an offer expires after it is made, and at most 30 minutes after",
   other_network: "this computer is set up for another network",

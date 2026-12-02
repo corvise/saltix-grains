@@ -28,7 +28,9 @@ test("outside a wallet nothing is asked, and the link opens the grain in one", a
   assert.throws(() => walletLink("https://a.example/m", "a b"), GrainError);
   assert.equal(slugLink("chess"), "salt:grain/chess");
   assert.equal(slugLink("chess", "room-7"), "salt:grain/chess?start=room-7");
-  for (const bad of ["Chess", "go", "-chess", "a".repeat(33)]) assert.throws(() => slugLink(bad), GrainError, bad);
+  // A slug is a name of the network (an app's name on the Salarium chain), or of the registry's form before it.
+  for (const name of ["go", "my_app", "chess_club_2026", "a", "a".repeat(32), "chess-bot", "9lives"]) assert.equal(slugLink(name), `salt:grain/${name}`);
+  for (const bad of ["Chess", "9x", "a-", "-chess", "chess_", "ch__ess", "_chess", "a".repeat(33), ""]) assert.throws(() => slugLink(bad), GrainError, bad);
   assert.throws(() => slugLink("chess", "a b"), GrainError);
 });
 

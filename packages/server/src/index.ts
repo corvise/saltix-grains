@@ -55,5 +55,7 @@ export * from "./tickets.js";
 export * from "./entry.js";
 export * from "./discovery.js";
 export * from "./network.js";
+export * from "./chain.js";
+export * from "./apps.js";
 export * from "./chat-server.js";
 export * from "./sign-in.js";

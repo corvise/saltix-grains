@@ -342,7 +342,7 @@ test("init makes a project the owner alone can sign for", () => {
   assert.match(warned, new RegExp(`^warning: ${COVER_RULE}: `, "m"));
   assert.match(warned, new RegExp(`^warning: ${TOP_BAR_RULE}: `, "m"));
   // grain init's connect.json is still the counter's: never "ready", and what is left.
-  assert.match(warned, /^dice v1: no errors; not published yet; left: grain publish \(grain doctor says what registering the slug takes\); rewrite connect\.json for this app/m);
+  assert.match(warned, /^@dice: no errors; not published from here yet; left: grain publish \(grain doctor says what a first publish takes\); rewrite connect\.json for this app/m);
   assert.doesNotMatch(warned, /ready to publish/);
   assert.equal(statSync(join(dir, "dice", "owner.key")).mode & 0o777, 0o600);
   const m = JSON.parse(readFileSync(join(dir, "dice", "grain.json"), "utf8"));

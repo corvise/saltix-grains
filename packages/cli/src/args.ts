@@ -12,7 +12,7 @@ export class UsageError extends Error {
 
 /** Flags that take no value: whatever follows one is the next word, never its value. */
 export const SWITCHES: ReadonlySet<string> = new Set([
-  "chat", "sign-in", "wallet", "wait", "no-wait", "revoke-all", "public", "private", "clear", "offline", "new", "json", "hosted", "fix", "check", "tap", "qr",
+  "chat", "sign-in", "wallet", "wait", "no-wait", "revoke-all", "public", "private", "clear", "offline", "new", "json", "fix", "check", "tap", "no-buy",
 ]);
 
 /** Where a command reaches the network: the relays it finds (`--network`), relays named (`--relay`), or your node. */
@@ -33,9 +33,10 @@ export const FLAGS: Readonly<Record<string, readonly string[]>> = {
   icon: ["out", "fit", "background", "preview", "fix", "monogram", "manifest"],
   sign: ["out", "manifest", "key"],
   bundle: ["sources", "start", "connect", "out", "dir", "manifest"],
-  publish: [...OWNER, "manifest", "out", "hosted", "app-key", "qr"],
+  publish: ["manifest", "key", "relay", "days", "no-buy", "timeout"],
+  fund: ["slug", "days", "manifest", "key", "relay"],
   retire: ["slug", ...KEYED],
-  show: ["slug", ...NET, "out", "json"],
+  show: ["slug", "manifest", "relay", "json"],
   "chat-spec": ["spec", "cert", "out", "manifest", "key"],
   cert: ["server", "server-key", "slug", "days", "out", "manifest", "key"],
   configure: ["slug", "server", "revoke-all", "category", ...OWNER],
@@ -47,7 +48,7 @@ export const FLAGS: Readonly<Record<string, readonly string[]>> = {
   status: ["json", ...NET],
   doctor: ["json", ...NET],
   sponsor: ["exchange", "amount", ...SIGNED],
-  faucet: ["key", "address", "wait", "timeout", ...NET],
+  faucet: ["key", "address", "wait", "manifest", "relay"],
   profile: ["profile", "clear", "manifest", ...OWNER],
   support: ["consent", "profile", "clear", "manifest", "slug", "owner", "out", ...NET],
   "connect-profile": ["profile", "origin", "name", "category", "key", "owner", "revision", "out", "offline"],
@@ -168,7 +169,7 @@ export function entriesOf(help: string, command: string): string[] {
 
 /** The note about the owner's calls, and the commands it concerns. */
 const OWNER_NOTE = /owner's calls/;
-const OWNER_CALLS = new Set(["publish", "configure", "access", "bind", "profile"]);
+const OWNER_CALLS = new Set(["configure", "access", "bind", "profile"]);
 
 /** Every `--flag` the text names. */
 export const flagsNamed = (text: string): string[] => [...new Set([...text.matchAll(/--([a-z][a-z-]*)/g)].map((m) => m[1]!))];

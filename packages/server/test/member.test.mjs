@@ -242,7 +242,10 @@ test("anything else is refused, and the refusal never quotes it", () => {
   assert.equal(refused(`${code}:00`), "malformed");
   assert.equal(refused(code.replace(":chess:", ":")), "malformed", "no slug");
   assert.equal(refused(code.replace(":chess:", ":Chess:")), "bad_slug");
-  assert.equal(refused(code.replace(":chess:", ":ab:")), "bad_slug");
+  assert.equal(refused(code.replace(":chess:", ":9x:")), "bad_slug");
+  assert.equal(refused(code.replace(":chess:", ":chess_:")), "bad_slug");
+  // A name of the network is a slug: an app's name on the Salarium chain.
+  assert.equal(refused(code.replace(":chess:", ":chess_club:")), null);
   assert.equal(refused(code.replace(":chess:", ":-chess:")), "bad_slug");
   assert.equal(refused(code.slice(0, -2)), "malformed");
   assert.equal(refused(`${code.slice(0, -2)}AB`), "malformed", "upper case");

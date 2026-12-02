@@ -131,6 +131,7 @@ export function reasonOf(error: unknown): string {
   if (e?.name === "SupportError" && e.reason) return `support_${e.reason}`;
   if (e?.name === "SupportKeyError") return "support_key";
   if (e?.name === "GivenRelayRefused" && e.reason) return `relay_given_${e.reason}`;
+  if (e?.name === "ChainRelayRefused") return "relay_given_form";
   if (e?.name === "RpcError") return "node_refused";
   // The first look found no relay at all: now the usual way an unreachable network shows (its message lists each try).
   if (e?.name === "NoRelayAnswered") return "network_unreachable";

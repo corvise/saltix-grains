@@ -1,0 +1,140 @@
+# Apps on the nodes: the package, the record and the keeping
+
+> Reflects Saltix 54-apps (draft 14: an app's package, the record that names it, the nodes that keep it and how a
+> phone opens it), with what a publisher asks of the chain's client from 58-node-interface (draft 28) and the names of
+> 49-kernel §9, as of corvise/saltix `6666f353` (2026-12-02). Section numbers are this page's own: it gathers what an
+> app's developer needs from three specifications.
+
+On the Salarium chain a mini-app is **a package on the network's nodes and a record on the chain**. The package is the
+bytes people run; the record — of a name — says which bytes are that name's app, and to which day their keeping is
+paid. Nodes keep the package and hand it out. Nothing of an app runs on the chain, and nothing an app needs is a
+server of its developer's. The SDK: `apps.ts` and `chain.ts` of `@saltix/grain-server` over the chain's own client
+(`vendor/salarium-client`), and `grain publish`, `grain fund`, `grain show`, `grain doctor`
+([how it works](../how-it-works.md#publish-a-page)).
+
+What holds whatever else changes:
+
+- **One hash on the chain fixes every byte an app's users run**: the record names the manifest, the manifest names the
+  rest.
+- **The record is the owner's word**: only the name's owner sets it, and nothing else signs a package.
+- **Bytes prove themselves**: whoever holds them may bring them to the nodes, and nobody can bring others. Nothing is
+  taken on a node's word.
+- **Nothing is kept that no record names**, and nothing that nobody pays for, beyond a grace.
+- **Nobody switches an app off**: anyone may pay for any app's keeping, no keeper's leaving takes it away, and no node
+  holds an app alone.
+
+## 1. An app is a package and a record
+
+**The name.** An app's address is a name of the network: 1 to 32 characters of `a`–`z`, `0`–`9` and `_`, the first a
+letter, no `__`, no `_` at the end, and none of the words the network reserves. People open the app as `@name`; a
+project's `slug` is that name. A free name of 8 characters or more is sold at once for 10 SALT by the network's name
+issuer; a shorter one by an auction of days. Whoever holds the name owns the app, and a name is given or sold with its
+app.
+
+**The package** is the manifest and what it names:
+
+```text
+Manifest {
+  format:      u8                       1
+  name:        Map<lang, String>        1–16 languages, "en" among them; at most 32 characters each
+  description: Map<lang, String>        at most 16 languages; at most 200 characters each
+  icon:        Option<Blob>             the icon: an opaque PNG of 512 × 512, at most 64 KiB
+  entry:       Sealed { bundle: Blob, start: String, connect: Vec<String>, content: Option<Content> }
+             | Hosted { url: String, origins: Vec<String> }
+             | Chat
+  permissions: u32                      the bits of a grain's permissions
+  app_key:     Option<[u8; 32]>         an Ed25519 key that signs the app's documents; none: it has none
+  min_host:    u16                      the lowest bridge version it needs, at least 1
+}
+Blob    { hash: [u8; 32], size: u32 }
+package = H("Salarium app manifest v1", borsh(Manifest))        what the name's record holds
+```
+
+- The manifest holds no slug, no version, no owner and no signature: the name is the name, the version is the
+  record's count, and the record is its owner's word.
+- **Sealed**: the bundle's files — one ZIP in the form the network keeps, at most 16 MiB, at most 4 096 files, no
+  comment, nothing encrypted — served by the wallet itself from an origin of its own, reaching only the manifest's
+  `connect` origins. **Hosted**: pages from the HTTPS origins the manifest names. **Chat**: no page; such an app asks
+  for notifications alone.
+- A manifest is at most 16 KiB, in its one encoding: one that does not encode back to its own bytes is no manifest.
+- **The SDK never encodes a manifest itself.** The chain's client makes the package of an app's words and bytes
+  (`packageOf`) and checks it as every keeper checks one — the manifest's fields, the bundle's form, the icon's —,
+  refusing by the name of the first rule broken (`name`, `entry`, `bundle`, `image`, …), so that nothing is paid for
+  and brought that the nodes would refuse.
+
+## 2. The record, and what keeping costs
+
+The name's record holds its owner, its app — the package's hash, its declared size, the last day paid for — and a
+version that grows by one with each package set and never falls.
+
+| Call | Who | What it does |
+|---|---|---|
+| `setApp(name, package, size)` with value | the name's owner | the name carries the app whose manifest has this hash; the value, with what the record already holds, pays for its keeping |
+| `fundApp(name)` with value | **anyone** | the app's keeping is paid for longer; nothing else changes |
+| `clearApp(name)` | the name's owner | the name carries no app; what no day has taken waits in the record for its next app |
+
+- **The size declared** counts the bytes as the nodes keep them: an app's manifest, icon and bundle stand at 8
+  keepers, declared as eleven thirds of their bytes. The client says the least a package declares (`Package.size`).
+- **The price** is 0.1 SALT a gibibyte in 30 days, a part of a mebibyte counted as a whole one; a day is the chain's.
+  A sealed page of 4 MiB costs under two hundredths of a SALT a year.
+- **A package is set with 30 days of its keeping at the least**, and paid at most three years ahead; what is paid
+  beyond that waits in the record and buys days later.
+- **A package set in an app's place inherits its days**: what the version before had paid ahead buys days of the new
+  one, less the day the old one leaves on. An update of a page costs a day of its keeping.
+- **Nothing is given back**, and what a stranger added is never the owner's to take out: it goes with the name.
+- **Past its last paid day** an app is kept a week longer by its keepers, and what next pays for it pays those days
+  first. After them its bytes may go; its record stays, and paid again it is brought again by whoever holds it.
+- **What a call must carry is the chain's to say.** The client prices it from the name's proven record and the
+  chain's clock (`app_keep`): the least value that leaves the app paid for the days asked — what the record holds
+  counted, the grace owed, the day an old package leaves on. A tool multiplies nothing itself: `days × rate` is right
+  for a first app and wrong for every update.
+- **The days are asked one of two ways.** `days` count from the day the call lands on — a publisher's question: its
+  app paid for thirty days, whichever day that is. A call lands in a block of the day its price was read on or of
+  the next, where a paid app holds a day less, so the client takes the later day's value, and an update's call buys
+  that day. `more`, of a `fundApp` alone, counts beyond the days the app has — the question of whoever pays for an
+  app's keeping: there the two days' values are one, and **the days asked are the days bought**. Only an app past its
+  last paid day (its grace grows) and one paid to the most the network takes ahead still cost a day more a day
+  later. A tool never counts the days an app has itself to ask for them as `days`: it would buy a day nobody asked
+  for, every time.
+- **Paying for an app's keeping changes nothing else of it**: not its owner, its package or its version. That is the
+  whole of what a stranger can do to an app — keep it in the network.
+
+## 3. The nodes that keep it
+
+- **Eight keepers, and no node's word.** A package's manifest, icon and bundle are kept whole by the first 8 nodes of
+  a walk every node computes alike from the same records: the nodes that offer space, ranked by the package's hash
+  and each node's license number, at most one of a network and two of a country while others are left. A license's
+  number is given in order and chosen by nobody, so no operator picks the packages it keeps.
+- **Bringing.** The record first, then the bytes: once the record is final, whoever holds the package brings it
+  through any relay — the manifest, then each blob it names. A relay takes only what a record names and pays for,
+  holds each blob to the manifest before it keeps a byte beyond the blob's own bound, and offers the package to its
+  keepers, which fetch it a piece at a time, each piece held to its blob's hash.
+- **Repair.** Each keeper knows the others by the walk; where one leaves, the next node of the walk fetches the
+  package from those that hold it. A newcomer costs one copy, and an app is safe while one keeper holds it.
+- **Proof.** A keeper is paid only for bytes it shows it holds: witnesses drawn by lot challenge it for pieces of
+  what it claims, each answered with its path to the hash, and a keeper is counted what two thirds of its witnesses
+  saw. An app's payment is shared among the nodes that keep paid bytes, by what they keep.
+
+## 4. What a phone asks, and checks
+
+A phone holds no state. It follows the chain's headers, takes the name's record with a proof under a header it
+follows, and asks its relay for the bytes (`GET /_app/<name>/<package>/…`): the manifest, held to the record's hash;
+the icon and the bundle, a piece at a time, each piece held to its blob's hash by the hash's own tree, each blob to
+its form. It runs the version it holds until it holds the next whole and checked, and never goes back to an older
+one. An app opens while the chain stands still: from the last record the phone proved, and from bytes that are where
+they were.
+
+`grain publish` ends by opening the app exactly so, through a relay other than the one it brought the bytes through:
+what it calls published is what a phone can open.
+
+## 5. Documents, and what is not built yet
+
+What an app says of itself that changes often is **documents**, off the chain, signed by the key its manifest names
+(`app_key`) and kept with the package: its server keys (who speaks for it in its chats), its access (open to all or
+to its members), its Connect profile, an account that is paid for it, its anchors. A new package with another key
+ends every document before it.
+
+Built on the network today: the manifest, the icon and the bundle of an app, kept at its keepers and opened by the
+chain's client. Specified and being built: files of any size beside the bundle (the content: segments of 16 MiB
+coded into 30 fragments, any 10 of which remake one, kept at 30 nodes), the documents above as the SDK's commands,
+and their signing by the owner's phone.

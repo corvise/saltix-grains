@@ -16,7 +16,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 import { AppKey, RpcError, accountId, fromHex, namedHash, readProposal, readPublishLink, signManifest, toHex, writeProposal } from "@saltix/grain-server";
 import { createDevRegistry } from "@saltix/grain-server/dev";
 import { DevLog, reasonOf } from "../dist/devlog.js";
-import { BLOB_WORDS, PublishError, accessDecided, formOf, nodeNow, publishApp, readiness, sameContent, sealedAsSent, whoOpens } from "../dist/publish-flow.js";
+import { BLOB_WORDS, PublishError, accessDecided, formOf, nodeNow, publishApp, sameContent, sealedAsSent, whoOpens } from "../dist/publish-flow.js";
 import { DOCTOR_EXIT, doctor, firstPublishFees, inNetwork, keyState, outcomeOf } from "../dist/status.js";
 import { makeBundle } from "../dist/bundle.js";
 import { salt } from "../dist/registry.js";
@@ -493,64 +493,6 @@ test("which form: a page sealed by default, grain init's placeholder too; a real
   assert.equal(nodeNow({}, 5), 5);
 });
 
-test("the command line over HTTP: grain publish --no-wait, the owner signs, grain publish finishes, grain doctor says where it stands", async (t) => {
-  const registry = node();
-  // The development node's wallet interface over plain HTTP, as --node takes it.
-  const server = createServer((req, res) => {
-    let body = "";
-    req.on("data", (c) => (body += c));
-    req.on("end", async () => {
-      const { id, method, params } = JSON.parse(body);
-      try {
-        res.end(JSON.stringify({ jsonrpc: "2.0", id, result: await registry.call(method, params) }));
-      } catch (e) {
-        res.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code: e instanceof RpcError ? e.code : -32000, message: e.reason ?? e.message, data: e.data ?? undefined } }));
-      }
-    });
-  });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  t.after(() => server.close());
-  const url = `http://127.0.0.1:${server.address().port}`;
-  const dir = project();
-  // Every run bounded: a publish that waits for an owner nobody plays gives up in 15 s, and the process is killed at 30.
-  const grain = (args) => new Promise((resolve) => {
-    const bounded = args[0] === "publish" ? [...args, "--timeout", "15"] : args;
-    const child = spawn("node", [main, ...bounded, "--node", url], { cwd: dir, env: { ...process.env, SALTIX_APP_KEY: "" }, timeout: 30_000 });
-    let out = "";
-    let err = "";
-    child.stdout.on("data", (d) => (out += d));
-    child.stderr.on("data", (d) => (err += d));
-    child.on("close", (status) => resolve({ status, out, err }));
-  });
-  const first = await grain(["publish", "--no-wait"]);
-  assert.equal(first.status, 0, first.err + first.out);
-  assert.match(first.out, /bundle: 2 files/);
-  assert.match(first.out, /uploaded 100%/);
-  const link = first.out.match(/salt:grain-publish\?m=[A-Za-z0-9_-]+/)[0];
-  const waiting = await grain(["doctor", "--json"]);
-  assert.equal(JSON.parse(waiting.out).publish, "waiting_for_owner");
-  wallet(registry, link);
-  const second = await grain(["publish"]);
-  assert.equal(second.status, 0, second.err + second.out);
-  assert.match(second.out, /is published/);
-  const done = await grain(["doctor", "--json"]);
-  assert.equal(JSON.parse(done.out).publish, "published");
-  // Nothing left (its profile set): exit 0, and the log says so by a code, never an empty reason.
-  registry.grain.profile = { profile: { revision: 1 } };
-  const clean = await grain(["doctor"]);
-  assert.equal(clean.status, 0, clean.out);
-  assert.match(clean.out, /^next: nothing: the page is published/m);
-  // --json says the same words, never null: one answer for a person and a program.
-  const cleanJson = JSON.parse((await grain(["doctor", "--json"])).out);
-  assert.deepEqual([cleanJson.outcome, cleanJson.exit], ["done", 0]);
-  assert.equal(`next: ${cleanJson.next}`, clean.out.trim().split("\n").at(-1));
-  assert.deepEqual(steps(dir).slice(-3), ["doctor:ok:done", "doctor_publish:ok:published", "end:ok"]);
-  // A mistyped flag is refused before anything happens.
-  assert.equal((await grain(["publish", "--hostd"])).status, 2);
-  assertNoSecrets(dir, [first.out, first.err, second.out, second.err]);
-  assert.ok(readdirSync(join(dir, ".grain")).includes("publish.html"));
-});
-
 /**
  * A node's ledger as far as a key file's calls need it: funds (`salt`), the pool, and the block that takes each call —
  * a registration or an update publishes grain.json as the key file signed it, `SetGrainAccess` sets the access.
@@ -684,41 +626,6 @@ test("an app made in Saltix is its owner's phone's: owner.key here never signs f
     /space-game: the registry names another owner \([0-9a-f]{40}\) than owner\.key's account: an app made in Saltix is its owner's phone's, so run it without --key/);
   assert.deepEqual(ledger.submitted, []);
   assert.equal(phones.calls.blob_put ?? 0, puts, "nothing uploaded on a refused key's word");
-});
-
-test("lint says what the last publish left and what is left, in doctor's words: published as it is, changed since, not published yet", async () => {
-  const registry = node();
-  const dir = project();
-  const manifest = () => JSON.parse(readFileSync(join(dir, "grain.json"), "utf8"));
-  const state = () => JSON.parse(readFileSync(join(dir, ".grain", "publish.json"), "utf8"));
-  assert.equal(readiness(manifest(), null, dir), "space-game v1: no errors; not published yet; left: grain publish (grain doctor says what registering the slug takes)");
-  // connect.json still grain init's words: never "ready", and what to do, as doctor says it.
-  writeFileSync(join(dir, "connect.json"), connectJson(SLUG, "Space", false));
-  assert.equal(readiness(manifest(), null, dir), "space-game v1: no errors; not published yet; left: grain publish (grain doctor says what registering the slug takes); " +
-    "rewrite connect.json for this app (docs/agents/app.md: the Connect profile): it still holds grain init's words, which grain profile refuses");
-  rmSync(join(dir, "connect.json"));
-  const first = run(dir, registry);
-  wallet(registry, await linkIn(first.lines));
-  assert.equal(await first.done, 0);
-  assert.match(readiness(manifest(), state(), dir),
-    /^space-game v2: no errors; published on devnet 5a5a5a5a5a5a5a5a as it is here \(the registry took it at \S+; grain doctor asks the registry now\)\. A change to public\/ or grain\.json: grain publish makes v3$/);
-  // The page changed since: grain.json still names the bundle published, public/ makes another.
-  writeFileSync(join(dir, "public", "index.html"), "<!doctype html><title>Space 2</title>");
-  assert.equal(readiness(manifest(), state(), dir),
-    "space-game v2: no errors; the registry took v2 on devnet 5a5a5a5a5a5a5a5a at the last grain publish; left: public/ changed since v2: grain publish seals v3");
-  // grain.json raised by hand: that version is the next.
-  assert.match(readiness({ ...manifest(), version: 5 }, state(), dir), /; left: public\/ changed since v2: grain publish seals v5$/);
-  // The command line says the same, for a project lint finds no error in, and the template's words besides.
-  writeFileSync(join(dir, "connect.json"), connectJson(SLUG, "Space", false));
-  const linted = spawnSync("node", [main, "lint"], { cwd: dir, encoding: "utf8" });
-  assert.equal(linted.status, 0, linted.stderr);
-  assert.match(linted.stdout, /^warning: connect-template: /m);
-  assert.match(linted.stdout, /^space-game v2: no errors; the registry took v2 on devnet 5a5a5a5a5a5a5a5a at the last grain publish; left: public\/ changed since v2: grain publish seals v3; rewrite connect\.json for this app/m);
-  assert.doesNotMatch(linted.stdout, /ready to/);
-  // Doctor, asked about the registered app with no profile, says to rewrite it before grain profile, which refuses it.
-  registry.grain.profile = null;
-  assert.equal((await doctor(dir, registry)).findings.find((f) => f.what === "connect profile").next,
-    "rewrite connect.json for this app (docs/agents/app.md: the Connect profile): it still holds grain init's words, which grain profile refuses; then grain profile");
 });
 
 test("a page alone: grain status says not_needed and exits 0 without the network; doctor's last line is a page's", async () => {
@@ -1235,10 +1142,7 @@ test("a key file's first publish with --no-wait, as round three met it: doctor w
   writeFileSync(join(dir, "public", "index.html"), "<!doctype html><title>Space, again</title>");
   const changed = await doctor(dir, ledger);
   const bundle = changed.findings.find((f) => f.what === "bundle");
-  // In grain lint's words: the same line for the same change.
   assert.deepEqual([bundle.ok, bundle.detail, bundle.next], [false, "public/ changed since v1: grain publish seals v2", "grain publish"]);
-  assert.match(readiness(JSON.parse(readFileSync(join(dir, "grain.json"), "utf8")), JSON.parse(readFileSync(join(dir, ".grain", "publish.json"), "utf8")), dir),
-    /; left: public\/ changed since v1: grain publish seals v2$/);
   assert.deepEqual([changed.outcome, changed.next], ["fix", "grain publish"]);
   const unpublished = await cli(dir, ["doctor", "--node", url]);
   assert.equal(unpublished.status, 1);

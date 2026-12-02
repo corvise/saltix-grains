@@ -22,6 +22,7 @@ import { type DeviceKey, verifyByDeviceKey, verifyEd25519 } from "./keys.js";
 import { type SignedMemberProof, readSignedMemberProof, writeSignedMemberProof } from "./member.js";
 import { readPublishText } from "./publish.js";
 import { type SignedGrainStats, readSignedGrainStats, writeSignedGrainStats } from "./stats.js";
+import { slugOk } from "./handle.js";
 
 export const CHAT_SPEC_DOMAIN = "Salarium grain chat spec v1";
 export const CHAT_REQUEST_DOMAIN = "Salarium grain chat request v1";
@@ -339,7 +340,6 @@ function textsProblem(texts: Texts, maxChars: number, needsEn: boolean): ChatPro
 const nameOk = (name: string, letterFirst: boolean) => (letterFirst ? /^[a-z][a-z0-9_]{0,23}$/ : /^[a-z0-9_]{1,24}$/).test(name);
 const choiceValueOk = (value: string) => /^[a-z0-9_-]{1,32}$/.test(value);
 const unique = (names: string[]) => new Set(names).size === names.length;
-const slugOk = (slug: string) => /^[a-z0-9][a-z0-9-]{2,31}$/.test(slug);
 const ascending = (args: ChatArgs) => args.every((a, i) => i === 0 || compareUtf8(args[i - 1]![0], a[0]) < 0);
 const utf8Length = (text: string) => new TextEncoder().encode(text).length;
 

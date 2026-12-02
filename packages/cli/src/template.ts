@@ -278,7 +278,8 @@ controls \`⋯ | ✕\` floating in the top right corner, and lays the page out a
 const PAGE_COMMANDS = `- \`npm install\` once: it links the \`grain\` command (and the SDK) from the saltix-grains checkout beside
   this project, so \`npx grain …\` here runs it, never the npm registry's unrelated package of that name.
 - \`npx grain status\` first, every session (a page alone: \`not_needed\`, nothing to pair), and \`npx grain doctor\`:
-  where the project stands and the exact next step; before the first publish, what registering the slug takes.
+  where the project stands on the network and the exact next step; before the first publish, what it takes — the
+  name's price, its keeping, what the account holds.
 - \`npx grain dev\`: serves \`public/\` and prints the simulator's address: your page framed as Saltix frames it, with
   the wallet's controls, at a phone's, the Galaxy Z Fold's and an iPhone-like screen's sizes, light and dark. It is a
   server: it runs until Ctrl-C (its log's last line says it stopped), so a coding agent runs it in the background, or
@@ -290,61 +291,63 @@ const PAGE_COMMANDS = `- \`npm install\` once: it links the \`grain\` command (a
   Saltix for what it refuses is an error, one that changes nothing a warning (the page never leaves, and no payment is
   made).
 - \`npx grain lint\`: what stops \`grain.json\` and \`connect.json\`, warnings about the page, placeholders and permissions
-  nothing uses, and a last line with where the last publish left it and what is left (\`left: public/ changed since v1:
-  grain publish seals v2\`, \`connect.json\` still \`grain init\`'s words), in \`grain doctor\`'s words.
+  nothing uses, and a last line with what is left.
 - \`npx grain icon <picture> --out icon.png\`: the app's icon to Saltix's standard from any PNG or JPEG (512 × 512,
   opaque, at most 64 KiB, the mark inside the keyline circle); it names it in \`grain.json\`. No picture yet:
   \`npx grain icon --monogram <letter>\`, a letter on a colour (\`--background #rrggbb\`) to the same standard. Look at
   the preview it writes (\`.grain/icon-preview.png\`); never draw rounded corners or transparency yourself.
-- \`npx grain publish\`: **a page needs no server and no hosting.** It seals \`public/\`, puts it into the Saltix network
-  from this computer, says which account will own the app, shows the QR code the owner's Saltix signs the version from,
-  waits for the registry and uploads the icon. A new app is private unless the owner switches on Public in the
-  Marketplace on Saltix's sheet (Saltix 0.1.61 and later; an older one registers it public: \`npx grain access --slug
-  <slug> --private\`). \`--no-wait\` returns once the QR code is shown: show it to the user (or
-  \`.grain/publish.html\`), then \`npx grain publish\` again finishes. Run again with nothing changed, it says "nothing to
-  publish" and sends nothing; a change makes the next version. Never set up hosting, a domain or \`--sources\` for it.
-  A key file signs only when \`--key\` names it, or by itself for an app its account owns: the way without a phone is
-  [No phone, test network](${HOW_IT_WORKS}#no-phone-test-network). Registry commands reach the test network through
-  relays the SDK finds by itself, each pinned by its certificate: no node, nothing to configure. \`--node URL\` is for a
-  node of your own. When none answers, \`npx grain doctor\` names each relay tried and why. If it says this release of
-  the SDK is behind the network (every entry point showed another certificate than its pin), update the SDK as it
-  says and run the command again; otherwise a relay ticket from a computer whose SDK reaches the network (\`npx grain
-  doctor --json\` there prints them as \`relays.answered\`) goes in \`--relay SALARIUM-RELAY:…\` (a value that cannot be
-  a relay exits 78). Never write a
-  relay's address into the app: the SDK carries no list of relays and finds them by tickets.
-- **A command that waits for the chain** (\`grain publish\`, \`profile\`, \`access\` signed with a key file) takes about
-  1.5 to 2.5 minutes a transaction, up to about 6 for a first publish: run it in the background or with a timeout of 10
-  minutes or more, or with \`--no-wait\` and then \`npx grain doctor\` until it says it landed. \`grain doctor\` exits
-  0 when nothing is left, 1 when something is to do (\`next:\` says what), and 75 while it only waits for the network:
-  ask again in a minute. A call that would change nothing says "nothing to change" and sends nothing.
-- \`npx grain profile\`: once the app is registered, sets its Connect profile from \`connect.json\` the same way (a QR
-  code, or the key file that owns the app). Rewrite \`connect.json\` for this app first: \`grain init\`'s describes its
-  counter, \`grain lint\` warns while it does (\`connect-template\`) and \`grain profile\` refuses it.`;
+- \`npx grain publish\`: **a page needs no server and no hosting.** It seals \`public/\`, has the chain's own code make
+  the package and check it, buys the app's name where it is free (the slug: people open the app as \`@<slug>\`; 10 SALT
+  for 8 characters or more), sets the name's record to the package with its keeping paid (30 days; \`--days N\` for
+  more), brings the bytes to the nodes that keep them and opens the app back as a phone opens it. It says which account
+  owns, or will own, the name before anything is signed, and nothing is paid for what would fail. Run again with nothing
+  changed, it says "nothing to publish" and sends nothing; a change makes the next version; a run cut short is finished
+  by the next. Never set up hosting or a domain for it. A key file signs a first publish only when \`--key\` names it,
+  and by itself for a name its account holds: [No phone, test network](${HOW_IT_WORKS}#no-phone-test-network)
+  (\`npx grain faucet --wait\`, then \`npx grain publish --key owner.key\`). It exits 0 published, 1 when something is
+  to do (said in one line), 75 when only the network is waited for: then run it again.
+- \`npx grain show\`: what the chain holds of the app, each fact proven — its owner, version and package, the day its
+  keeping is paid through and what 30 days more cost, how many nodes hold its bytes. **Keeping is paid by the day, and
+  anyone may pay for it** — \`npx grain fund\` pays for 30 days more (\`--days N\`; \`--slug <name>\` for anyone's app),
+  which is why nobody can switch a published app off: say so to the user rather than promise that an app is kept
+  for good.
+- These commands read the chain through the network's relays by the chain's own client, which checks every answer:
+  no node, nothing to configure. If a command says this release of the SDK is behind the network, update the SDK as
+  it says and run it again. Never write a relay's address into the app.
+- **What is being moved onto the network**: an app's program (a chat, payments, notifications), pairing a server, the
+  Connect profile and the access list as the network holds them, and signing a publish in the owner's Saltix. A
+  command whose part has not moved says so when run; do not work around it.
+- Rewrite \`connect.json\` for this app: \`grain init\`'s describes its counter, and \`grain lint\` warns while it does
+  (\`connect-template\`). It is what Saltix shows before anyone opens the app.`;
 
-const CHAT_COMMANDS = `- \`npx grain status\` first, every session: whether the server is paired with its app, and what to run next.
-  \`npx grain pair\` pairs it (rule 1), with the command from the app's page in Saltix (\`--app\`, \`--owner\`, \`--genesis\`;
-  a project paired once keeps them): a QR code the app owner's Saltix scans; the key is made here and never leaves.
-  \`npx grain doctor\` checks the rest and names the next step.
-- \`npm install\`, then \`npm start\`: runs \`server.mjs\` with the paired key (rule 1); its log is one JSON line per
-  event, and \`{"event":"ready",…}\` means the app answers. \`npm install\` also links the \`grain\` command from the
-  saltix-grains checkout beside this project, so \`npx grain …\` here runs it.
-- \`npm test\`: \`test/chat.test.mjs\`, the commands end to end with \`testChat\` from \`@saltix/grain-server/testing\` (a
-  development relay and registry and a development key, nothing real); add a test for each command you add.
-- \`npx grain lint\`: what stops \`grain.json\` and \`connect.json\` from being registered; \`npx grain profile\` sets the
-  Connect profile once the app is registered (a QR code for the owner's Saltix, or the key file that owns the app), once
-  \`connect.json\` is written for this app (\`grain init\`'s describes its hello chat, and \`grain profile\` refuses that).
-- \`npx grain chat-spec\`: lints \`chat.json\` against \`grain.json\` (the server signs the spec with its own key at start).
-- \`npx grain show --slug <slug>\`, \`npx grain app-key --file app.key\`: what the registry holds, whether it names the key.
-  Every registry command and \`npx grain faucet\` (test SALT) reach the test network through relays the SDK finds by
-  itself, each pinned by its certificate: no node needed. \`--node URL\` is for a node of your own.
-- **Relays are found, never listed.** When none answers, \`npx grain doctor\` names each relay tried and why. If it
-  says this release of the SDK is behind the network (every entry point showed another certificate than its pin),
-  update the SDK as it says and start again; otherwise pass a relay ticket from a computer whose SDK reaches the
-  network, where \`npx grain doctor --json\` prints them as \`relays.answered\` (\`--relay SALARIUM-RELAY:…\`); the
-  server takes tickets in
-  \`SALTIX_RELAYS\` and needs two of two different relays (it signs only under the genesis two relays agree on), or
-  \`NODE_RPC\`: one that cannot be a relay stops it with 78, one past its life is left out with a warning. Never write a relay's address
-  into this app's code, docs or configuration: the SDK carries no list of relays and finds them by tickets.`;
+const CHAT_COMMANDS = `- \`npx grain status\` first, every session: whether the server is paired with its app, and what to run next. While
+  an app's program is being moved onto the network it says \`not_moved\`: nothing to pair yet, and the chat is built
+  and tested here. Once pairing is there, \`npx grain pair\` pairs it (rule 1), with the command from the app's page in
+  Saltix (\`--app\`, \`--owner\`, \`--genesis\`; a project paired once keeps them): a QR code the app owner's Saltix scans;
+  the key is made here and never leaves. \`npx grain doctor\` says where the project stands on the network and names
+  the next step.
+- \`npm install\`, then \`npm test\`: \`test/chat.test.mjs\`, the commands end to end with \`testChat\` from
+  \`@saltix/grain-server/testing\` (a development relay and registry and a development key, nothing real); add a test for
+  each command you add. \`npm install\` also links the \`grain\` command from the saltix-grains checkout beside this
+  project, so \`npx grain …\` here runs it.
+- \`npm start\`: runs \`server.mjs\` with the paired key (rule 1); its log is one JSON line per event, and
+  \`{"event":"ready",…}\` means the app answers. Without a key it exits 78 (\`chat_unpaired\`), and so it does until
+  the server is paired.
+- \`npx grain lint\`: what stops \`grain.json\` and \`connect.json\`; \`npx grain chat-spec\` lints \`chat.json\` against
+  \`grain.json\` (the server signs the spec with its own key at start). Rewrite \`connect.json\` for this app: \`grain
+  init\`'s describes its hello chat, and \`grain lint\` warns while it does (\`connect-template\`).
+- \`npx grain publish --key owner.key\` takes the app's name (the slug: people find the app as \`@<slug>\`; 10 SALT for
+  8 characters or more) and sets its record on the chain, its keeping paid by the day; \`npx grain faucet --wait\` gives
+  the key file's account test SALT first, and \`npx grain show\` says what the chain holds of the app, each fact
+  proven. The app's chat answers once an app's program is on the network.
+- **What is being moved onto the network**: pairing a server (\`grain pair\`), the server's keys, the access list and
+  the Connect profile as the network holds them (\`grain configure\`, \`grain access\`, \`grain profile\`, \`grain
+  app-key\`), and signing in the owner's Saltix. A command whose part has not moved says so when run, and makes or
+  signs nothing: do not work around it.
+- The commands that reach the network read the chain through its relays by the chain's own client, which checks
+  every answer: no node, nothing to configure. If a command says this release of the SDK is behind the network,
+  update the SDK as it says and run it again. **Relays are found, never listed**: never write a relay's address into
+  this app's code, docs or configuration.`;
 
 /**
  * The rules every app follows besides the full-screen ones, as the SDK's docs/agents/app.md and the server `grain init
@@ -427,20 +430,22 @@ export const appRules = `1. **The server's key is made where it runs and never l
 
 /** The first steps of a page's project: no server, so nothing to pair; the simulator, its headless check, publishing. */
 const PAGE_START = `1. \`npx grain status\`: a page alone needs no server, so it says \`not_needed\` (nothing to pair) and names the next
-   step. When the app gets a server (a chat, payments, a sign-in), that server is paired by a QR code the owner scans
-   (\`npx grain pair\`, rule 1): never a key pasted by the user.
+   step. An app's program (a chat, payments, a sign-in) is being moved onto the network; once it is there, its server
+   is paired by a QR code the owner scans (\`npx grain pair\`, rule 1): never a key pasted by the user.
 2. \`npx grain dev --check --tap\`: the page in the simulator, framed as Saltix frames it, headless at every size and in
    both themes, each button tapped once (and those a tap brings up); it exits 1 with what is wrong (screenshots in
    \`.grain/check/\`). \`npx grain dev\` alone is a server that runs until Ctrl-C, for a person to look at the simulator
    in a browser: a coding agent runs it in the background (and stops it after), or not at all.
-3. \`npx grain doctor\`, then \`npx grain publish\`: what is left before publishing, then the page into the network. The
-   owner's Saltix signs from a QR code; without a phone, on the test network: [No phone, test
-   network](${HOW_IT_WORKS}#no-phone-test-network) (\`npx grain faucet --wait\`, \`npx grain publish --key owner.key\`;
-   minutes of waiting for the chain: in the background, or with \`--no-wait\` and \`npx grain doctor\`, which exits 75
-   while it only waits).`;
+3. \`npx grain doctor\`, then \`npx grain publish\`: where the project stands on the network and what a first publish
+   takes, then the page into the network, with no server and no hosting. A key file signs today, and its account owns
+   the app's name (signing in the owner's Saltix is being moved onto the network): [No phone, test
+   network](${HOW_IT_WORKS}#no-phone-test-network) (\`npx grain faucet --wait\`, \`npx grain publish --key owner.key\`).
+   Both commands exit 75 while only the network is waited for: run the command again.`;
 
 /** The first steps of a chat's project: pair its server, never take a key. */
-const CHAT_START = `1. \`npx grain status\`. \`paired\`: go on. Anything else: step 2, never a key pasted by the user.
+const CHAT_START = `1. \`npx grain status\`. **An app's program — its chat, pairing its server — is being moved onto the network**: until
+   it has, the command says \`not_moved\` (nothing to pair yet), and the chat is built and tested on this computer: go
+   to step 3. \`paired\`: go on. Anything else: step 2, never a key pasted by the user.
 2. \`npx grain pair\` with the command from the app's page in Saltix (\`--app <slug> --owner <address> --genesis <16 hex>\`:
    the user pastes it, or the brief holds its facts; a project paired once keeps them): it prints a QR code (and writes
    \`.grain/pair.html\`). Show it to the user and say: scan it with Saltix (the phone's camera, or My apps → Pair a
@@ -449,7 +454,8 @@ const CHAT_START = `1. \`npx grain status\`. \`paired\`: go on. Anything else: s
    background, or \`npx grain pair --no-wait\` to show the code and then \`npx grain pair\` to wait. **Never ask the
    user for a key, a token or an address they did not give you**: when a field is missing, say which (the app's page
    in Saltix shows the whole command). A key the registry names for another app already: \`npx grain pair --new\`.
-3. \`npx grain doctor\`: what is left, and the exact next step.`;
+3. \`npm test\`: the chat's commands end to end on this computer (\`testChat\`), with nothing of the network asked. Then
+   \`npx grain doctor\`: where the project stands on the network, and the exact next step.`;
 
 /** AGENTS.md of a new project: what it is, how to run it, and the rules: a page's first for a page, the server's first
  *  for a chat-only app. */
@@ -475,7 +481,7 @@ ${FULL_SCREEN_RULE}
 ## What is here
 
 - \`connect.json\`: the app's Connect profile, what Saltix shows before anyone signs in (rule 9 below); \`npx grain
-  profile\` sets it.
+  profile\` sets it, once profiles are on the network (Commands, below).
 ${chat ? `- \`grain.json\`: the manifest of a chat-only app (\`entry: chat\`): no page; Saltix draws its home from \`chat.json\`.
 - \`chat.json\`: the chat spec: the commands users run (version 4: above the 1 an app made in Saltix starts with and
   the 3 the SDK's example serves, since a wallet takes only a higher version).
@@ -484,16 +490,22 @@ ${chat ? `- \`grain.json\`: the manifest of a chat-only app (\`entry: chat\`): n
 - \`chat.mjs\`: the handlers, one for each command, which \`server.mjs\` and the tests (\`test/\`, \`npm test\`) both run.
 - If the app gets a page of its own later (a hosted or sealed \`entry\`, its files in \`public/\`), the frame's rules
   below apply to it.` : `- \`public/\`: the page. \`public/grain.js\` is \`@saltix/grain\`, the wallet's bridge: do not edit it (\`grain init\` copies it).
-- \`grain.json\`: the manifest, sealed from the start (\`grain publish\` and \`grain dev\` seal \`public/\` again as it
-  changes). The app's chat, when it has one, is a server of its own (\`ChatServer\`, the guide above). ${PERMISSIONS_LINE}
-- \`bundle.zip\`, once the app is sealed (\`npx grain publish\` seals it, as \`npx grain bundle\` does): the same bytes from
-  the same files on any computer (files stored, at most 16 MiB for the network to keep it).
-  Rebuild it in CI and fail when \`grain.json\` changes; never edit \`entry.sealed\` by hand.
+- \`grain.json\`: the manifest. Its \`slug\` is the app's name on the network (people open it as \`@<slug>\`), and its
+  page is sealed: \`grain publish\` seals \`public/\` as it stands into the bundle it publishes, the same bytes from the
+  same files on any computer (files stored, at most 16 MiB for the network to keep it), and writes what was
+  published into the file — the \`version\` the chain counts, the bundle's hash and size (\`entry.sealed\`): commit it,
+  and git says what each version was. The app's chat, when it has one, is a server of its own (\`ChatServer\`, the
+  guide above). ${PERMISSIONS_LINE}
+- \`bundle.zip\`, where \`npx grain bundle\` wrote one: that same bundle as a file.
+  Rebuild it in CI and fail when \`grain.json\` changes (\`npx grain bundle && git diff --exit-code grain.json\`);
+  never edit \`entry.sealed\` by hand.
 - \`icon.png\`: the app's icon (\`npx grain icon\`), the one \`grain.json\`'s \`icon\` names.`}
 - \`owner.key\` (and \`server.key\`, \`app.key\` once \`grain pair\` wrote it, \`.grain/pair.key\` while it waits): secrets.
-  Never commit, print, log or paste them. \`app.json\` (the app, its network, the key's public half) is not.
-- \`.grain/\`: \`grain pair\`'s and \`grain publish\`'s state, the icon's preview and the steps' log (\`log.jsonl\`: codes and
-  timings, nothing secret), out of git.
+  Never commit, print, log or paste them: \`owner.key\`'s account owns the app's name once \`grain publish --key
+  owner.key\` bought it, and pays for its keeping. \`app.json\` (the app, its network, the key's public half) is not.
+- \`.grain/\`: what the commands keep between runs (the chain's public facts as the client checked them, the last
+  publish, \`grain pair\`'s state), the icon's preview and the steps' log (\`log.jsonl\`: codes and timings, nothing
+  secret), out of git.
 
 ## Commands
 
@@ -555,15 +567,20 @@ ${signIn ? `- Check first, render after: \`public/index.html\` shows only a spla
   it for your app; \`grain init\`'s describes its counter, and \`grain profile\` refuses that); \`grain icon <picture> --out
   icon.png\` (or \`grain icon --monogram <letter>\`, with no picture) makes the icon to Saltix's standard and names it.
 - ${PERMISSIONS_LINE}
-- \`grain publish\` puts the page into the Saltix network itself, no hosting: it seals \`public/\`, uploads it from this
-  computer, shows the QR code your Saltix signs the version from (a new app is private unless you switch on Public in
-  the Marketplace there, Saltix 0.1.61 and later), and uploads the icon. A new slug keeps a deposit by
-  its length (100 SALT for 3–5 characters, 30 for 6–7, 10 for 8 or more; back 30 days after \`grain retire\`). With
-  \`grain pair\` first, the bundle goes up before you sign. On the test network without a phone, \`--key owner.key\` signs
-  here instead: [No phone, test network](${HOW_IT_WORKS}#no-phone-test-network). Run again with nothing changed, it says
-  so and sends nothing. \`grain profile\` then sets the Connect profile from \`connect.json\`.
-- A page at your own https site instead: set \`entry.hosted\` to it, serve \`public/\` there and the signed manifest
-  (\`grain sign\`) at \`/.well-known/saltix-grain\`, and \`grain publish --hosted\`.
+- \`grain publish --key owner.key\` puts the page into the Saltix network itself, with no server and no hosting: it
+  seals \`public/\`, buys the app's name where it is free (the slug: people open the app as \`@${slug}\`; 10 SALT for 8
+  characters or more, a shorter name by auction), sets the name's record to the package with its keeping paid (30
+  days; \`--days N\` for more), brings the bytes to the nodes that keep them and opens the app back as a phone opens
+  it. The key file's account owns the name: \`grain faucet --wait\` gives it test SALT first, and \`grain doctor\` says
+  what a first publish takes ([No phone, test network](${HOW_IT_WORKS}#no-phone-test-network)). Run again with
+  nothing changed, it says so and sends nothing; a change is the next version.
+- **Keeping is paid by the day, and anyone may pay for it** — which is why nobody can switch a published app off:
+  \`grain show\` says the day it is paid through, \`grain fund\` pays for 30 days more (\`--slug\` for someone else's
+  app).
+- An app's program (a chat, payments, notifications, a sign-in) and its Connect profile as the network holds it are
+  being moved onto the network: \`grain pair\`, \`grain profile\` and the like say so when run.
+- A page at your own https site instead: set \`entry.hosted\` to it in \`grain.json\` and serve \`public/\` there;
+  \`grain publish\` then sets the record to a package that names your origin, and keeps no bundle.
 
 \`owner.key\` is the grain's owner key: keep it secret and out of git.
 `;
@@ -651,29 +668,27 @@ A chat-only grain: an app users talk to in Saltix, with no page and nothing to h
 [docs/protocol/app-studio.md](${PROTOCOL_DOCS}/app-studio.md)).
 
 - **How it works**, what needs a program and the lifecycle as one checklist: [docs/how-it-works.md](${HOW_IT_WORKS}).
-- **Run it:** \`npm install\` (it links the SDK and the \`grain\` command from the checkout), then \`grain pair\` here with the command from the app's page in Saltix
-  (\`--app ${slug} --owner <your address> --genesis <16 hex>\`; New app's last step shows it for a new app): scan its QR code with your Saltix, which pairs this server with
-  ${slug} (or makes the app); the key is made here and never leaves this computer, and \`grain pair\` writes \`app.key\`
-  (owner-only) once the registry names it. Then \`npm start\`: \`server.mjs\` is the server, its log one JSON line per
-  event. It exits with 78 when it has no key (run \`grain pair\`) or the key cannot work (replaced, revoked, the app
-  retired, another network's: \`grain pair --new\`), since restarting does not help. \`grain status\` says where it
-  stands. A developer key made in Saltix before pairing still works (\`SALTIX_APP_KEY\`, never on a command line), with a warning to pair a server in its place. Under systemd: the key as a credential
+- **Today: build it and test it here.** \`npm install\` (it links the SDK and the \`grain\` command from the checkout),
+  then \`npm test\`: the chat's commands run end to end on this computer. An app's program — its chat, pairing its
+  server — is being moved onto the network: \`grain status\` says \`not_moved\` until it has, and \`grain pair\` says so
+  and makes nothing.
+- **Once pairing is on the network:** \`grain pair\` here with the command from the app's page in Saltix
+  (\`--app ${slug} --owner <your address> --genesis <16 hex>\`): scan its QR code with your Saltix, which pairs this
+  server with ${slug}; the key is made here and never leaves this computer, and \`grain pair\` writes \`app.key\`
+  (owner-only). Then \`npm start\`: \`server.mjs\` is the server, its log one JSON line per event. It exits with 78
+  when it has no key (run \`grain pair\`) or the key cannot work (replaced, revoked, the app retired, another
+  network's: \`grain pair --new\`), since restarting does not help. Under systemd: the key as a credential
   (\`LoadCredential=app-key:…\`, \`Environment=SALTIX_APP_KEY_FILE=%d/app-key\`), \`StateDirectory=\` for its store, and
   \`RestartPreventExitStatus=78\`.
 - **Add a command:** declare it in \`chat.json\`, add its handler in \`chat.mjs\` and its test in \`test/chat.test.mjs\`
   (\`npm test\`), and raise \`version\` with every change: a wallet takes only a version above the one it holds, and an
   app made in Saltix starts at 1.
-- Make the app in Saltix (My apps → New app, whose last step shows the pairing command), or \`grain pair\` makes it from its QR code. Without a phone, on the test
-  network: \`grain faucet --wait\` gives \`owner.key\`'s account test SALT — the grants the first publish takes: it says
-  how many, makes one, and ends with the time to run it again —, then \`grain publish --key owner.key\` registers the
-  slug (a deposit by its length: 100 SALT for 3–5 characters, 30 for 6–7, 10 for 8 or more; back 30 days after \`grain
-  retire\`), private, through the test network's relays. Where the faucet's grants would not cover the slug's deposit
-  (a shorter slug's is larger), it says so instead, and the owner's Saltix pays (\`grain pair\`).
-- \`grain cert init\` makes \`server.key\`; \`grain configure --slug ${slug} --server server.key\` names it in the registry;
-  \`grain app-key make --slug ${slug}\` writes \`app.key\` for it, the file the server runs with. Each takes \`--node
-  <url>\` for a node of your own.
-- \`grain profile\` sets the Connect profile from \`connect.json\` once the app is registered: write it for your app
-  (\`grain init\`'s describes its hello chat, and \`grain profile\` refuses that).
+- **The app's name and record:** \`grain faucet --wait\` gives \`owner.key\`'s account test SALT, then \`grain publish
+  --key owner.key\` buys the name (the slug: people find the app as \`@${slug}\`; 10 SALT for 8 characters or more) and
+  sets its record on the chain, its keeping paid by the day — \`grain doctor\` says what that takes, \`grain show\` what
+  the chain holds. The chat answers once an app's program is on the network.
+- \`connect.json\` is the Connect profile, what Saltix shows before anyone signs in: write it for your app (\`grain
+  init\`'s describes its hello chat, and \`grain lint\` warns while it does).
 - ${PERMISSIONS_LINE}
 - \`server.mjs\` runs the chat with \`ChatServer.start({ appKey, spec })\` from \`chat.json\` (the SDK's
   [docs/first-app.md](https://github.com/corvise/saltix-grains/blob/main/docs/first-app.md)).

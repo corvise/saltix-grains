@@ -588,7 +588,12 @@ export function walletLink(manifestUrl: string, start?: string): string {
 
 /** The link that opens a registered grain by its slug (12-grains §4): `salt:grain/<slug>[?start=…]`. */
 export function slugLink(slug: string, start?: string): string {
-  if (!/^[a-z0-9][a-z0-9-]{2,31}$/.test(slug)) throw new GrainError(ErrorCode.InvalidParams, "slug: 3 to 32 of [a-z0-9-], not starting with -");
+  // The SDK's one rule of a slug (`slugOk` in @saltix/grain-server, which a page cannot import): a name of the network,
+  // or a slug of the registry's form before it.
+  const name = /^[a-z][a-z0-9_]{0,31}$/.test(slug) && !slug.includes("__") && !slug.endsWith("_");
+  if (!name && !/^[a-z0-9][a-z0-9-]{2,31}$/.test(slug)) {
+    throw new GrainError(ErrorCode.InvalidParams, "slug: a name of the network (1 to 32 of a-z, 0-9 and _, a letter first), or 3 to 32 of [a-z0-9-]");
+  }
   checkStart(start);
   return "salt:grain/" + slug + (start ? "?start=" + start : "");
 }

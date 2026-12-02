@@ -22,7 +22,7 @@ import QRCode from "qrcode";
 import {
   APP_JSON_FILE, APP_KEY_FILE, AppKey, MAX_PAIR_NAME, type NetworkName, type NodeLike, type PairTarget, type PairingOffer, PairingError, type RegisteredGrain,
   ID_BYTES, type SlugRecord, decodeOffer, encodeAddress, encodeOffer, fromHex, grainGet, judgeSlug, keyFingerprint, makeOffer, nodeCall,
-  offerCodeText, offerLink, pairTarget, refusedChar, registeredKeyStatus, slugRecordOf, targetOwner, toHex, updateAdvice,
+  SLUG_FORM, offerCodeText, offerLink, pairTarget, refusedChar, registeredKeyStatus, slugOk, slugRecordOf, targetOwner, toHex, updateAdvice,
 } from "@saltix/grain-server";
 import { type DevLog, GRAIN_DIR, grainDir } from "./devlog.js";
 import { Waiting, elapsed } from "./wait.js";
@@ -69,8 +69,6 @@ export interface AppJson {
   paired_at: string;
 }
 
-/** The slug's form (`grainCallProblem`'s), for the fields a developer types. */
-const slugOk = (slug: string): boolean => /^[a-z0-9][a-z0-9-]{2,31}$/.test(slug);
 
 /** A file only its owner may read, or an error that says so. */
 function ownerOnly(path: string): void {
@@ -387,7 +385,7 @@ export async function pair(o: PairOptions): Promise<number> {
     throw new Error(`which app? ${PAIR_COMMAND_FORM}${o.flags}: copy the command from the app's page in Saltix (My apps → the app → Servers, or New app's last step). ` +
       "A project paired once keeps the fields.");
   }
-  if (!slugOk(slug)) throw new Error(`--app ${slug}: a slug is 3 to 32 of [a-z0-9-], starting with a letter or a digit`);
+  if (!slugOk(slug)) throw new Error(`--app ${slug}: a slug is ${SLUG_FORM}`);
 
   // The registry's record of the slug, read before anything is shown; and the owner: from the command line, else the
   // project's files, else the record's.

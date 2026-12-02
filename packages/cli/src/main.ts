@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync, copyFileSync } from
 import { join, basename, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  AppKey, EXIT_CONFIG, GivenRelayRefused, isChatOnly, verifyManifest, grainGet, grainQuote, parseHandle, nodeCall, checkGrainProfile, profileText,
-  releaseGenesis, supportKind, type GrainCall, type Manifest, type NetworkName,
+  AppKey, ChainRelayRefused, EXIT_CONFIG, GivenRelayRefused, handleProblem, isChatOnly, verifyManifest, grainGet, grainQuote, parseHandle, nodeCall, checkGrainProfile, profileText,
+  supportKind, type GrainCall, type Manifest, type NetworkName,
 } from "@saltix/grain-server";
 import { MANIFEST_FILE, KEY_FILE, initNames, readManifest, readKey, newKey, lint, signedFor, publicKeyOf, ownerOf } from "./project.js";
 import QRCode from "qrcode";
@@ -37,11 +37,13 @@ import { CERT_FILE, CHAT_DOCUMENT_FILE, CHAT_SPEC_FILE, SERVER_KEY_FILE, issueCe
 import { UsageError, helpFor, parse } from "./args.js";
 import { DevLog, endOnSignals, reasonOf } from "./devlog.js";
 import { pair } from "./pair.js";
-import { DOCTOR_EXIT, doctor, keyState, settled } from "./status.js";
+import { DOCTOR_EXIT, doctor, keyState, projectKind, settled, unmovedState, type KeyState } from "./status.js";
 import {
-  type SentRecord, accessDecided, forgetSent, placeholderHosted, publishApp, readPublishState, readiness, recordOf, recordSent,
+  type SentRecord, accessDecided, forgetSent, placeholderHosted, recordOf, recordSent,
 } from "./publish-flow.js";
 import { type Fit, IconError, parseColour, runIcon } from "./icon.js";
+import { appNameOf, doctorRun, faucetRun, fundRun, lintApp, publishRun, showRun } from "./app-publish.js";
+import { gitignoreOk } from "./pair.js";
 
 const HELP = `grain — make, serve, check, sign, register and retire grains (Saltix 12-grains)
 
@@ -73,12 +75,14 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            nothing a warning; the page never leaves, and no payment is made);
                                            screenshots and report.json in
                                            .grain/check/; exit 1 when something is wrong
-  grain lint [--manifest grain.json]       what stops the manifest and connect.json (the Connect profile) from
-                                           being registered, the icon file, and warnings: public/ (a top bar under
-                                           the wallet's controls), placeholders, permissions nothing uses; and
-                                           its last line, where the last grain publish left it and what is left
-                                           (public/ changed since v1: grain publish seals v2; connect.json still
-                                           grain init's words), in grain doctor's words
+  grain lint [--manifest grain.json]       what stops the manifest and connect.json (the Connect profile), the
+                                           icon file, and warnings: public/ (a top bar under the wallet's
+                                           controls), placeholders, permissions nothing uses; then the network's
+                                           own word, with nothing of the network asked: the app's package made
+                                           and checked by the chain's code, as every node that keeps it checks
+                                           one; and its last line, where the last grain publish from here left it
+                                           and what is left (public/ or grain.json changed since v1: grain publish
+                                           sets v2; connect.json still grain init's words), in grain doctor's words
   grain icon <picture> --out icon.png [--fit crop|contain|mark] [--background #rrggbb] [--preview F]
                                            a 512x512 icon to Saltix's standard from any PNG or JPEG: opaque, sRGB,
                                            no metadata, at most 64 KiB (a palette when that is what fits); crop
@@ -99,29 +103,38 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
   grain bundle [--sources URL[,URL]] [--start index.html] [--connect O[,O]] [--out bundle.zip] [--dir .]
                                            seal public/ into one ZIP; grain.json names its hash and size (grain
                                            publish does this itself; --sources only for hosts of your own)
-  grain publish [--key F | --wallet] [--no-wait] [--app-key F] [--hosted] [--qr] [--out signed.json]
-                                           publish the app or a new version straight into the Saltix network, no
-                                           hosting: a page's public/ is sealed into a bundle, checked and put
-                                           into the network (resumed after a break; with grain pair's app.key
-                                           before the owner signs), the account that will own the app said, then
-                                           signed in the owner's Saltix: an update of an app whose server runs
-                                           here is proposed in the app's console (Awaiting you), one way and no
-                                           QR code — --qr shows the code instead; a first registration, or no
-                                           server here, shows the QR code; a key file signs only when
-                                           --key names it (the test network without a phone: a new app it
-                                           registers is made private in the same breath) or by itself for an app
-                                           it registered; it waits for the chain (about 2-4 minutes, up to 6;
-                                           --no-wait returns once the pool took it). Once the registry holds it,
-                                           its icon goes up, and it says who can open the app. Run again, it
-                                           finishes what is left, never sending a transaction twice; with nothing
-                                           changed it says so and sends nothing (the version is raised only when
-                                           grain.json or public/ changed). --hosted: a page at your own https
-                                           origin instead. The deposit is the node's quote for the slug's length:
-                                           100 SALT for 3-5 characters, 30 for 6-7, 10 for 8+
+  grain publish [--key F] [--days N] [--no-buy] [--timeout S]
+                                           put the app, or its next version, into the Salarium network, with no
+                                           server and no hosting: public/ is sealed into a bundle, the package is
+                                           made and checked by the chain's own code, and the network keeps it on
+                                           its nodes, paid for by the day, so that nobody can switch it off. The
+                                           app's name is grain.json's slug (people open it as @slug): where it is
+                                           free it is bought (10 SALT for 8 characters or more; --no-buy refuses
+                                           to), then the name's record is set to the package with its keeping
+                                           paid, 30 days unless --days says more, what the record already holds
+                                           counted; the bytes are brought to the nodes that keep them, and the app
+                                           is opened back through another relay as a phone opens it. Signed by the
+                                           key file of the account that owns the name: a first publish only when
+                                           --key names it (grain init's owner.key; grain faucet gives it test
+                                           SALT), an update by itself. Run again, it goes on where the chain
+                                           stands and pays nothing twice; with nothing changed it says so and sends
+                                           nothing. It waits for the keepers up to --timeout seconds (240). Exit
+                                           0: published; 1: something to do, said; 75: only the network is waited
+                                           for (run it again, or grain show)
+  grain fund [--slug S] [--days N] [--key F]
+                                           pay for an app's keeping N days more (30 unless told): the project's
+                                           app, or any name's — anyone may pay for any app, which is why nobody
+                                           switches one off. The key file's account pays (owner.key unless --key
+                                           names another) what the chain says the days cost, what the app's record
+                                           holds counted; the app, its owner and its version stay as they are.
+                                           Exit 0: paid, or nothing to pay; 1: something to do; 75: only the
+                                           network is waited for
   grain retire --slug S                    close the slug for good; the deposit returns 30 days later
-  grain show --slug S [--out F] [--json]   what the registry holds for a slug, in words (its Connect profile
-                                           checked), or for a free slug the deposit registering it keeps; --json
-                                           the whole record and nothing else; F gets the manifest
+  grain show [--slug S] [--json]           what the chain holds of a name, the project's or S, each fact proven by
+                                           the chain's own client: its owner, its app's version and package, the
+                                           day its keeping is paid through and what 30 days more cost, and how
+                                           many of its keepers hold its bytes; of a free name, what buying it
+                                           takes. --json: the same as an object, and nothing else
   grain profile [--profile connect.json] [--key F | --wallet] [--no-wait] [--clear]
                                            set the grain's Connect profile, what Saltix shows before anyone signs
                                            in: a QR code for the owner's Saltix, or the key file that owns the app
@@ -184,26 +197,34 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            seconds (unless told, it waits until the key is named)
   grain status [--json]                    whether this project's server is paired with its app (paired, waiting,
                                            unpaired, revoked, replaced, retired, unregistered, other_network; a
-                                           page alone: not_needed) and the command to run next; exit 0 when paired
-                                           or not_needed. A developer key made in Saltix in app.key still works,
-                                           with a warning to pair a server in its place
-  grain doctor [--json]                    the project's state and the exact next step: the key, .gitignore, the
-                                           chat spec, dependencies, a page's bundle and where its publish stands
-                                           (not_uploaded, pending, waiting_for_owner, pending_expired, published:
-                                           the registry names it and the network holds its bundle; before the
-                                           first, the deposit, the fees and the way to it), a transaction a key
-                                           file here sent (publish, access, profile) until it landed, what the
-                                           registry holds, who opens the app, the icon, the Connect profile
-                                           (connect.json before the app is registered). Exit 0: nothing left to
-                                           do; 1: something to do (next: says what); 75: nothing to do but wait
-                                           for the network (a transaction on its way: ask again in a minute)
+                                           page alone: not_needed; a program's project while an app's program is
+                                           being moved onto the network: not_moved) and the command to run next;
+                                           exit 0 when paired, not_needed or not_moved. A developer key made in
+                                           Saltix in app.key still works, with a warning to pair a server in its
+                                           place
+  grain doctor [--json]                    where the project stands on the Salarium network, and the exact next
+                                           step: the project and .gitignore, the package as the chain's own code
+                                           makes and checks it, the key file and its account, then what the chain
+                                           holds of the app's name, each fact proven — free (the name's price, 30
+                                           days of keeping, what the account holds), another account's, this
+                                           account's with no app or with an earlier package, its paid days (a
+                                           week or fewer left is something to do: grain fund), how many of its
+                                           keepers hold its bytes. Exit 0: nothing left to do; 1:
+                                           something to do (next: says what); 75: nothing to do but wait for the
+                                           network (ask again in a minute). With --node, of a network of your
+                                           own, it is the registry's doctor: the key, the chat spec, the
+                                           dependencies, a page's bundle and where its publish stands there
   Every command run in an app's project logs its steps to .grain/log.jsonl: codes and timings, never a key, an
     address or anything typed (SALTIX_GRAIN_LOG=off turns it off).
   grain app-key [--file F] [--offline]     a developer key's public parts (from SALTIX_APP_KEY, --file or stdin),
                                            and whether its network's registry names it; never the secret
   grain app-key make --slug S [--server server.key] [--out app.key]
                                            a developer key for a server key file, written owner-only (test networks)
-  The owner's calls (publish, profile, configure, access, bind) are signed in the owner's Saltix by default: a QR
+  The registry's commands (pair, configure, access, profile, bind, rate, retire, app-key, sponsor, and support for
+    a username or an address) ask a part of the network that is being moved onto the Salarium chain: server keys,
+    access lists, profiles, pairing. On the release's network each says so, and makes or signs nothing; with
+    --node, of a network of your own, they do what is said here.
+  The owner's calls (profile, configure, access, bind) are signed in the owner's Saltix by default: a QR
     code, or the tool says what to do in Saltix (My apps) and waits for the registry (--timeout seconds, 600). A key
     file signs only when --key names it, or for an app (a username) whose owner the registry names as that key file's
     account; --wallet always asks Saltix. The account that owns what the call makes is said before anything is signed.
@@ -221,18 +242,17 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
   grain sponsor close --exchange C         the deposit returns after the claim window
 
   grain faucet [--key owner.key | --address A] [--wait]
-                                           test SALT (and WORK while it lasts) for the key file's account or an
-                                           address, from the test network's faucet: one grant an address in the
-                                           faucet's interval (it says what it sent and, where a first publish takes
-                                           more, how many grants and when to ask again); --wait until it is in the
-                                           account (--timeout seconds, 120)
+                                           test SALT for the key file's account or an address, from the test
+                                           network's faucet: 100 SALT an address in an hour, and ten grants an
+                                           hour for one computer's network; --wait until a block took the grant
 
   --manifest F   the manifest (grain.json); --key F   a key file (owner.key): the owner's calls only when named
   --network N    whose relays a registry command finds and goes through: devnet, Saltix's test network (the default)
   --relay R      or a relay ticket (SALARIUM-RELAY:…: grain doctor --json prints them as relays.answered wherever the
                  SDK reaches the network), or a relay you name, pinned by its certificate's
                  SHA-256 H (wss://host:30335/#H); repeat it. One that cannot be a relay exits with 78; a ticket past
-                 its life is left out with a warning
+                 its life is left out with a warning. grain publish, fund, show, doctor and faucet, which are of
+                 the Salarium chain, take the pinned form alone
   --node URL     or your own node's wallet interface (plain HTTP: a local node or a tunnel)
   --genesis H    refuse a node of another network; --fee N   base units of SALT; --valid-for N   slots (600)
   A flag's value is the word after it, or comes after = in the same word; a flag a command does not take is refused.
@@ -267,6 +287,16 @@ async function ownerSigner(what: string, owner: string | null, keyPath: string, 
   log.step("signer", "ok", signer.by === "key" ? `key_${signer.why}` : `wallet_${signer.why}`);
   console.log(ownerLine(signer, network, owner, keyPath));
   return { ...signer, network, genesis };
+}
+
+/** A command of the registry asked on the release's network, the Salarium chain, which holds none. */
+class NotMovedYet extends Error {
+  constructor(command: string) {
+    super(`grain ${command} asks the registry of server keys, access lists, profiles and pairing, and that part of the network has not moved to the Salarium ` +
+      "chain yet: it is coming. What the network does today: grain publish (an app's page, with no server), grain show, grain faucet, grain doctor — " +
+      "and everything on this computer: init, dev, lint, icon, bundle");
+    this.name = "NotMovedYet";
+  }
 }
 
 /** A call that would change nothing: said, and nothing signed or sent (exit 0). */
@@ -404,17 +434,37 @@ async function stdinText(): Promise<string | undefined> {
 async function main(argv: string[], log: DevLog): Promise<number> {
   const { command, topic, positional, flags, all } = parse(argv);
   const manifestPath = text(flags, "manifest", MANIFEST_FILE);
-  /** Where the command reaches the network: the relays it finds by default, --relay, or --node. */
-  const reach = () => reachOf(flags, all, undefined, undefined, undefined, relaysLog(log));
+  /** Where a command of the registry reaches the network: --relay or --node of one's own (`fallback`: the network
+   *  whose relays are meant where none is named). The release's network is the Salarium chain, which holds no
+   *  registry: there such a command says what has not moved yet — as it asks where to reach, before it reads, makes
+   *  or signs anything, so that no key is made and nobody is asked for one for a call that cannot be sent. */
+  const reach = (fallback?: NetworkName): Reach => {
+    const r = reachOf(flags, all, fallback, undefined, undefined, relaysLog(log));
+    if (r.release !== undefined) throw new NotMovedYet(command);
+    return r;
+  };
   const keyPath = text(flags, "key", KEY_FILE);
+  /** `--slug S` of a command of the chain that takes another name than the project's own: its value, or nothing
+   *  where it was not given. Left without its value it is a misuse — never the project's own name in its place,
+   *  which would show, or pay for, another app than the one meant. */
+  const nameGiven = (): string | undefined => {
+    const given = flags.get("slug");
+    if (given === true) throw new UsageError("--slug S: a name of the network (the project's own app unless told)");
+    return given;
+  };
   switch (command) {
     case "init": {
       const dir = resolve(positional[0] ?? ".");
-      const slug = text(flags, "slug", basename(dir).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+/, "").slice(0, 32));
-      if (!/^[a-z0-9][a-z0-9-]{2,31}$/.test(slug)) {
-        throw new Error(`the slug "${slug}" is not one: 3 to 32 of [a-z0-9-], starting with a letter or a digit` +
+      // The slug is the app's name on the network (people open it as @slug): a name's form. One made of the
+      // directory's name takes _ wherever that has something else.
+      const slug = text(flags, "slug", basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^[^a-z]+/, "").replace(/_+$/, "").slice(0, 32).replace(/_+$/, ""));
+      if (handleProblem({ name: slug }) !== null) {
+        throw new Error(`the slug "${slug}" is no name of the network: 1 to 32 of a-z, 0-9 and _, a letter first, no __ and no _ at the end` +
           (flags.has("slug") ? "" : ` (it comes from the directory's name: pass --slug)`));
       }
+      const short = slug.length < 8
+        ? `note: "${slug}" is shorter than 8 characters, and such a name is sold by auction, in Saltix: grain publish buys a slug of 8 or more at once`
+        : null;
       if (existsSync(join(dir, MANIFEST_FILE))) throw new Error(`${join(dir, MANIFEST_FILE)} exists already`);
       const chat = flags.get("chat") === true;
       const signIn = flags.get("sign-in") === true;
@@ -447,12 +497,9 @@ async function main(argv: string[], log: DevLog): Promise<number> {
         writeFileSync(join(dir, "README.md"), template.chatReadme(slug));
         console.log(`a chat-only grain "${slug}" in ${dir}; owner public key ${ownerKey}: its secret is in ${KEY_FILE} (keep it secret)`);
         if (names.note) console.log(`note: ${names.note}`);
-        console.log(`next: npm install, then grain pair in ${dir}: scan its QR code with your Saltix, which makes the app ` +
-          `${slug} (or pairs it, if it is yours already); then npm start. The server's key is made here and never leaves it. ` +
-          `A new app needs the owner's address: grain pair --owner <your address> (the app's page in Saltix shows the whole command)`);
-        console.log(`  or with no phone, on the test network, from key files (the app is then ${KEY_FILE}'s account's, not a person's): ` +
-          `grain faucet --wait, grain publish --key ${KEY_FILE}, grain cert init, grain configure --slug ${slug} --server server.key, ` +
-          `grain app-key make --slug ${slug} (it writes app.key for server.key), then npm start`);
+        if (short) console.log(short);
+        console.log(`next: npm install, then npm test: the chat runs under test on this computer (testChat). An app's program — its chat, ` +
+          `pairing its server — is being moved onto the network: grain doctor says where that stands, and grain pair says so until it has`);
         log.step("init", "ok", "chat");
         return 0;
       }
@@ -468,10 +515,11 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       writeFileSync(join(dir, "README.md"), template.readme(slug, signIn));
       // The grain command in the project itself: `npx grain` there runs this tool, never a registry's package of that name.
       writeFileSync(join(dir, "package.json"), chatTemplate.pagePackageJson(slug, chatTemplate.cliDependency(dir)));
-      console.log(`a grain "${slug}" in ${dir}; owner public key ${ownerKey}: its secret is in ${KEY_FILE} (keep it secret; ` +
-        `grain dev signs with it, and grain publish only with --key ${KEY_FILE}, on the test network without a phone)`);
+      console.log(`a grain "${slug}" in ${dir}: people will open it as @${slug}; owner public key ${ownerKey}: its secret is in ${KEY_FILE} (keep it secret; ` +
+        `grain dev signs with it, and grain publish only with --key ${KEY_FILE}: its account then owns the app)`);
       if (names.note) console.log(`note: ${names.note}`);
-      console.log(`next: npm install in ${dir} (it links the grain command), then npx grain dev`);
+      if (short) console.log(short);
+      console.log(`next: npm install in ${dir} (it links the grain command), then npx grain dev; grain doctor says what publishing it takes`);
       log.step("init", "ok", signIn ? "page_sign_in" : "page");
       return 0;
     }
@@ -519,7 +567,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       // seals into the network instead; grain bundle seals it now, and the warning goes.
       if (placeholderHosted(manifest)) {
         warnings.push(`entry: ${"hosted" in manifest.entry ? manifest.entry.hosted.url : ""} is an older grain init's placeholder (an example domain, no host): ` +
-          "grain publish seals public/ into the network in its place, and grain bundle seals it now; only a page you host yourself names its own https origin (grain publish --hosted)");
+          "grain publish seals public/ into the network in its place, and grain bundle seals it now; only a page you host yourself names its own https origin");
       }
       // A page's frame: inside the safe area, or edge to edge with viewport-fit=cover (12-grains §7). A chat-only grain has
       // none.
@@ -531,11 +579,14 @@ async function main(argv: string[], log: DevLog): Promise<number> {
           errors.push(`public/${s.name}: ${s.what} under public/ would go into the bundle, which the network serves to anyone: move it out (grain bundle refuses it)`);
         }
       }
+      // The network's own word on a project nothing above stops: its package made and checked by the chain's code, as
+      // every node that keeps it checks one, and where the last publish from here left it.
+      const app = errors.length === 0 ? await lintApp(manifestPath) : null;
+      if (app !== null && app.error !== null) errors.push(app.error);
       for (const w of warnings) console.log(`warning: ${w}`);
       for (const e of errors) console.error(`error: ${e}`);
-      log.step("lint", errors.length > 0 ? "refused" : "ok", errors.length > 0 ? "errors" : warnings.length > 0 ? "warnings" : "clean");
-      // What the registry took at the last grain publish, so that a published app never reads as one to register.
-      if (errors.length === 0) console.log(readiness(manifest, readPublishState(projectDir), projectDir));
+      log.step("lint", errors.length > 0 ? "refused" : "ok", errors.length > 0 ? (app !== null ? "package" : "errors") : warnings.length > 0 ? "warnings" : "clean");
+      if (app !== null && app.error === null) console.log(app.line);
       return errors.length === 0 ? 0 : 1;
     }
     case "icon": {
@@ -582,84 +633,36 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return 0;
     }
     case "publish": {
-      const r = reach();
-      const projectDir = dirname(resolve(manifestPath));
-      log.at(projectDir);
-      const appKey = flags.get("app-key");
-      return publishApp({
-        dir: projectDir, manifestPath, node: r.node, flags: r.flags, log, hosted: flags.get("hosted") === true,
-        wallet: flags.get("wallet") === true, keyPath, keyNamed: flags.has("key"), appKeyFile: typeof appKey === "string" ? appKey : undefined,
-        wait: flags.get("no-wait") !== true, timeoutMs: Number(text(flags, "timeout", "600")) * 1000, out: text(flags, "out", "signed.json"),
-        signing: signing(flags, r), tty: process.stdout.isTTY === true, qr: flags.get("qr") === true,
-        progress: rewriteLine((line) => process.stdout.write(line)),
+      const days = flags.get("days");
+      if (days !== undefined && (days === true || !/^\d{1,4}$/.test(days) || Number(days) < 1)) throw new UsageError("--days N: the days of keeping to leave paid, 1 or more");
+      const timeout = text(flags, "timeout", "240");
+      if (!/^\d{1,5}$/.test(timeout)) throw new UsageError("--timeout S: seconds to wait for the keepers at most");
+      return publishRun({
+        manifestPath, keyPath, keyNamed: flags.has("key"), relays: all("relay"), buyName: flags.get("no-buy") !== true,
+        ...(typeof days === "string" ? { days: Number(days) } : {}),
+        timeoutMs: Number(timeout) * 1000, log, print: (line) => console.log(line),
+      });
+    }
+    case "fund": {
+      const days = flags.get("days");
+      if (days !== undefined && (days === true || !/^\d{1,4}$/.test(days) || Number(days) < 1)) {
+        throw new UsageError("--days N: the days of keeping to pay for, 1 or more (30 unless told)");
+      }
+      const name = nameGiven() ?? appNameOf(readManifest(manifestPath).manifest);
+      return fundRun({
+        dir: dirname(resolve(manifestPath)), name, keyPath, days: typeof days === "string" ? Number(days) : 30, relays: all("relay"), log,
+        print: (line) => console.log(line),
       });
     }
     case "retire": {
+      const r = reach();
       const slug = text(flags, "slug");
       const secret = readKey(keyPath);
-      const r = reach();
       return keyCall(() => retireCall(slug, r.node, secret), secret, flags, r, (sent) => `retire ${slug}: transaction ${sent.id} (fee ${salt(sent.fee)} SALT)`, log);
     }
     case "show": {
-      const slug = text(flags, "slug");
-      const node = reach().node;
-      const status = await nodeCall<{ network: string; genesis: string }>(node, "node_status");
-      log.onNetwork(status.network);
-      const g = await show(node, slug);
-      log.step("registry", "ok", g === null ? "free" : g.retired !== null ? "retired" : "registered");
-      if (g === null) {
-        // A free slug: what registering it takes, and nothing else to show (exit 0: the question was answered).
-        const { deposit } = await grainQuote(node, slug);
-        console.log(`${slug} is free on ${status.network} ${status.genesis.slice(0, 16)}: registering it keeps a deposit of ${salt(deposit)} SALT ` +
-          "until it retires (100 SALT for 3–5 characters, 30 for 6–7, 10 for 8 or more); its first grain publish registers it");
-        return 0;
-      }
-      const out = flags.get("out");
-      if (flags.get("json") === true) {
-        // For a program: the registry's whole record and nothing else on stdout.
-        console.log(JSON.stringify(g, null, 2));
-        if (typeof out === "string" && g.manifest) {
-          writeFileSync(out, JSON.stringify(g.manifest, null, 2) + "\n");
-          console.error(`${out}: the signed manifest the registry holds`);
-        }
-        return 0;
-      }
-      // For people: what the record says, in a few lines; --json prints all of it.
-      const m = g.manifest?.manifest;
-      const members = g.members?.length ?? 0;
-      console.log(`${slug} on ${status.network} ${status.genesis.slice(0, 16)}: v${g.version}, ` +
-        (g.retired !== null ? `retired at slot ${g.retired}` : g.public === false ? `private, ${members} member${members === 1 ? "" : "s"}` : "public"));
-      console.log(`  owner    ${addressOf(status.network, g.owner)}`);
-      if (m) {
-        const form = "sealed" in m.entry ? `a sealed page, bundle ${m.entry.sealed.bundle.slice(0, 16)}… (${m.entry.sealed.size} bytes)`
-          : "hosted" in m.entry ? `a page hosted at ${m.entry.hosted.url}` : "a chat-only app";
-        console.log(`  manifest ${m.name.en ?? slug}: ${form}; icon ${/^0+$/.test(m.icon) ? "none (wallets draw the monogram)" : `${m.icon.slice(0, 16)}…`}`);
-      }
-      if (g.servers !== undefined) {
-        console.log(`  servers  ${g.servers.length === 0 ? "none named (a page alone needs none)" : `${g.servers.length} key${g.servers.length === 1 ? "" : "s"}, the app's chat goes to ${g.servers[0]!.slice(0, 16)}…`}`);
-      }
-      if (g.profile) {
-        // As a wallet on this network takes it: checked against the record's slug and owner, a support address against
-        // the network and its consent's signature (whether its key still speaks for the owner is the registry's, which
-        // took it).
-        const problem = checkGrainProfile(g.profile, g.slug, g.owner, { network: status.network as NetworkName, genesis: status.genesis });
-        const p = g.profile.profile;
-        console.log(`  profile  Connect profile revision ${p.revision}: "${profileText(p, "en").tagline}" (${Object.keys(p.texts).sort().join(", ")})` +
-          (problem ? `; a wallet refuses it: ${problem}` : "; it checks"));
-        if (p.support !== null) {
-          const kind = supportKind(p.support);
-          const opens = kind === "address" || kind === "username" ? "a chat in Saltix" : "outside Saltix";
-          console.log(`  support  ${p.support} (${kind ?? "no contact any format takes"}${kind ? `, ${opens}` : ""}${p.support_consent ? ", its holder consents" : ""})`);
-        }
-      } else if (g.profile === null) {
-        console.log(`  profile  none: grain profile sets it from connect.json`);
-      }
-      if (typeof out === "string" && g.manifest) {
-        writeFileSync(out, JSON.stringify(g.manifest, null, 2) + "\n");
-        console.log(`${out}: the signed manifest the registry holds`);
-      }
-      console.log(`grain show --slug ${slug} --json prints the registry's whole record`);
-      return 0;
+      const slug = nameGiven() ?? appNameOf(readManifest(manifestPath).manifest);
+      return showRun(dirname(resolve(manifestPath)), slug, all("relay"), log, flags.get("json") === true, (line) => console.log(line));
     }
     case "bundle": {
       const { manifest } = readManifest(manifestPath);
@@ -714,6 +717,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return 0;
     }
     case "configure": {
+      const r = reach();
       const slug = text(flags, "slug");
       const servers = all("server").map(serverKeyArgOf);
       if (servers.length === 0 && flags.get("revoke-all") !== true) {
@@ -721,7 +725,6 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       }
       if (servers.length > 0 && flags.get("revoke-all") === true) throw new Error("--server or --revoke-all, not both");
       const category = typeof flags.get("category") === "string" ? (flags.get("category") as string) : undefined;
-      const r = reach();
       const signer = await ownerSigner(slug, (await grainGet(r.node, slug))?.owner ?? null, keyPath, flags, r, log);
       // From protocol version 2 a key is named with its proof (24-app-studio §2), which only reaches the owner's Saltix
       // with the key's pairing: a key this computer holds goes in by grain pair, not by hand in My apps.
@@ -736,9 +739,9 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return ownerCall(signer, (secret) => configureCall(r.node, slug, servers, category, secret), flags, r, log);
     }
     case "access": {
+      const r = reach();
       const open = flags.get("public") === true;
       if (open === (flags.get("private") === true)) throw new Error("--public or --private");
-      const r = reach();
       const slug = text(flags, "slug");
       const members = membersOf(all("member"));
       const signer = await ownerSigner(slug, (await grainGet(r.node, slug))?.owner ?? null, keyPath, flags, r, log);
@@ -755,6 +758,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return code;
     }
     case "rate": {
+      const r = reach();
       const score = Number(text(flags, "score"));
       const review = typeof flags.get("review") === "string" ? (flags.get("review") as string) : "";
       if (!existsSync(keyPath)) {
@@ -762,14 +766,13 @@ async function main(argv: string[], log: DevLog): Promise<number> {
         return 1;
       }
       const rater = readKey(keyPath);
-      const r = reach();
       return keyCall(() => rateCall(r.node, text(flags, "slug"), score, review, rater), rater, flags, r,
         (sent) => `rate ${text(flags, "slug")} ${score}: transaction ${sent.id} (fee ${salt(sent.fee)} SALT); a rating names its account`, log);
     }
     case "bind": {
+      const r = reach();
       const clear = flags.get("clear") === true;
       const slug = clear ? null : text(flags, "slug");
-      const r = reach();
       const typed = text(flags, "handle");
       const handle = parseHandle(typed);
       if (handle === null) throw new Error(`${typed}: not a name (@anna: 1 to 32 of a-z 0-9 _, a letter first)`);
@@ -797,7 +800,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       const file = typeof flags.get("file") === "string" ? (flags.get("file") as string) : undefined;
       const key = readAppKey(file, process.env, file === undefined && !process.env.SALTIX_APP_KEY ? await stdinText() : undefined);
       // The key's own network unless told: its relays, --relay or --node.
-      const described = await describeAppKey(key, flags.get("offline") === true ? null : reachOf(flags, all, key.network, undefined, undefined, relaysLog(log)).node);
+      const described = await describeAppKey(key, flags.get("offline") === true ? null : reach(key.network).node);
       console.log(JSON.stringify(described, null, 2));
       return described.registered === false ? 1 : 0;
     }
@@ -816,7 +819,6 @@ async function main(argv: string[], log: DevLog): Promise<number> {
         ...(field("app") !== undefined ? { app: field("app")! } : {}),
         ...(field("owner") !== undefined ? { owner: field("owner")! } : {}),
         ...(field("genesis") !== undefined ? { genesis: field("genesis")! } : {}),
-        ...(r.release !== undefined && releaseGenesis(r.release) !== null ? { release: releaseGenesis(r.release)! } : {}),
         ...(field("name") !== undefined ? { name: field("name")! } : {}),
         fresh: flags.get("new") === true, wait: flags.get("no-wait") !== true,
         ...(typeof given === "string" ? { timeoutMs: Number(given) * 1000 } : {}),
@@ -824,8 +826,16 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       });
     }
     case "status": {
-      const r = reach();
-      const state = await keyState(process.cwd(), r.node, r.flags);
+      // A page alone is told with no network asked; a program's project on the release's network, that its part has
+      // not moved there yet — never that a network which holds no pairing "did not answer".
+      let state: KeyState;
+      try {
+        const r = reach();
+        state = await keyState(process.cwd(), r.node, r.flags);
+      } catch (e) {
+        if (!(e instanceof NotMovedYet)) throw e;
+        state = unmovedState(process.cwd());
+      }
       log.step("status", settled(state.status) ? "ok" : "refused", state.status);
       // The same words for a person and a program: `next` is never null, "nothing: …" when nothing is to run.
       const next = state.next ?? "nothing: the server is paired (npm start runs it; grain doctor checks the rest)";
@@ -841,6 +851,22 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return settled(state.status) ? 0 : 1;
     }
     case "doctor": {
+      // On the release's network, the Salarium chain: where the project stands there. With a node of one's own named
+      // (--node), the registry's doctor as before.
+      const own = typeof flags.get("node") === "string";
+      if (!own) {
+        const cwd = process.cwd();
+        const run = await doctorRun(cwd, keyPath, all("relay"), log, { gitOk: gitignoreOk(cwd), program: projectKind(cwd) === "chat" || existsSync(join(cwd, "chat.json")) });
+        const first = run.findings.find((f) => !f.ok && !f.waiting) ?? run.findings.find((f) => !f.ok);
+        log.step("doctor", run.outcome === "fix" ? "refused" : run.outcome === "waiting" ? "waiting" : "ok", first ? first.what.replace(/ /g, "_") : "done");
+        if (flags.get("json") === true) {
+          console.log(JSON.stringify({ outcome: run.outcome, exit: DOCTOR_EXIT[run.outcome], findings: run.findings, next: run.next }, null, 2));
+        } else {
+          for (const f of run.findings) console.log(`${f.ok ? "ok  " : f.waiting ? "wait" : "fix "} ${f.what.padEnd(15)} ${f.detail}${f.ok || !f.next ? "" : ` → ${f.next}`}`);
+          console.log(`next: ${run.next}`);
+        }
+        return DOCTOR_EXIT[run.outcome];
+      }
       const r = reach();
       const { state, findings, publish, next, outcome, relays } = await doctor(process.cwd(), r.node, r.flags);
       // The first thing to do, else the first thing waited for: the log's reason, as the exit status tells the outcome.
@@ -869,9 +895,10 @@ async function main(argv: string[], log: DevLog): Promise<number> {
         console.log(`set "sponsor" in grain.json to its account: grain sponsor shows it`);
         return 0;
       }
+      const r = reach();
       const secret = readKey(sponsorKey);
       if (sub === "show") {
-        console.log(JSON.stringify(await sponsorStatus(reach().node, secret), null, 2));
+        console.log(JSON.stringify(await sponsorStatus(r.node, secret), null, 2));
         return 0;
       }
       const exchange = text(flags, "exchange").toLowerCase();
@@ -879,14 +906,14 @@ async function main(argv: string[], log: DevLog): Promise<number> {
         : sub === "top-up" ? { topUp: { exchange, amount: parseWork(text(flags, "amount")) } }
         : sub === "close" ? { close: { exchange } } : null;
       if (call === null) throw new Error(`grain sponsor ${sub}: init, show, open, top-up or close`);
-      const sent = await channel(call, secret, signing(flags, reach()));
+      const sent = await channel(call, secret, signing(flags, r));
       console.log(`${sub} the channel with ${exchange}: transaction ${sent.id} (fee ${salt(sent.fee)} SALT)`);
       return 0;
     }
     case "profile": {
+      const r = reach();
       const { manifest } = readManifest(manifestPath);
       const slug = manifest.slug;
-      const r = reach();
       const signer = await ownerSigner(slug, (await grainGet(r.node, slug))?.owner ?? null, keyPath, flags, r, log);
       if (flags.get("clear") === true) {
         return ownerCall(signer, (secret) => clearCall(r.node, slug, secret), flags, r, log, keepFor(slug, manifestPath, signer, () => ({ revision: null })));
@@ -1019,99 +1046,9 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return 0;
     }
     case "faucet": {
-      const r = reach();
       const given = flags.get("address");
-      const wait = flags.get("wait") === true;
-      log.onNetwork((await nodeCall<{ network: string }>(r.node, "node_status")).network);
-      const address = await grantAddress(r.node, typeof given === "string" ? { address: given } : { secret: readKey(keyPath) });
-      // In a project whose slug is still free, --wait grants until the key file's account can pay the first publish
-      // (the deposit and the fees, as the doctor measures it): as many grants as it takes, up to GRANTS_MAX, the
-      // faucet's interval apart — waited for inside the command while the interval is minutes (WAIT_INSIDE_S), said
-      // with the clock time to run the command again when it is an hour; more grants than GRANTS_MAX are said, never
-      // waited for.
-      const slug = (() => {
-        if (!wait || typeof given === "string" || !existsSync(manifestPath)) return null;
-        try {
-          return readManifest(manifestPath).manifest.slug;
-        } catch {
-          return null; // A manifest that does not read is grain doctor's and grain publish's to report: a plain grant.
-        }
-      })();
-      const goal = slug === null ? null : await publishGoal(r.node, slug);
-      const timeoutMs = Number(text(flags, "timeout", "120")) * 1000;
-      let held = wait ? await saltOf(r.node, address).catch(() => 0n) : 0n;
-      const enough = (g: PublishGoal) =>
-        `${KEY_FILE}'s account holds ${salt(held)} SALT: enough for ${g.slug}'s first publish (a deposit of ${salt(g.deposit)} SALT and the fees) → grain publish --key ${keyPath}${r.flags}`;
-      if (goal !== null && held >= goal.need) {
-        log.step("grant", "ok", "enough_already");
-        console.log(enough(goal));
-        return 0;
-      }
-      let grants = 1;
-      let terms: FaucetTerms | null = null;
-      if (goal !== null) {
-        terms = await faucetTerms(r.node);
-        if (terms !== null) {
-          grants = grantsNeeded(goal.need, held, terms.amount);
-          const more = `${goal.slug}'s first publish needs ${salt(goal.need - held)} SALT more (a deposit of ${salt(goal.deposit)} SALT for a slug of ${goal.slug.length} characters, and the fees)`;
-          if (grants > GRANTS_MAX) {
-            log.step("grant", "refused", "too_many");
-            throw new Error(`${more}: ${grantsWords(grants, terms)}, ${spanWords(terms.every * (grants - 1))} of waiting — ` +
-              "a slug of 8 characters or more keeps a deposit of 10 SALT, one of 6–7 keeps 30; or grain publish without --key: the owner's Saltix pays the deposit from its QR code");
-          }
-          if (grants > 1) console.log(`${more}: ${grantsWords(grants, terms)}`);
-        }
-      }
-      for (let k = 1; ; k++) {
-        let grant: Awaited<ReturnType<typeof requestGrant>>;
-        try {
-          grant = await requestGrant(r.node, address).catch(async (e: unknown) => {
-            // A grant too soon after the last by the faucet's clock, not this tool's: once, its wait and again.
-            if (!(k > 1 && e instanceof FaucetRefusal && e.reason === "too_soon" && e.retryAfter !== null && e.retryAfter <= WAIT_INSIDE_S)) throw e;
-            const retryAfter = e.retryAfter;
-            log.step("interval", "ok", "faucet_clock", { seconds: retryAfter });
-            console.log(`${e.message}: waiting`);
-            await new Promise((resolve) => setTimeout(resolve, (retryAfter + 1) * 1000));
-            return requestGrant(r.node, address);
-          });
-        } catch (e) {
-          log.step("grant", "refused", reasonOf(e));
-          throw e;
-        }
-        log.step("grant", "ok", "sent");
-        console.log(`${grants > 1 ? `grant ${k} of ${grants}: ` : ""}the faucet sent ${granted(grant)}, through ${r.where}`);
-        if (!wait) return 0;
-        console.log("Waiting for it in the account…");
-        const landed = await waitForSalt(r.node, address, held + grant.salt.amount, timeoutMs);
-        log.step("wait", landed ? "ok" : "timeout", landed ? "landed" : "not_landed");
-        if (!landed) {
-          console.log("not in the account yet: its shard's next blocks bring it (grain faucet --wait again in a few minutes if not)");
-          return 1;
-        }
-        held = await saltOf(r.node, address).catch(() => held + grant.salt.amount);
-        console.log("it is in the account");
-        if (goal === null) return 0;
-        if (held >= goal.need) {
-          console.log(enough(goal));
-          return 0;
-        }
-        const every = terms?.every ?? 3_600;
-        if (k >= grants) {
-          // The faucet or the deposit changed under this run: the truth, and the way on.
-          log.step("grant", "failed", "still_short");
-          console.log(`${KEY_FILE}'s account holds ${salt(held)} SALT, ${goal.slug}'s first publish needs ${salt(goal.need)}: grain faucet --wait${r.flags} again after ${clockAfter(every)}`);
-          return 1;
-        }
-        if (every > WAIT_INSIDE_S) {
-          // An hour's interval: said, with the clock, never slept through in a coding agent's shell.
-          log.step("interval", "waiting", "come_back", { seconds: every, grant: k + 1, grants });
-          console.log(`the faucet pays an address once every ${spanWords(every)}: ${grants - k} more grant${grants - k === 1 ? "" : "s"} to go — run grain faucet --wait${r.flags} again after ${clockAfter(every)} (${salt(goal.need - held)} SALT still needed)`);
-          return 0;
-        }
-        log.step("interval", "ok", "faucet_window", { seconds: every, grant: k + 1, grants });
-        console.log(`the faucet pays an address once every ${spanWords(every)}: the next grant (${k + 1} of ${grants}) in ${every} s`);
-        await new Promise((resolve) => setTimeout(resolve, (every + 1) * 1000));
-      }
+      return faucetRun(dirname(resolve(manifestPath)), { ...(typeof given === "string" ? { address: given } : {}), keyPath }, all("relay"),
+        flags.get("wait") === true, log, (line) => console.log(line));
     }
     case "help": {
       if (topic === undefined) {
@@ -1161,7 +1098,7 @@ main(argv, log).then((code) => {
   if (code !== 0) process.exitCode = code;
 }, (e) => {
   // A relay given that cannot be one is a configuration to fix, as a server's setup is (EX_CONFIG): never retried.
-  const exit = e instanceof UsageError ? 2 : e instanceof GivenRelayRefused ? EXIT_CONFIG : 1;
+  const exit = e instanceof UsageError ? 2 : e instanceof GivenRelayRefused || e instanceof ChainRelayRefused ? EXIT_CONFIG : 1;
   log.end(exit, reasonOf(e));
   console.error(`error: ${(e as Error).message}`);
   process.exitCode = exit;

@@ -38,6 +38,8 @@ export interface UploadOptions {
 interface Answer {
   status: number;
   body: Buffer;
+  /** The answer's headers, their names in lower case; one that came more than once, its first. */
+  headers: Record<string, string>;
 }
 
 /** Why a request to a relay was given up on: its `signal`'s reason when it gave one, else no answer in time (an abort
@@ -54,11 +56,13 @@ function abortReason(signal: AbortSignal | undefined): Error {
  * pin; plain HTTP only for a developer's `ws://` relay on loopback. An endpoint whose name was found at a checked
  * address (`address`) is dialed there, its name the TLS server name. `timeoutMs` bounds the connection and every silence
  * of the answer on the socket in use (a minute by default; a probe of many relays at once gives a few seconds);
- * `signal` gives the request up whenever it fires, the socket destroyed.
+ * `signal` gives the request up whenever it fires, the socket destroyed; `maxBytes` is the most of an answer that is
+ * read (`MAX_ANSWER_BYTES` unless told: what an answer's kind may hold is its asker's to say).
  */
 export async function relayRequest(endpoint: RelayEndpoint, method: string, path: string, headers: Record<string, string> = {}, body?: Uint8Array,
-  options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<Answer> {
+  options: { timeoutMs?: number; signal?: AbortSignal; maxBytes?: number } = {}): Promise<Answer> {
   const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  const maxBytes = options.maxBytes ?? MAX_ANSWER_BYTES;
   const signal = options.signal;
   if (signal?.aborted) throw abortReason(signal);
   const url = new URL(endpoint.url);
@@ -103,14 +107,16 @@ export async function relayRequest(endpoint: RelayEndpoint, method: string, path
       let size = 0;
       res.on("data", (c: Buffer) => {
         size += c.length;
-        // A relay answers at most `MAX_ANSWER_BYTES` (a blob's piece, a listing): past that it is no answer.
-        if (size > MAX_ANSWER_BYTES) {
-          res.destroy(new Error(`the relay's answer is longer than ${MAX_ANSWER_BYTES} bytes`));
+        // A relay answers at most what its asker reads of an answer's kind: past that it is no answer.
+        if (size > maxBytes) {
+          res.destroy(new Error(`the relay's answer is longer than ${maxBytes} bytes`));
           return;
         }
         chunks.push(c);
       });
-      res.on("end", () => settle(() => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) })));
+      const said = Object.fromEntries(Object.entries(res.headers).flatMap(([name, value]) =>
+        value === undefined ? [] : [[name, Array.isArray(value) ? value[0] ?? "" : value] as const]));
+      res.on("end", () => settle(() => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks), headers: said })));
       res.on("error", (e) => settle(() => reject(e)));
     });
     const abort = () => req.destroy(abortReason(signal));
@@ -126,7 +132,7 @@ export async function relayRequest(endpoint: RelayEndpoint, method: string, path
   });
 }
 
-const received = (a: Answer | null): number | null => {
+const received = (a: Pick<Answer, "status" | "body"> | null): number | null => {
   if (!a || (a.status !== 200 && a.status !== 409)) return null;
   try {
     const n = (JSON.parse(a.body.toString("utf8")) as { received?: unknown }).received;

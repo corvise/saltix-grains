@@ -14,6 +14,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 import { Reader, Writer, derive, fromHex, toHex } from "./bytes.js";
 import { verifyEd25519 } from "./keys.js";
 import { MAX_NETWORK_BUNDLE_BYTES } from "./named.js";
+import { SLUG_FORM, slugOk } from "./handle.js";
 
 export const UPLOAD_DOMAIN = "Salarium grain bundle upload v1";
 /** How long a node holds a pending bundle after its statement's time: a day. */
@@ -53,7 +54,7 @@ export const bundleUploadMessage = (genesis: string, u: BundleUpload): Uint8Arra
 
 /** The statement signed with the server key's 32-byte secret. The secret never leaves the caller. */
 export function signBundleUpload(secret: Uint8Array, genesis: string, u: BundleUpload): SignedBundleUpload {
-  if (!/^[a-z0-9][a-z0-9-]{2,31}$/.test(u.slug)) throw new TypeError("slug: 3 to 32 of [a-z0-9-]");
+  if (!slugOk(u.slug)) throw new TypeError(`slug: ${SLUG_FORM}`);
   if (!Number.isSafeInteger(u.size) || u.size < 1 || !Number.isSafeInteger(u.at) || u.at < 0) throw new TypeError("size and at: whole numbers");
   return {
     upload: { ...u },
@@ -87,7 +88,7 @@ export const pendingUntil = (u: BundleUpload): number => u.at + PENDING_MS;
  */
 export function bundleUploadProblem(s: SignedBundleUpload, genesis: string, servers: readonly string[] | null, now: number): UploadReason | null {
   const u = s.upload;
-  if (servers === null || !/^[a-z0-9][a-z0-9-]{2,31}$/.test(u.slug)) return "slug";
+  if (servers === null || !slugOk(u.slug)) return "slug";
   if (u.size < 1 || u.size > MAX_NETWORK_BUNDLE_BYTES) return "size";
   if (!servers.includes(s.key)) return "key";
   if (u.at > now + UPLOAD_AHEAD_MS || now >= pendingUntil(u)) return "time";

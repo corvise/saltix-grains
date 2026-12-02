@@ -11,6 +11,7 @@ import { PROFILE_VERSION, PROFILE_VERSION_2, SUPPORT_ADDRESS_VERSION, type Signe
 import { UNOWNED } from "./publish.js";
 import { type NodeLike, nodeCall } from "./node.js";
 import { type TxFields, encodeTx, minimumTxFee, signTx, txId } from "./tx.js";
+import { SLUG_FORM, slugOk } from "./handle.js";
 
 export type { TxFields } from "./tx.js";
 
@@ -34,8 +35,6 @@ export const ROLES = { user: 1, developer: 2, viewer: 4 } as const;
 export const CATEGORIES = ["other", "tools", "finance", "social", "games", "shopping", "education", "news", "business", "developer"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-const SLUG = /^[a-z0-9][a-z0-9-]{2,31}$/;
-const slugOk = (slug: string) => SLUG.test(slug);
 
 /**
  * What `RegisterGrain` needs for `slug` (24-app-studio §5): 100 SALT for 3–5 characters, 30 for 6–7, 10 for 8 or more.
@@ -116,7 +115,7 @@ export function callVersions(call: GrainCall): { since: number; until: number | 
 /** Why `call` would be refused before it leaves the shard (24-app-studio §9), or null; the registry checks the rest.
  *  With the network's `genesis` (hex), a Connect profile's consent is checked on it too, as the shard does. */
 export function grainCallProblem(call: GrainCall, sender?: string, genesis?: string): string | null {
-  const slug = (s: string) => (slugOk(s) ? null : "slug: 3 to 32 of [a-z0-9-], not starting with -");
+  const slug = (s: string) => (slugOk(s) ? null : `slug: ${SLUG_FORM}`);
   if ("retire" in call) return slug(call.retire);
   if ("configure" in call || "configureProven" in call) {
     const c = "configure" in call ? call.configure : call.configureProven;

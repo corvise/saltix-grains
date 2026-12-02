@@ -1,0 +1,21 @@
+/**
+ * The new chain's client for apps (specs/58-node-interface.md; specs/51-execution.md §15.4). A node's answers are
+ * checked by the chain's own code, in WebAssembly — the crate salarium-client —, so that an app and a node never judge
+ * one answer two ways:
+ *
+ * ```ts
+ * import { readFile } from "node:fs/promises";
+ * import { Chain, Node, load, wasmUrl } from "@salarium/client";
+ *
+ * const module = await load(await readFile(wasmUrl));
+ * const chain = Chain.open({ module, node: new Node("http://127.0.0.1:30340/"), genesis: await readFile("genesis.bin") });
+ * await chain.sync();
+ * const account = await chain.account("dsalt1…");
+ * ```
+ */
+export { Chain } from "./chain.js";
+export { Light, addressOf, hexOf, keyOf, packageOf, readAddress } from "./light.js";
+export { Refused, load, wasmUrl } from "./module.js";
+export { Node, NodeError, REQUEST_MS } from "./node.js";
+export { ANSWER_MAX, Relay, base64, fromBase64 } from "./relay.js";
+export { Turns } from "./turns.js";

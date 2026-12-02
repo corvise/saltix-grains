@@ -2,6 +2,74 @@
 
 ## [Unreleased]
 
+- cli, server, docs: **a mini-app is published into the Salarium network with no server of its developer's, and
+  nobody can switch it off** ([docs/protocol/apps.md](docs/protocol/apps.md), [how it works](docs/how-it-works.md#the-network-today)).
+  The network runs on the Salarium chain, which holds no registry: an app there is a package on the network's nodes
+  and a record on the chain — the record of the app's name says which bytes are the app and to which day their keeping
+  is paid. First lived on the test network on 2026-12-02: a page published in 19 seconds, its next version in 16, a
+  run with nothing changed in 2.
+  - **`grain publish`** (replaced, not added to): it seals `public/`, has the chain's own code make the package and
+    check it as every node will, buys the app's name where it is free (the slug: people open the app as `@slug`; 10
+    SALT for 8 characters or more), sets the name's record to the package with its keeping paid (30 days; `--days N`),
+    brings the manifest, the icon and the bundle through a relay to the nodes that keep them, waits until all hold
+    them and opens the app back through another relay as a phone opens it. The whole cost is counted against the
+    account before the name is bought, and each transaction is judged by the network's own rule before it is signed:
+    nothing is paid for what would fail. Each run reads where the chain stands and goes on from there — no journal
+    of what was sent: a transaction takes the nonce a proven read gave —, so a run cut short is finished by the next,
+    and with nothing changed it says "nothing to publish". `grain.json` is written to say what was published: the
+    version the chain counts and a sealed page's bundle by its hash and size. Exit 0 published, 1 something to do,
+    75 only the network is waited for. `--no-buy`, `--timeout`; `--hosted`, `--qr` and `--no-wait` are gone with the
+    registry's flow.
+  - **`grain fund`** (new): the keeping of an app — the project's, or `--slug S` — paid for 30 days more, or `--days
+    N`, by the key file's account. **Anyone may pay for any app's keeping**, which is why nobody switches a
+    published app off; the app, its owner and its version stay as they are, and the days asked are the days bought
+    (asked of the chain's client as days more than the app has: counted here and asked as days from the call's own
+    day, the first live run bought a day nobody asked for). `--slug` or `--days` left without its value is a misuse,
+    never the project's own app or thirty days in its place.
+  - **Another account's name is refused before anything is said of who signs**: a publish under a name its key
+    file's account does not hold used to print "will own" and "is this account's" before it refused (nothing was
+    sent; the words were false) — found by trying it on the test network.
+  - **`grain show`**: what the chain holds of a name, each fact proven by the chain's client — its owner, its app's
+    version and package, the day its keeping is paid through and what 30 days more cost, how many of its keepers
+    hold its bytes; of a free name, what buying it takes.
+  - **`grain doctor`**: where the project stands on the network and the exact next step — the package as the chain's
+    code makes and checks it, the key file's account, then the name: free (its price, the keeping, what the account
+    holds), another account's, this account's with no app or an earlier package, its paid days, its keepers. An
+    app is "published" only where it is paid for and every keeper holds it; within a week of its last paid day
+    `keeping` says how many days are left (exit 1, `grain fund`), so that a doctor run on a schedule tells its owner
+    while there is time. With `--node`, of a network of one's own, it is the registry's doctor as before.
+  - **`grain lint` takes the network's own word**, with nothing of the network asked: once nothing else stops a
+    project, the chain's code makes its package and checks it (`error: package: the network would not keep this
+    app: …`) — an icon of 256 × 256, which wallets took with a warning, is one the network keeps none of. Its last
+    line reads the new publish: `@name: no errors; v1 was published from here on the test network …; left: public/ or
+    grain.json changed since v1: grain publish sets v2`.
+  - **`grain faucet`** asks the test network's faucet (100 SALT an address in an hour), found by asking each relay
+    whether its node keeps the purse.
+  - **A slug is a name of the network**: 1 to 32 of `a-z`, `0-9` and `_`, a letter first — one rule for every part
+    of the SDK (`slugOk`: the registry's form or the network's; twelve copies of the old expression are gone).
+    `grain init` makes such a slug of a directory's name, and says when a name is too short to be bought at once.
+  - **The chain is read by its own client** (`vendor/salarium-client`: the chain's client built to WebAssembly with
+    its TypeScript package, carried whole with the commit it came from and each file's SHA-256 in `SOURCE`, which
+    `scripts/check-chain-client.mjs` holds it to in `npm test`): every answer is held to its proof, so no relay's
+    word is taken; the SDK encodes no manifest, prices nothing and checks no proof itself. `chain.ts` reaches the
+    chain through the release's entry points — obfuscated in `chain-pins.ts`, written and checked by Saltix's
+    set-chain-pins script, never a relay's address in the clear —, in an order drawn anew each run, the first
+    reading and the others witnessing (the client package's `Turns`); `apps.ts` holds the order of publishing and
+    nothing of the rules, over a seam (`AppChain`) its tests play a chain through.
+  - **The registry's commands say at once what has not moved**: `pair`, `configure`, `access`, `profile`, `bind`,
+    `rate`, `retire`, `sponsor`, `app-key` ask a part of the network that is being moved onto the chain — server
+    keys, access lists, profiles, pairing. On the release's network each says so before it reads, makes or signs
+    anything (`grain pair` used to make a key and print a note of a release behind first), and `grain status` in a
+    project with a program says `not_moved` (exit 0: nothing to pair yet) where it said that the network did not
+    answer. With `--node`, of a network of one's own, they work as before.
+  - The pages a developer and a coding agent start from say what is on the network today and what is being moved:
+    `docs/how-it-works.md` (*The network today*, *Publish a page*, *Where the bundle goes*, *No phone, test
+    network*), `AGENTS.md`'s quick path, `README.md`, `docs/first-app.md`, `docs/agents/app.md`, the new
+    `docs/protocol/apps.md`, and every new project's own `AGENTS.md` and `README.md` (`template.ts`).
+  - Tests: the order of publishing and of paying for keeping over a played chain (`apps.test.mjs`, 16 tests), the
+    command line (`app-publish.test.mjs`, `gateway.test.mjs`), and the entry points never in the clear
+    (`no-relay-list.test.mjs`).
+
 - connect: **the link to Saltix on the same phone is Saltix's own** (Saltix 19-connect §17.4; [docs/protocol/connect.md](docs/protocol/connect.md)):
   `LINK_PREFIX` is `https://saltix.io/connect#` — Saltix's App Link, whose page hands the offer to the app or offers
   it —, where it named the network's site, which serves no such page; the offer's text stays the network's

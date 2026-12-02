@@ -237,7 +237,7 @@ test("grain dev stopped by Ctrl-C, SIGTERM or a closed terminal ends its log wit
     const last = lines(dir).at(-1);
     assert.deepEqual([last.command, last.step, last.outcome, last.reason], ["dev", "end", "ok", signal.toLowerCase()], signal);
   }
-  // A command that waits (grain publish for the owner's Saltix), stopped: its run was cut short.
+  // A command that waits (grain doctor for a node of one's own that does not answer), stopped: its run was cut short.
   const dir = scratch("grain-dev-stop-");
   mkdirSync(join(dir, "public"));
   writeFileSync(join(dir, "public", "index.html"), "<!doctype html><title>Dice</title>");
@@ -245,7 +245,7 @@ test("grain dev stopped by Ctrl-C, SIGTERM or a closed terminal ends its log wit
   const hang = (await import("node:http")).createServer(() => {});
   await new Promise((r) => hang.listen(0, "127.0.0.1", r));
   try {
-    const child = spawn("node", [main, "publish", "--node", `http://127.0.0.1:${hang.address().port}`], { cwd: dir });
+    const child = spawn("node", [main, "doctor", "--node", `http://127.0.0.1:${hang.address().port}`], { cwd: dir });
     const exited = exitOf(child);
     await new Promise((r) => setTimeout(r, 500));
     child.kill("SIGINT");
@@ -322,9 +322,9 @@ test("Ctrl-C on npx grain ends the log with its line: npm's forwarded SIGINT fin
     const dir = project();
     let asked = false;
     hang.on("request", () => (asked = true));
-    await ctrlC(dir, ["publish", "--node", `http://127.0.0.1:${hang.address().port}`], { what: "the node asked", check: () => asked });
+    await ctrlC(dir, ["doctor", "--node", `http://127.0.0.1:${hang.address().port}`], { what: "the node asked", check: () => asked });
     const last = lines(dir).at(-1);
-    assert.deepEqual([last.command, last.step, last.outcome, last.reason], ["publish", "end", "failed", "sigint"]);
+    assert.deepEqual([last.command, last.step, last.outcome, last.reason], ["doctor", "end", "failed", "sigint"]);
   } finally {
     hang.closeAllConnections();
     hang.close();

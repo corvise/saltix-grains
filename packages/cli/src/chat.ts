@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import {
   type ChatDocument, type GrainChatSpec, type InvoiceKeyCert, type Manifest, CHAT_CERT_LIFE_MS, chatDocumentOf, chatSpecFromJson,
-  chatSpecProblem, decodeSignedChatSpec, encodeChatSpec, encodeSignedChatSpec, encodeCert, issueInvoiceKeyCert, signChatSpec, toHex,
+  SLUG_FORM, chatSpecProblem, decodeSignedChatSpec, encodeChatSpec, encodeSignedChatSpec, encodeCert, issueInvoiceKeyCert, signChatSpec, toHex,
 } from "@saltix/grain-server";
 import { ed25519 } from "@noble/curves/ed25519";
 
@@ -14,7 +14,7 @@ export const CERT_FILE = "cert.json";
 const DAY_MS = 86_400_000;
 
 const EXPLAINED: Record<string, string> = {
-  slug: "slug: 3 to 32 of [a-z0-9-], not starting with -",
+  slug: `slug: ${SLUG_FORM}`,
   version: "version: at least 1",
   language: "a language code is not 2 to 8 of [a-z-]",
   name: "a name: commands 1 to 24 of [a-z0-9_] starting with a letter, parameters 1 to 24 of [a-z0-9_], each unique; at most 32 commands and 8 parameters a command",

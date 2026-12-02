@@ -8,6 +8,7 @@
 import { ed25519 } from "@noble/curves/ed25519";
 import { type NetworkName, accountId, encodeAddress } from "./address.js";
 import { fromHex, toHex } from "./bytes.js";
+import { slugOk } from "./handle.js";
 
 /** What every developer key starts with. */
 export const APP_KEY_PREFIX = "salarium-app:1:";
@@ -34,7 +35,6 @@ export class AppKeyError extends Error {
 
 /** White space as Rust's `str::trim` takes it (Unicode `White_Space`; not U+FEFF, which JavaScript's `trim` drops). */
 const trim = (text: string) => text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
-const slugOk = (slug: string) => /^[a-z0-9][a-z0-9-]{2,31}$/.test(slug);
 const lowerHex = (text: string, bytes: number) => new RegExp(`^[0-9a-f]{${2 * bytes}}$`).test(text);
 
 const SECRETS = new WeakMap<AppKey, Uint8Array>();

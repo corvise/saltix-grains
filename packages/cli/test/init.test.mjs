@@ -25,17 +25,33 @@ const cli = fileURLToPath(new URL("..", import.meta.url));
 const grain = (args, cwd) => spawnSync("node", [main, ...args], { cwd, encoding: "utf8", timeout: 10_000 });
 const GENESIS = "6d".repeat(32);
 
-test("a slug the registry would refuse stops init before anything is made", () => {
-  const dir = join(scratch("grain-slug-"), "t1");
+test("a slug that is no name of the network stops init before anything is made", () => {
+  // A directory whose name holds no letter makes no name: said, with the way out.
+  const dir = join(scratch("grain-slug-"), "2026");
   mkdirSync(dir);
   const fromDir = grain(["init"], dir);
   assert.equal(fromDir.status, 1);
-  assert.match(fromDir.stderr, /the slug "t1" is not one: 3 to 32 of \[a-z0-9-\].*pass --slug/);
+  assert.match(fromDir.stderr, /the slug "" is no name of the network: 1 to 32 of a-z, 0-9 and _, a letter first, no __ and no _ at the end.*pass --slug/);
   assert.deepEqual(readdirSync(dir), [], "no owner key, no manifest");
-  const given = grain(["init", "--slug", "-bad", "--chat"], dir);
-  assert.equal(given.status, 1);
-  assert.doesNotMatch(given.stderr, /pass --slug/, "the slug given is the one at fault");
-  assert.equal(grain(["init", "--slug", "t1x"], dir).status, 0, "a slug of three is one");
+  for (const slug of ["-bad", "my-app", "Notes", "9lives", "notes_", "no__tes", "x".repeat(33)]) {
+    const given = grain(["init", "--slug", slug, "--chat"], dir);
+    assert.equal(given.status, 1, slug);
+    assert.match(given.stderr, /is no name of the network/, slug);
+    assert.doesNotMatch(given.stderr, /pass --slug/, "the slug given is the one at fault");
+  }
+  assert.deepEqual(readdirSync(dir), []);
+  // A name shorter than eight characters is one, and is sold by auction: said as the project is made.
+  const short = grain(["init", "--slug", "t1x"], dir);
+  assert.equal(short.status, 0, short.stderr);
+  assert.match(short.stdout, /^note: "t1x" is shorter than 8 characters, and such a name is sold by auction, in Saltix: grain publish buys a slug of 8 or more at once$/m);
+  // A directory's name gives a name of the network's form: _ where it has something else, a letter first.
+  const named = join(scratch("grain-slug-"), "2 My-Chess.club!");
+  mkdirSync(named);
+  const made = grain(["init"], named);
+  assert.equal(made.status, 0, made.stderr);
+  assert.equal(JSON.parse(readFileSync(join(named, "grain.json"), "utf8")).slug, "my_chess_club");
+  assert.doesNotMatch(made.stdout, /shorter than 8/);
+  assert.match(made.stdout, /people will open it as @my_chess_club/);
 });
 
 test("an app's names by language: --name the English one, --name-ru the Russian one, and a Cyrillic --name alone the Russian one, said", () => {
@@ -57,40 +73,40 @@ test("an app's names by language: --name the English one, --name-ru the Russian 
   assert.equal(chatSpecFromJson(spec).intro.ru, "Муха: приложение-чат в Saltix.", "a spec every reader takes");
   assert.match(read("fly", "connect.json").texts.en.about, /^muha lives in your Saltix messenger/);
   assert.match(read("fly", "connect.json").texts.ru.about, /^Муха живёт в мессенджере Saltix/);
-  assert.match(lintOf("fly").stdout, /^muha v1: no errors/m, "the manifest and the profile pass as written");
+  assert.match(lintOf("fly").stdout, /^@muha: no errors/m, "the manifest and the profile pass as written");
 
   // Both names: each under its language, nothing to say.
-  const both = grain(["init", "both", "--slug", "fly-app", "--name", "Fly", "--name-ru", "Муха"], root);
+  const both = grain(["init", "both", "--slug", "flying_app", "--name", "Fly", "--name-ru", "Муха"], root);
   assert.equal(both.status, 0, both.stderr);
   assert.doesNotMatch(both.stdout, /^note:/m);
   assert.deepEqual(read("both", "grain.json").name, { en: "Fly", ru: "Муха" });
   assert.match(readFileSync(join(root, "both", "public", "index.html"), "utf8"), /<title>Fly<\/title>/);
   assert.match(read("both", "connect.json").texts.en.about, / Fly keeps the count /);
   assert.match(read("both", "connect.json").texts.ru.about, / Муха хранит счёт /);
-  assert.match(lintOf("both").stdout, /^fly-app v1: no errors/m);
+  assert.match(lintOf("both").stdout, /^@flying_app: no errors/m);
 
   // The Russian name by its own flag: the slug is the English one, as with no name at all; the page shows the name typed.
-  const ru = grain(["init", "ru", "--slug", "fly-ru", "--name-ru", "Муха"], root);
+  const ru = grain(["init", "ru", "--slug", "flying_ru", "--name-ru", "Муха"], root);
   assert.equal(ru.status, 0, ru.stderr);
   assert.doesNotMatch(ru.stdout, /^note:/m);
-  assert.deepEqual(read("ru", "grain.json").name, { en: "fly-ru", ru: "Муха" });
+  assert.deepEqual(read("ru", "grain.json").name, { en: "flying_ru", ru: "Муха" });
   assert.match(readFileSync(join(root, "ru", "public", "index.html"), "utf8"), /<title>Муха<\/title>/);
 
   // A page project named in Cyrillic alone: the same rule, said, and its one-language page shows the name typed.
-  const page = grain(["init", "page", "--slug", "fly-page", "--name", "Муха"], root);
+  const page = grain(["init", "page", "--slug", "flying_page", "--name", "Муха"], root);
   assert.equal(page.status, 0, page.stderr);
-  assert.match(page.stdout, /^note: "Муха" is the app's Russian name .* is the slug "fly-page" until you write one/m);
-  assert.deepEqual(read("page", "grain.json").name, { en: "fly-page", ru: "Муха" });
+  assert.match(page.stdout, /^note: "Муха" is the app's Russian name .* is the slug "flying_page" until you write one/m);
+  assert.deepEqual(read("page", "grain.json").name, { en: "flying_page", ru: "Муха" });
   assert.match(readFileSync(join(root, "page", "public", "index.html"), "utf8"), /<title>Муха<\/title>/);
 
   // An English name alone, and none: one name, as ever.
-  assert.equal(grain(["init", "en", "--slug", "fly-en", "--name", "Fly"], root).status, 0);
+  assert.equal(grain(["init", "en", "--slug", "flying_en", "--name", "Fly"], root).status, 0);
   assert.deepEqual(read("en", "grain.json").name, { en: "Fly" });
-  assert.equal(grain(["init", "none", "--slug", "fly-none"], root).status, 0);
-  assert.deepEqual(read("none", "grain.json").name, { en: "fly-none" });
+  assert.equal(grain(["init", "none", "--slug", "flying_none"], root).status, 0);
+  assert.deepEqual(read("none", "grain.json").name, { en: "flying_none" });
 
   // A name's bounds are a manifest's, counted in characters: 32 fit, 33 do not.
-  assert.equal(grain(["init", "wide", "--slug", "fly-wide", "--name", "Fly", "--name-ru", "я".repeat(32)], root).status, 0);
+  assert.equal(grain(["init", "wide", "--slug", "flying_wide", "--name", "Fly", "--name-ru", "я".repeat(32)], root).status, 0);
   assert.equal(read("wide", "grain.json").name.ru, "я".repeat(32));
 
   // What is refused is a misuse of the command (exit 2), before anything is made.
@@ -102,7 +118,7 @@ test("an app's names by language: --name the English one, --name-ru the Russian 
     [["--name", ""], /--name: an app's name is 1 to 32 characters/],
   ];
   for (const [flags, message] of refused) {
-    const r = grain(["init", "refused", "--slug", "fly-refused", ...flags], root);
+    const r = grain(["init", "refused", "--slug", "flying_refused", ...flags], root);
     assert.equal(r.status, 2, `${flags.join(" ")}: ${r.stderr}`);
     assert.match(r.stderr, message);
     assert.equal(existsSync(join(root, "refused")), false, "nothing made");
@@ -240,7 +256,7 @@ test("a chat-only grain's server starts from its developer key alone and answers
   for (const f of ["grain.json", "chat.json", "server.mjs", "chat.mjs", "test/chat.test.mjs", "package.json", "README.md", ".gitignore", "owner.key"]) {
     assert.ok(existsSync(join(dir, f)), f);
   }
-  assert.match(made.stdout, /npm install, then grain pair in .*coach: scan its QR code.*npm start.*never leaves it/s);
+  assert.match(made.stdout, /^next: npm install, then npm test: the chat runs under test on this computer \(testChat\)\. An app's program — its chat, pairing its server — is being moved onto the network/m);
   // Its .gitignore keeps every key and grain pair's state out of git.
   for (const entry of ["app.key", "*.key", ".grain/"]) assert.ok(readFileSync(join(dir, ".gitignore"), "utf8").split("\n").includes(entry), entry);
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));

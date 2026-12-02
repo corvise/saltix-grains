@@ -1,0 +1,959 @@
+/**
+ * The forms the client's interface and the node's interface speak (specs/58-node-interface.md §3–§5; the crate
+ * salarium-client's `forms` and `api`). Bytes are `0x` and their lower-case hex; a chain's item is the hex of its one
+ * Borsh encoding; an integer wider than 32 bits that a reader must not round — wei, gas, a nonce — is its decimal digits.
+ */
+/** `0x` and lower-case hex digits. */
+export type Hex = string;
+/** An unsigned integer: a number where it is safe, its decimal digits where it may not be. */
+export type Integer = number | string;
+/** What a network is to a client. */
+export interface ChainInfo {
+    genesis: Hex;
+    epoch_heights: number;
+    /** The written addresses' prefix: `salt`, `tsalt`, `dsalt`. */
+    prefix: string;
+    /** Its number for Ethereum's tools. */
+    chain_id: number;
+    /** When it began, in milliseconds since 1970: its headers' times count from it. */
+    time: number;
+    /** How far back a start is trusted with no witness, in milliseconds (specs/58-node-interface.md §5.7). */
+    ws_period: number;
+}
+/** A header the client checked: the protocol version its block ran under (specs/49-kernel.md §14) — which a wallet
+ * reads to know what its network sells and by which forms —, its time in milliseconds since the genesis, its slot
+ * the second it falls in. */
+export interface CheckedHeader {
+    height: number;
+    hash: Hex;
+    version: number;
+    time: number;
+    slot: number;
+    /** Wei a gas. */
+    base_fee: string;
+    /** The state's root after `height − 2`, and the receipts' root of `height − 1`. */
+    state: Hex;
+    receipts: Hex;
+}
+/** What a client holds: its epoch and that epoch's heights, the list in force at its start, its newest header — and,
+ * where its start was found to have two certified histories, the two headers of one height they part at, each with
+ * its certificate: while it holds them every task ends `disputed`, and its host starts it anew from a checkpoint it
+ * trusts. */
+export interface LightStatus {
+    chain: ChainInfo;
+    epoch: number;
+    heights: {
+        from: number;
+        to: number;
+    };
+    list: {
+        license: number;
+        weight: number;
+    }[];
+    newest: CheckedHeader | null;
+    disputed: {
+        height: number;
+        ours: NodeForms.HeaderItem;
+        theirs: NodeForms.HeaderItem;
+    } | null;
+}
+/** A state's key as a client names it. */
+export type KeyForm = {
+    address: string;
+} | {
+    name: string;
+} | {
+    license: Integer;
+} | {
+    escrow: Hex;
+} | {
+    anchor: {
+        owner: string;
+        label: Hex;
+    };
+} | {
+    day: Integer;
+} | {
+    list: Integer;
+} | {
+    removed: Integer;
+} | {
+    leaves: string;
+}
+/** A word of a contract's storage. */
+ | {
+    word: {
+        contract: string;
+        slot: Hex;
+    };
+}
+/** What activated an address for the messenger: shown as `ActivationView`, `null` where nothing did. */
+ | {
+    activation: string;
+}
+/** A guest's pass, by its host and its id: shown as `GuestPassView`, `null` where that host bought none by it. It is
+ * read under each form of the pass's contract — the form's address's record and the pass's word there —, and is
+ * no one key of the state: `keys` refuses it. */
+ | {
+    guest_pass: {
+        host: string;
+        id: Hex;
+    };
+}
+/** What a guest's pass costs and whom it is paid to: shown as `GuestPassPriceView`, read of the licenses' count,
+ * the open day's record and the record of each form's address; `null` where the host's clock is days off. It is
+ * no one key of the state: `keys` refuses it. */
+ | "guest_pass_price"
+/** How the network sells a name, by its characters: shown as `NameSaleView`, read of the name's record, the record
+ * of the name issuer's contract's address, the name's auction's two words there and the chain's clock. It is no
+ * one key of the state: `keys` refuses it. */
+ | {
+    name_sale: string;
+} | {
+    name_held: string;
+}
+/** What a call must carry for an app's keeping, by the name's characters: shown as `AppKeepView`, read of the
+ * name's record and the chain's clock — a `set_app_paid` of `package` with its declared `size`, or with neither a
+ * `fund_app` of the app the name carries —, for `days` days from the day the call lands on; or, with `more` in
+ * their place, a `fund_app` for that many days beyond those the app has, which are then the days it buys
+ * whichever day it lands on. It is no one key of the state: `keys` refuses it. */
+ | {
+    app_keep: {
+        name: string;
+        package?: Hex;
+        size?: Integer;
+        days: number;
+    } | {
+        name: string;
+        more: number;
+    };
+}
+/** The chain's clock (specs/50-ordering.md §5.4): the last final block's time and the clock after it, each in
+ * milliseconds — a block counts the clock's whole seconds. Read beside an account in the one read, its `bytes` are
+ * what a judgment of that account's transaction is given (`Judge.clock`). */
+ | "clock" | {
+    form: Hex;
+};
+/** What activated an address for the messenger (specs/56-activation.md §5.1): the slot of its block, the price it paid
+ * in wei — "0" by a license —, and the license it was by — "0" by a payment. */
+export interface ActivationView {
+    at: string;
+    paid: string;
+    license: string;
+}
+/** A guest's pass (specs/17-guests.md §13.1): the first 24 bytes of the node key of the relay that admits its guest,
+ * and the time it ends, in seconds since 1970. */
+export interface GuestPassView {
+    relay: Hex;
+    expires: string;
+}
+/** What a guest's pass costs and whom it is paid to (specs/17-guests.md §13.1, §13.2): the price in wei as the
+ * contract asks it of the open day `day` and the `licenses` issued, and `contract`, the address a purchase is sent
+ * to — the form of the pass's contract a wallet buys by under the protocol version of the header the read was
+ * proven under, where that header's state holds the form's code. `null` there where it does not: nothing sells a
+ * pass on the network then, and value sent to that address would buy none. What a purchase pays is the contract's
+ * own answer in its block. */
+export interface GuestPassPriceView {
+    price: string;
+    day: string;
+    licenses: string;
+    contract: Hex | null;
+}
+/** A name's auction (specs/55-issuers.md §5.3): its leader, the leading bid in wei, the chain's clock at its end, the
+ * least bid that beats the leader's — a twentieth above it —, the clock from which anyone may lapse it, and where it
+ * stands by the clock the read proved: `open` to bids, `ended` and its leader's to settle, or `lapsed`. Clocks are
+ * seconds of the chain's clock. */
+export interface NameAuctionView {
+    leader: AddressForms;
+    bid: string;
+    ends: string;
+    least: string;
+    lapses: string;
+    state: "open" | "ended" | "lapsed";
+}
+/** How the network sells a name (specs/55-issuers.md §5), under the protocol version of the header the read was
+ * proven under: whether the name may be issued in a block of the clock the read proved — the kernel's own rule —,
+ * and `why` not (`held`, `cooling`, `reserved`, `name_form`); `issuer`, the contract a purchase or a bid is sent to —
+ * the name issuer's, where the network's name issuer is it and that header's state holds its code, `null` where it
+ * does not: no contract sells a name on the network then, and value sent to that address would buy none;
+ * `at_once`, the price in wei of a name of eight characters or more, or `start`, the least first bid for a shorter
+ * one; its `auction` where it has a leader; and `clock`, the chain's clock the read proved, in seconds. The whole
+ * record is `null` under a protocol version the client does not run. */
+export interface NameSaleView {
+    free: boolean;
+    why: string | null;
+    issuer: Hex | null;
+    at_once: string | null;
+    start: string | null;
+    auction: NameAuctionView | null;
+    clock: string;
+}
+/** What a call must carry for an app's keeping (specs/49-kernel.md §9.6; specs/54-apps.md §5.1), by the kernel's own
+ * rule over the name's record and the chain's clock a read proved: `today`, the chain's day the call's days are
+ * counted from; `class` and `rate`, the class the app's days are bought at and a day of it in wei; `days`, the days
+ * priced, counted from that day — those asked, or with `more` the days the app has and those more —, within `least`
+ * and `most`, what the call buys at the least and the most; `value`, in wei, the least with which the call leaves
+ * the app paid for those days whether it lands on the day proved or the next — days counted from the call's own day
+ * cost a day more on the second, days `more` the same on both, so that what is asked is what is bought;
+ * `paid`, the day the app is then paid through at the least. A name nobody holds is priced as it will stand once it
+ * is its publisher's, a first app's: what an app costs is said before its name is bought. Where nothing is priced
+ * the record is `null` and its `CheckedRecord.why` says why: `keeping` — the version pays for none by the day —,
+ * `no_app`, `package_size`, `amount`. */
+export interface AppKeepView {
+    today: number;
+    class: number;
+    rate: string;
+    days: number;
+    least: number;
+    most: number;
+    value: string;
+    paid: number;
+}
+/** A record checked: its kind, the record shown field by field — `null` where the key holds none —, and its bytes;
+ * a guest's pass, a pass's price, a name's sale and an app's keeping, which several records make, have no bytes of
+ * their own; `why`, where an app's keeping is not priced. */
+export interface CheckedRecord {
+    kind: string;
+    record: unknown;
+    bytes: Hex | null;
+    why?: string;
+}
+/** An account's record as it is shown: its fields by their names (the kernel's `Account`). */
+export interface AccountView {
+    nonce: string;
+    balance: string;
+    locked: string;
+    class: number;
+    short: string | null;
+    controller: unknown;
+    holdings: {
+        token: Hex;
+        amount: string;
+        class: number;
+    }[];
+    code: unknown;
+}
+/** A receipt checked by its path. */
+export interface ReceiptView {
+    transaction: Hex;
+    /** 1 applied, 0 failed. */
+    status: number;
+    reason: number;
+    reason_name: string | null;
+    gas_used: string;
+    logs: {
+        address: string;
+        topics: Hex[];
+        data: Hex;
+    }[];
+}
+/** Which node a run's request is for: the node the client reads from; the member of a license — a home of a sender's
+ * (specs/50-ordering.md §11.7) —; a witness of an old start's leg (specs/58-node-interface.md §5.7): the relay of a
+ * place among those the client's release pins, or among the others it knew before; or the relay the client reads
+ * through, asked a path of an app's (`RelayRequest`). */
+export type NodeName = "reader" | "relay" | {
+    home: number;
+} | {
+    witness: {
+        pin: boolean;
+        place: number;
+    };
+};
+/** What an app's task asks of the relay the client reads through (specs/58-node-interface.md §5.7): `GET` of `get`, a
+ * path of its endpoint's `/_app/`, for `method` — `manifest`, `piece` or `document`. A host gives back its answer as
+ * `RelayReply`, `null` where none came, `false` where it holds no relay. */
+export interface RelayRequest {
+    method: "manifest" | "piece" | "document";
+    get: string;
+}
+/** A relay's answer as a host gives it back: its status, the seconds its `Retry-After` names and the height its
+ * `Salarium-Height` names where it had them, and its body in base64. */
+export interface RelayReply {
+    status: number;
+    retry_after: number | null;
+    height: number | null;
+    body: string;
+}
+/** A request a run asks its host to carry (specs/58-node-interface.md §5.7): JSON-RPC's `request`, posted as it is to
+ * the node named. `attempt` counts how often it was carried before and not answered: a host with several ways to a
+ * node takes another for each. `method` is what a host's telemetry names it by. */
+export interface Ask {
+    node: NodeName;
+    attempt: number;
+    method: string;
+    request: unknown;
+}
+/** A task a client's run carries out: a start at a checkpoint, an epoch's last block by its height and hash; a sync; a
+ * read of keys — under a header of height `from` at the least, where it is given: the height a relay's `account`
+ * frame told —; a read judged by a rule every reader shares — a relay's answer of a zone, a key that would speak
+ * for an account —; a send of a transaction of the network's own type, by its envelope; a wait for one, for
+ * `for_ms` at the most, sent `ago` milliseconds before. */
+export type Task = {
+    checkpoint: {
+        height: number;
+        hash: Hex;
+    };
+} | "sync" | {
+    records: {
+        keys: KeyForm[];
+        from?: number;
+    };
+} | {
+    zone: {
+        name: string;
+        label: string;
+        answer: ZoneAnswer;
+        holds?: Integer;
+    };
+} | {
+    signer: {
+        account: string;
+        key: DeviceKey;
+    };
+} | {
+    send: {
+        envelope: Hex;
+    };
+} | {
+    wait: {
+        envelope: Hex;
+        for_ms: number;
+        ago?: number;
+    };
+} | {
+    app: {
+        name: string;
+        holds?: AppHolds;
+        kinds?: number[];
+        for_ms?: number;
+    };
+};
+/** What a host holds of a name's app already (specs/58-node-interface.md §5.7): the manifest's bytes, blobs by their
+ * hash — not asked again —, and of each document kind the key and the count it holds — none of a lower count of that
+ * key is taken. */
+export interface AppHolds {
+    manifest?: Hex;
+    blobs?: Hex[];
+    documents?: {
+        kind: number;
+        key: Hex;
+        count: Integer;
+    }[];
+}
+/** A manifest as the client read it (specs/54-apps.md §4.1). */
+export interface ManifestView {
+    bytes: Hex;
+    package: Hex;
+    name: Record<string, string>;
+    description: Record<string, string>;
+    icon: {
+        hash: Hex;
+        size: number;
+    } | null;
+    entry: {
+        sealed: {
+            bundle: {
+                hash: Hex;
+                size: number;
+            };
+            start: string;
+            connect: string[];
+            content: unknown | null;
+        };
+    } | {
+        hosted: {
+            url: string;
+            origins: string[];
+        };
+    } | "chat";
+    permissions: number;
+    app_key: Hex | null;
+    min_host: number;
+    core: string;
+    declared: string;
+}
+/** What an app's task came to (specs/58-node-interface.md §5.7): the name's record as a read shows it, under the
+ * header of `height`; the app it names paid for by the day — `null` where none, or one set under a deposit —, with
+ * the chain's day `today` and the version's `grace`, from which a host shows the days of its keeping; the manifest
+ * as it was read; each blob it asked, whole and checked, its bytes base64; and each document it took. */
+export interface OpenedApp {
+    height: number;
+    record: unknown | null;
+    app: {
+        package: Hex;
+        size: string;
+        paid: number;
+        class: number;
+    } | null;
+    today: number;
+    grace: number | null;
+    manifest: ManifestView | null;
+    blobs: {
+        kind: "icon" | "bundle";
+        hash: Hex;
+        bytes: string;
+    }[];
+    documents: {
+        kind: number;
+        count: string;
+        until: string;
+        body: Hex;
+        signed: Hex;
+    }[];
+}
+/** What a run wants next of its host: a request carried, a rest, or nothing more — its result, with the requests it
+ * asked and the time it rested. */
+export type Step<T> = {
+    run: number;
+    ask: Ask;
+} | {
+    run: number;
+    rest: number;
+} | {
+    done: T;
+    asks: number;
+    rested_ms: number;
+};
+/** What a key is to an account for a site that signs it in (specs/19-connect.md §5 rule 5) — a login's signer, a
+ * site's profile's key —, by the one rule every verifier asks.
+ *
+ * - `own_key`: the key makes the account as a key's account's does, so it is that account's one key for good:
+ *   nothing was read, and no node was asked.
+ * - Else the account's record and the chain's clock were proven under the header of `height` and `hash`, and the
+ *   key judged against them: `speaks` — an established phone of the account, not being removed, no dispute lasting
+ *   —, or the first reason it does not: `not_a_device` (the address holds no controller, or its controller lists
+ *   no such key), `not_a_phone` (a linked browser's or a service's key), `probation` until the chain's clock
+ *   reaches `until`, `removing` (a pending action removes this device), `dispute`. `time` is the time of the last
+ *   block the proven state holds, in milliseconds since 1970 — what a server holds the read's freshness to (§15.2
+ *   step 5) —, and `clock` the chain's clock there, in seconds. */
+export type SignerVerdict = {
+    verdict: "speaks";
+    own_key: true;
+} | ({
+    height: number;
+    hash: Hex;
+    time: number;
+    clock: number;
+} & ({
+    verdict: "speaks" | "not_a_device" | "not_a_phone" | "removing" | "dispute";
+} | {
+    verdict: "probation";
+    until: number;
+}));
+/** A relay's `zone` frame, as it came (specs/09-relay.md §13.4): what it answers `zone_get {name, label}` — the
+ * naming it answers under, the zone's key in base64url and its `since`, absent where its node holds no zone for the
+ * name; and the record it carries, base64url, absent where the label's keepers hold none. */
+export interface ZoneAnswer {
+    type: "zone";
+    name: string;
+    label: string;
+    naming?: {
+        key: string;
+        since: number;
+    };
+    record?: string;
+}
+/** What a reader makes of a relay's answer (specs/59-zones.md §6), the name's record and the chain's clock proven
+ * under the header of `height` and `hash`: `zone` is the zone that record holds — `null` where the name is nobody's
+ * or names none —, which a host keeps its counts by, and `clock` the chain's clock there, in seconds.
+ *
+ * - `another`: the answer is of another naming than the header holds — the relay's node is at another block —, or
+ *   of another name or label. Nothing is said: the relay is asked again, or another.
+ * - `nothing`: nothing stands at the label — no record, a withdrawal, or a record past its end —; `count` is the
+ *   record's, which the host holds as it holds any, `null` where there is none.
+ * - `stands`: where the label leads — an account's address in hex, a key's 32 bytes, or a name by its characters,
+ *   which is answered by that name's own record —, with the record's count and its end (0 for none).
+ * - `unsigned`: a record the zone's key did not sign for this naming, this network and this label: not taken.
+ * - `below`: a record below the count the host holds: an older one. Another relay is asked. */
+export type ZoneReading = {
+    height: number;
+    hash: Hex;
+    zone: {
+        key: Hex;
+        since: number;
+    } | null;
+    clock: number;
+} & ({
+    reading: "another";
+} | {
+    reading: "nothing";
+    count: number | null;
+} | {
+    reading: "stands";
+    target: {
+        account: Hex;
+    } | {
+        key: Hex;
+    } | {
+        name: string;
+    };
+    count: number;
+    until: number;
+} | {
+    reading: "unsigned";
+} | {
+    reading: "below";
+});
+/** Records read by a run: the header they were proven under — named by its height and hash too —, and each key's
+ * record. */
+export interface ReadRecords {
+    height: number;
+    hash: Hex;
+    records: CheckedRecord[];
+    header: CheckedHeader;
+}
+/** What a start at a checkpoint came to: taken — the client holds the list of the epoch after the checkpoint's —, or
+ * not, by a client that is not behind it and keeps what it holds. */
+export interface Started {
+    taken: boolean;
+}
+/** What a send came to: held by a node's intake, or refused by a rule another node holds too — the refusal's name
+ * (specs/51-execution.md §17) and the node that gave it. */
+export type Sent = {
+    held: {
+        by: NodeName;
+    };
+} | {
+    refused: {
+        by: NodeName;
+        refusal: string;
+    };
+};
+/** What a wait came to: applied, its receipt checked under the header above its block, with `base_fee`, the price
+ * of a gas in its block in wei (its digits) — the block's own header's, held to the one above: what its gas cost is
+ * `gas_used` at it —; its nonce used, by itself in a block the node no longer finds by hash or by another transaction
+ * of its account; expired, its sender's record holding its nonce still under the header of `height`; or pending
+ * still, with the node's last word of a block that left it out for now. */
+export type Outcome = {
+    applied: {
+        height: number;
+        receipt: ReceiptView;
+        base_fee: string;
+    };
+} | {
+    used: true;
+} | {
+    expired: {
+        height: number;
+    };
+} | {
+    pending: {
+        word: {
+            height: number;
+            reason: string;
+        } | null;
+    };
+};
+/** A transaction's fields as a sender gives them. */
+export interface Fields {
+    nonce: Integer;
+    max_priority_fee_per_gas: Integer;
+    max_fee_per_gas: Integer;
+    /** None for what the transaction needs, as the client counts it: its intrinsic gas, which counts a kernel's
+     * operation whole — and, for a call of the messenger's activation, what the engine executes of it and the gas its
+     * words' deposits take at `max_fee_per_gas` (specs/52-contracts.md §4.4, §9.2). */
+    gas_limit?: Integer | null;
+    /** The address called, in either written form; `null` creates a contract. */
+    to: string | null;
+    /** Wei. */
+    value: string;
+    /** A call's data, or a memo. */
+    data?: Hex;
+    /** The last slot a block may take it in. */
+    valid_until: Integer;
+}
+/** A device's key: an Ed25519 key's 32 bytes, or a P-256 point's 33, compressed. */
+export type DeviceKey = {
+    ed25519: Hex;
+} | {
+    p256: Hex;
+};
+/** One device of a proof: its place among its account's devices, and its key. */
+export interface ProofDevice {
+    index: number;
+    key: DeviceKey;
+}
+/** Who signs a transaction, by which proof (specs/49-kernel.md §5.3): a key's account by its key, or a person's — in
+ * either written form — by one device, by two in the order of their places, by its root, or by its root and a device.
+ * `events` is the account's count of key events as the signing device knew it. And `ethereum`: the secp256k1 key of
+ * an Ethereum key's account (§6.1), `account` in either written form — no proof of the network's own, but Ethereum's
+ * `0x02` under its one signature: what a signing device signs. */
+export type By = {
+    proof: "key";
+    key: Hex;
+} | {
+    proof: "ethereum";
+    account: string;
+} | {
+    proof: "device";
+    person: string;
+    events: Integer;
+    device: ProofDevice;
+} | {
+    proof: "devices";
+    person: string;
+    events: Integer;
+    first: ProofDevice;
+    second: ProofDevice;
+} | {
+    proof: "root";
+    person: string;
+    public_key: Hex;
+    next_digest: Hex;
+} | {
+    proof: "root_and_device";
+    person: string;
+    public_key: Hex;
+    next_digest: Hex;
+    events: Integer;
+    device: ProofDevice;
+};
+/** What a proof's signers sign, in the proof's order — a key `m`; one device `d`; two devices `q`, each; the root its
+ * use; the root its use, then the device `q` —, the gas the transaction is given, and the wei its call locks where it
+ * applies: the deposits of the words it sets (specs/52-contracts.md §9.2), which its sender pays beside the gas its
+ * receipt names — `"0"` for a call that locks nothing the client knows of. A wallet shows it beside the fee before
+ * the transaction is signed, and counts it once a block took the transaction. An Ethereum key signs one thing, the
+ * Keccak-256 of `shown`: the transaction as a signing device is given it, which reads and shows it before it signs;
+ * its signature is 65 bytes, `r ‖ s ‖ y_parity`, where every other is 64. */
+export interface ToSign {
+    gas_limit: string;
+    locks: string;
+    signs: Hex[];
+    /** An Ethereum key's alone: `0x02 ‖ rlp(the transaction's fields)`. */
+    shown?: Hex;
+    /** Where a `Judge` was given: when the transaction's call would be carried out — `at_once`, by the transaction
+     * itself; `after_delay`, only registered by it and carried out by an `execute` once the account's delay has
+     * passed: what one signer of a person's account makes of a call that weakens the account or gives away what it
+     * holds, where a quorum's is carried out at once (specs/49-kernel.md §6.4). */
+    when?: "at_once" | "after_delay";
+    /** Where a `Judge` was given and the network would refuse the transaction: the name of the first rule it breaks —
+     * `not_allowed`, `signer`, `balance`, `nonce`, `expired`. Never beside `when`; neither, under a protocol version
+     * the client does not run, or for an Ethereum key's transaction. */
+    refused?: string;
+}
+/** What a transaction is judged over before its signers are asked for it (`Light.message`): the sender's record and
+ * the chain's clock's (the key `"clock"`), each as one read gave it — the read's `bytes`; null where the state holds
+ * none — and the header that read was proven `under`, as the read showed it. Both are written always. The judgment
+ * is the kernel's own, of a newcomer to a home's intake (specs/49-kernel.md §5.5, rules 11 and 13 to 18), over a
+ * state that holds those records and nothing else: a token's call is judged a transfer's. The clock is the state's,
+ * never the header's slot: it falls behind the slots by what the chain stood still (specs/50-ordering.md §5.4), and
+ * a probation's end and a dispute's are counted by it. */
+export interface Judge {
+    account: Hex | null;
+    clock: Hex | null;
+    under: {
+        height: number;
+        version: number;
+        slot: number;
+        base_fee: Integer;
+    };
+}
+/** An operation an account makes for itself: the `accounts` module's (specs/49-kernel.md §6.5, §6.6), the
+ * messenger's activation's two (specs/56-activation.md §5.2), a guest's pass's purchase (specs/17-guests.md
+ * §13.1) — its id, and the first 24 bytes of the node key of the relay that admits its guest —, the `names`
+ * module's (specs/49-kernel.md §9), and the name issuer's (specs/55-issuers.md §5). */
+export type Call = {
+    add_device: {
+        key: DeviceKey;
+        kind: number;
+        limit: Integer;
+    };
+} | {
+    remove_device: {
+        key: DeviceKey;
+    };
+} | {
+    set_limit: {
+        key: DeviceKey;
+        limit: Integer;
+    };
+}
+/** From protocol version 3 (specs/49-kernel.md §6.8, 6): what a device added by one signer pays a day at the most. */
+ | {
+    set_device_limit: {
+        limit: Integer;
+    };
+} | {
+    set_policy: {
+        delay: Integer;
+        dispute_timeout: Integer;
+    };
+} | {
+    cancel: {
+        id: Hex;
+    };
+} | {
+    execute: {
+        id: Hex;
+        to: string;
+        value: string;
+        data?: Hex;
+    };
+} | {
+    replace_root: {
+        public_key: Hex;
+        next_digest: Hex;
+        signature: Hex;
+    };
+} | {
+    close: {
+        to: string;
+    };
+} | "activate" | {
+    by_license: {
+        license: Integer;
+    };
+}
+/** A guest's pass bought: its id, the first 24 bytes of its relay's node key, and the contract it is bought of —
+ * `GuestPassPriceView.contract`, a form of the pass's contract; any other address is refused. */
+ | {
+    buy_guest_pass: {
+        id: Hex;
+        relay: Hex;
+        contract: string;
+    };
+}
+/** A name offered by its owner (specs/49-kernel.md §9.5, protocol version 4): for `price` wei — "0", a gift —, to
+ * `to` or, without it, to whoever takes it first, until the chain's clock is past `until`, in seconds. */
+ | {
+    offer_name: {
+        name: string;
+        price: string;
+        to?: string;
+        until: Integer;
+    };
+} | {
+    retract_name: {
+        name: string;
+    };
+}
+/** A name taken by the offer its owner `seller` made: the transaction's value pays its price. */
+ | {
+    take_name: {
+        name: string;
+        seller: string;
+    };
+}
+/** The key that signs what stands under a name (specs/59-zones.md §3), an Ed25519 key's 32 bytes; zeros are
+ * refused — a zone is cleared by `clear_zone`. */
+ | {
+    set_zone: {
+        name: string;
+        key: Hex;
+    };
+} | {
+    clear_zone: {
+        name: string;
+    };
+}
+/** The app a name carries: its package's hash and its size in bytes. The form of the protocol versions before
+ * the fifth, under which a package locks a deposit; a network of the fifth takes it for none. */
+ | {
+    set_app: {
+        name: string;
+        package: Hex;
+        size: number;
+    };
+}
+/** From protocol version 5 (specs/49-kernel.md §9.6): the app a name carries, its keeping paid for by the day —
+ * its package's hash and its declared bytes, sixty-four bits wide (a string where a number would lose them). The
+ * transaction's value, with what the name's record holds, pays the grace the app owes and buys whole days. A
+ * network of a version before takes it for none: ask by the version a checked header names. */
+ | {
+    set_app_paid: {
+        name: string;
+        package: Hex;
+        size: number | string;
+    };
+}
+/** From protocol version 5: a name's app paid for longer by the transaction's value. Anyone's call. */
+ | {
+    fund_app: {
+        name: string;
+    };
+} | {
+    clear_app: {
+        name: string;
+    };
+} | {
+    release_name: {
+        name: string;
+    };
+}
+/** A name bought, bid for, settled or lapsed at the name issuer's contract (specs/55-issuers.md §5): `issuer` is
+ * `NameSaleView.issuer`; any other address is refused. A purchase's and a bid's transaction carries the price or
+ * the bid as its value. */
+ | {
+    buy_name: {
+        name: string;
+        issuer: string;
+    };
+} | {
+    bid_name: {
+        name: string;
+        issuer: string;
+    };
+} | {
+    settle_name: {
+        name: string;
+        issuer: string;
+    };
+} | {
+    lapse_name: {
+        name: string;
+        issuer: string;
+    };
+};
+/** A call as a transaction carries it: the address it is sent to, in both written forms, and its data. */
+export interface CallData extends AddressForms {
+    data: Hex;
+}
+/** A transaction made: its envelope, its hash, and its sender's account — where its homes are asked of. */
+export interface Made {
+    envelope: Hex;
+    hash: Hex;
+    sender: AddressForms;
+}
+/**
+ * A transaction as its envelope's bytes say it: the hash a receipt is proven under, the account it is from — the one
+ * a `0x53` names, or the one an Ethereum type's signature recovers —, whom it calls — none where it makes a
+ * contract —, the wei it carries, its nonce, the last slot a block may take it in — none for an Ethereum type, whose
+ * nonce alone ends it —, and its data. A `0x53`'s proof is not checked: it is its sender's once a receipt says it
+ * applied.
+ */
+export interface Envelope {
+    hash: Hex;
+    sender: AddressForms;
+    to: AddressForms | null;
+    value: string;
+    nonce: string;
+    valid_until: number | null;
+    data: Hex;
+}
+/** What an app is, as its publisher says it (specs/54-apps.md §4.1): the manifest's fields, with the icon's and the
+ * bundle's bytes where the manifest names their hashes. Texts are by language code, `en` among the names. */
+export interface PackageForm {
+    name: Record<string, string>;
+    description?: Record<string, string>;
+    /** The icon's bytes: an opaque PNG of 512 × 512. */
+    icon?: Hex;
+    /** What runs: a sealed bundle — its ZIP's bytes in the one form the network keeps, the path it opens at, the
+     * origins it may reach —, pages of a developer's own HTTPS origins, or a chat alone. */
+    entry: {
+        sealed: {
+            bundle: Hex;
+            start: string;
+            connect?: string[];
+        };
+    } | {
+        hosted: {
+            url: string;
+            origins?: string[];
+        };
+    } | "chat";
+    /** The bits of 12-grains §6. */
+    permissions?: number;
+    /** The Ed25519 key that signs the app's documents, where it has any. */
+    app_key?: Hex;
+    /** The lowest bridge version the app needs; 1 where none is said. */
+    min_host?: number;
+}
+/** A package made (`packageOf`): its hash, its manifest's bytes, the bytes a `setApp` declares for it at the least
+ * — a decimal number —, its core's bytes, and the core's blobs in the order they are brought, each by the hash its
+ * `PUT /_app/<name>/<package>/<hash>` names it by (64 hex digits, no `0x`). */
+export interface Package {
+    package: Hex;
+    manifest: Hex;
+    size: string;
+    core: number;
+    blobs: {
+        kind: "manifest" | "icon" | "bundle";
+        hash: string;
+        size: number;
+    }[];
+}
+/** An address in both written forms: the network's own, and EIP-55's for Ethereum's tools. */
+export interface AddressForms {
+    address: string;
+    hex: string;
+}
+/** The node's own forms (specs/58-node-interface.md §4, §5), as it answers them. */
+export declare namespace NodeForms {
+    interface Status {
+        genesis: Hex;
+        lowest: number | null;
+        headers_from: number | null;
+        passages_from: number | null;
+        snapshot: number | null;
+        height: number;
+        hash: Hex;
+        provable: {
+            from: number;
+            to: number;
+        } | null;
+        license: number | null;
+        time: number;
+        root: Hex;
+        /**
+         * The protocol version the node's next height is of, and the next one its release schedules with the epoch it
+         * begins at (specs/49-kernel.md §14): a node's word, by which a client says that a release is to be updated and
+         * no more — the version that runs is the one a header held by proof names. No `protocol` from a node of a release
+         * before it; no `ahead` where the node's release schedules none.
+         */
+        protocol?: number;
+        ahead?: {
+            version: number;
+            epoch: number;
+        };
+        stopped: boolean;
+        waiting: number;
+        checked: number;
+        reused: number;
+        late_held: number;
+        applied: number;
+        signing_from: number | null;
+        members: number[];
+        network: Record<string, number>;
+    }
+    interface HeaderItem {
+        header: Hex;
+        certificate: Hex;
+    }
+    interface Records {
+        height: number;
+        hash: Hex;
+        /** The header of `height`, which the records are proven under, with its certificate: a read is one request. */
+        under: HeaderItem;
+        records: {
+            record: Hex | null;
+            proof: unknown;
+        }[];
+    }
+    /** `under`: the header of `height + 1`, whose receipts the path is proven under, with its certificate; `at`: the
+     *  header of `height` itself, the parent `under` names, whose base fee is the price the block's gas was paid at. */
+    interface Applied {
+        height: number;
+        receipt: Hex;
+        path: {
+            index: number;
+            count: number;
+            path: Hex[];
+        };
+        under: HeaderItem;
+        at: Hex;
+    }
+    type Found = {
+        applied: Applied;
+    } | {
+        final: {
+            height: number;
+        };
+    } | {
+        left_out: {
+            height: number;
+            reason: string;
+        };
+    } | {
+        waiting: true;
+    };
+}

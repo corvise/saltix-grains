@@ -121,10 +121,14 @@ test("how-it-works.md: the pieces, whether an app needs a server, and the lifecy
     assert.ok(page.includes(`\n${heading}\n`), heading);
   }
   const flat = page.replace(/\s+/g, " ");
-  // The program talks only outbound, and the owner's phone signs what the registry holds.
+  // The program talks only outbound, and the owner's key signs what the chain holds.
   assert.ok(flat.includes("**connects out** to the network's relays over a WebSocket, which it finds by itself"));
   assert.ok(flat.includes("**no domain, no open port and no certificate**"));
-  assert.ok(flat.includes("**The owner's phone signs everything the registry holds of the app.**"));
+  assert.ok(flat.includes("**The owner's key signs everything the chain holds of the app.**"));
+  // What an app is on the network, and what is on it now: said before the pieces.
+  assert.ok(page.indexOf("\n## The network today\n") > 0 && page.indexOf("\n## The network today\n") < page.indexOf("\n## The pieces\n"));
+  assert.ok(flat.includes("**A mini-app there is a package on the network's nodes and a record on the chain**"));
+  assert.ok(flat.includes("Nobody can switch it off"));
   // The table: what needs no program, what needs one.
   const table = page.slice(page.indexOf("## Do I need a server?"), page.indexOf("## The lifecycle"));
   const rows = table.split("\n").filter((l) => l.startsWith("| ") && !l.startsWith("| The app") && !l.startsWith("|---"));
@@ -149,6 +153,12 @@ test("how-it-works.md: the pieces, whether an app needs a server, and the lifecy
   // A page needs no hosting: the network keeps its bundle, which grain publish puts there.
   assert.match(page.replace(/\s+/g, " "), /\*\*The network keeps the bundle\*\*: `grain publish` seals `public\/` and puts it from your computer straight into the Saltix network/);
   assert.doesNotMatch(page, /coming|will upload|needs a URL/i, "nothing about publishing is still to come");
+  // What publishing does, in its order, and that nothing is paid for what would fail.
+  const publish = page.slice(page.indexOf("## Publish a page"), page.indexOf("### Where the bundle goes")).replace(/\s+/g, " ");
+  assert.deepEqual([...publish.matchAll(/(\d)\. \*\*([^*]+)\*\*/g)].map((m) => m[2]),
+    ["The package.", "The name.", "The record, and its keeping.", "The bytes.", "The proof."]);
+  for (const words of ["**Nothing is paid for what would fail.**", "**Run it again and it goes on.**", "**Nothing changed, nothing sent.**",
+    "**Anyone may pay for any app's keeping**", "npx grain publish --key owner.key"]) assert.ok(publish.includes(words), words);
   // Nothing private: no server's address, no real key.
   assert.doesNotMatch(page, /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/, "no IP address");
   assert.doesNotMatch(page, /salarium-app:1:[a-z]+:[0-9a-f]/, "no developer key");

@@ -1,0 +1,84 @@
+/**
+ * A client that holds no state (specs/51-execution.md §15.4), in the module: an epoch's list, from the genesis or a
+ * checkpoint's block, and the headers it checked. A node's answers reach it one way alone — as the replies to what a
+ * task of its asked (`start`, `step`; specs/58-node-interface.md §5.7) —, each checked there by the chain's own
+ * code: a header by its certificate, a record by its proof under a header it checked, a transaction's result by its
+ * receipt's path under the next header. This class only names the module's requests, and holds no order of its own:
+ * `Chain` carries a task's.
+ */
+import type { Module } from "./module.js";
+import type { AddressForms, By, Call, CallData, Envelope, Fields, Hex, Judge, KeyForm, LightStatus, Made, Package, PackageForm, Step, Task, ToSign } from "./types.js";
+/** `0x` and the hex of `bytes`. */
+export declare function hexOf(bytes: Uint8Array): Hex;
+/** The account of an Ed25519 key `key`, in both written forms of the network of `prefix` (`salt`, `tsalt`, `dsalt`). */
+export declare function addressOf(module: Module, key: Hex, prefix: string): AddressForms;
+/** The public key of the account key whose secret is `secret` — zeroized in the module once used — and its account. */
+export declare function keyOf(module: Module, secret: Hex, prefix: string): AddressForms & {
+    public: Hex;
+};
+/** An address in either written form of the network of `prefix`, in both. */
+export declare function readAddress(module: Module, text: string, prefix: string): AddressForms;
+/**
+ * An app's package made of its parts (specs/54-apps.md §4), for whoever publishes one: the manifest of `form`'s words
+ * in its one encoding, the package's hash — what a name's record holds as its app —, the bytes a `setApp` declares
+ * for it at the least, and the core's blobs in the order they are brought through a relay (the manifest, the icon,
+ * the bundle). The icon's and the bundle's bytes are held to their forms as a keeper holds them; a package the
+ * nodes would refuse throws `Refused` with the name of the first rule it breaks.
+ */
+export declare function packageOf(module: Module, form: PackageForm): Package;
+export declare class Light {
+    #private;
+    private constructor();
+    /** A client at epoch 0, from the genesis file's bytes: the genesis checked as a node opens it. */
+    static fromGenesis(module: Module, genesis: Uint8Array): Light;
+    /** A client of the network of `genesis` brought back from what `save` gave. What another network's client saved,
+     * or one of a form the module reads no more, is `Refused`, `saved`: its host starts anew, from the genesis. */
+    static restore(module: Module, genesis: Uint8Array, saved: Hex): Light;
+    /** What it keeps across a start: its list, its records, its newest checked headers. */
+    save(): Hex;
+    /** Its place in the module freed. */
+    close(): void;
+    /** What it holds, as of its last request here or its last run's end. */
+    get status(): LightStatus;
+    /** `task` begun at the host's clock `now`, the time since 1970 in milliseconds (specs/58-node-interface.md §5.7):
+     * its run's first step — a request to carry, a rest, or its result at once. */
+    start<T>(task: Task, now: number): Step<T>;
+    /** The run's next step, at the host's clock `now`: `reply` is the reply to the request it asked last — JSON-RPC's
+     * object, or its text —, `null` where none came or after a rest, `false` where the host has no node of the kind
+     * and place asked. */
+    step<T>(run: number, now: number, reply: unknown): Step<T>;
+    /** A run let go before its end. */
+    drop(run: number): void;
+    /** The forms of `keys`, as `state_records` asks them. */
+    keys(keys: KeyForm[]): Hex[];
+    /** A transaction signed by the account key whose secret is `secret`, zeroized in the module once used. */
+    sign(fields: Fields, secret: Hex): Made;
+    /** What each signer of `by`'s proof signs, in the proof's order, for signers that hold their keys elsewhere — a
+     * phone's secure hardware, a phrase's root, a signing device, which is given the transaction itself (`shown`) —,
+     * the gas the transaction is given, and what its call locks. With `judge`, what the network would make of the
+     * transaction too (`when`, `refused`): asked before anyone signs, so that a call one device's signature would only
+     * register is put to the quorum. */
+    message(fields: Fields, by: By, judge?: Judge): ToSign;
+    /** The transaction of `by`'s proof of `signatures`, in the proof's order, each checked against its signer's key. */
+    assemble(fields: Fields, by: By, signatures: Hex[]): Made;
+    /** The address and the data of an operation an account makes for itself. */
+    call(call: Call): CallData;
+    /**
+     * What the transaction of `envelope` is, read from its bytes alone: what someone shown a transaction holds its
+     * giver's word to — a payment's receiver, by the payer's card — before its receipt is asked for (`wait`).
+     * {@link Refused} `envelope` for what is no transaction of the network's, or is from no account.
+     */
+    envelope(envelope: Hex): Envelope;
+    /** The hash a pending action keeps of the call it registered, which its `execute` gives again whole. */
+    pendingCall(to: string, value: string, data?: Hex): Hex;
+    /** What a new phrase's first root — its key `publicKey` — signs to take `account` over. */
+    newRoot(account: string, publicKey: Hex, nextDigest: Hex): Hex;
+    /** The account of an Ed25519 key, in both written forms of its network. */
+    address(key: Hex): AddressForms;
+    /** The public key of the account key whose secret is `secret`, and its account in both written forms. */
+    key(secret: Hex): AddressForms & {
+        public: Hex;
+    };
+    /** An address in either written form, in both. */
+    readAddress(text: string): AddressForms;
+}

@@ -1,0 +1,345 @@
+// The command line on the Salarium network (src/app-publish.ts): a project read for publishing, the words it says,
+// and what it does where the chain cannot be asked — a relay given that cannot be one, relays that answer nothing
+// the chain's client takes — and the test network's faucet, whose answers are a node's own word. What the chain's
+// own code decides, and the order of a publish's steps, are tested with them (the server package's apps.test.mjs);
+// the whole of it against real nodes is the protocol repository's rehearsal.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CHAIN, chainModule, madePackage } from "@saltix/grain-server";
+import { KEEPING_SOON_DAYS, appNameOf, lintApp, publishedFindings, readAppProject, recordInManifest, saltOfWei } from "../dist/app-publish.js";
+import { makeBundle } from "../dist/bundle.js";
+import { connectJson } from "../dist/template.js";
+import { goldenVectors } from "../../../scripts/vectors.mjs";
+import { scratch } from "../../../scripts/scratch.mjs";
+import { gateway, tls } from "./gateway-helpers.mjs";
+
+const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
+const grain = (args, cwd) => new Promise((resolve) => {
+  execFile("node", [main, ...args], { cwd, timeout: 60_000 }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }));
+});
+const ICONS = goldenVectors("images-v1.json").images.filter((image) => image.kind === "grain_icon");
+const ICON = Buffer.from(ICONS.find((image) => image.width === 512).hex, "hex");
+/** An icon of before the standard: wallets take it with a warning, and the network keeps no such icon. */
+const OLD_ICON = ICONS.find((image) => image.width === 256);
+
+/** A page's project: grain.json as `grain init` writes one, public/ with a page, owner.key. */
+function project(manifest = {}) {
+  const dir = scratch("grain-chain-");
+  mkdirSync(join(dir, "public", "img"), { recursive: true });
+  writeFileSync(join(dir, "public", "index.html"), "<!doctype html><title>Notes</title>");
+  writeFileSync(join(dir, "public", "img", "a.txt"), "a");
+  writeFileSync(join(dir, "owner.key"), "61".repeat(32) + "\n", { mode: 0o600 });
+  writeFileSync(join(dir, ".gitignore"), "app.key\n*.key\n.grain/\n");
+  writeFileSync(join(dir, "grain.json"), JSON.stringify({
+    slug: "notes2026", version: 1, name: { en: "Notes", ru: "Заметки" }, description: { en: "A place for notes." }, icon: "00".repeat(32),
+    entry: { sealed: { bundle: "00".repeat(32), size: 0, sources: [], start: "index.html", connect: [] } }, permissions: 1, sponsor: null, min_host: 1,
+    ...manifest,
+  }, null, 2));
+  return dir;
+}
+
+test("an app's name on the network is its project's slug, of a name's form", () => {
+  for (const name of ["notes2026", "a", "my_app_1", "x".repeat(32)]) assert.equal(appNameOf({ slug: name }), name);
+  for (const slug of ["my-app", "Notes", "1notes", "notes_", "no__tes", "", "x".repeat(33), "заметки", undefined, 7]) {
+    assert.throws(() => appNameOf({ slug }), /is no name of the network: 1 to 32 of a-z, 0-9 and _, a letter first/, String(slug));
+  }
+});
+
+test("wei are said as SALT, exactly", () => {
+  assert.equal(saltOfWei(0n), "0");
+  assert.equal(saltOfWei(10n ** 19n), "10");
+  assert.equal(saltOfWei(10n ** 18n + 5n * 10n ** 17n), "1.5");
+  assert.equal(saltOfWei(3_255_208_333_333n * 30n), "0.00009765624999999");
+  assert.equal(saltOfWei(1n), "0.000000000000000001");
+});
+
+test("a project is read as it is published: its page sealed here, its icon the file the manifest names", () => {
+  const sealed = readAppProject(join(project(), "grain.json"));
+  assert.deepEqual([sealed.name, sealed.files, sealed.icon], ["notes2026", 2, undefined]);
+  assert.deepEqual(sealed.words.entry, { sealed: { start: "index.html", connect: [] } });
+  assert.deepEqual([sealed.words.name.ru, sealed.words.permissions, sealed.words.min_host], ["Заметки", 1, 1]);
+  // The bundle is the same bytes from the same files, whatever grain.json said of it before.
+  assert.deepEqual(readAppProject(join(project(), "grain.json")).bundle, sealed.bundle);
+  // An icon the manifest names is the project's icon.png, whole; one it names and the project lacks is said.
+  const iconed = project({ icon: "ab".repeat(32) });
+  assert.throws(() => readAppProject(join(iconed, "grain.json")), /names an icon and the project has no icon\.png/);
+  writeFileSync(join(iconed, "icon.png"), ICON);
+  assert.deepEqual(Buffer.from(readAppProject(join(iconed, "grain.json")).icon), ICON);
+  // A page at the developer's own origin and a chat keep no bundle.
+  const hosted = readAppProject(join(project({ entry: { hosted: { url: "https://notes.example.org/", origins: ["https://notes.example.org"] } } }), "grain.json"));
+  assert.deepEqual([hosted.bundle, hosted.words.entry], [undefined, { hosted: { url: "https://notes.example.org/", origins: ["https://notes.example.org"] } }]);
+  assert.deepEqual(readAppProject(join(project({ entry: { chat: {} } }), "grain.json")).words.entry, { chat: {} });
+  // What cannot be published is said before the network is asked.
+  assert.throws(() => readAppProject(join(project({ entry: { sealed: { start: "main.html" } } }), "grain.json")), /main\.html, is no file of public/);
+  assert.throws(() => readAppProject(join(project({ slug: "my-notes" }), "grain.json")), /is no name of the network/);
+  assert.throws(() => readAppProject(join(project({ entry: {} }), "grain.json")), /entry is sealed .*, hosted .* or chat/);
+});
+
+test("lint takes the network's own word with nothing asked of it: the package by the chain's code, and where the last publish from here left the project", async () => {
+  const dir = project();
+  const path = join(dir, "grain.json");
+  const network = `the test network ${CHAIN.genesis.slice(0, 16)}`;
+  // Nothing published from here: said with what is left, never "ready".
+  assert.deepEqual(await lintApp(path), { error: null, line: "@notes2026: no errors; not published from here yet; left: grain publish (grain doctor says what a first publish takes)" });
+  // connect.json still grain init's words: what to do about it, after the publish that is left.
+  writeFileSync(join(dir, "connect.json"), connectJson("notes2026", "Notes", false));
+  assert.equal((await lintApp(path)).line, "@notes2026: no errors; not published from here yet; left: grain publish (grain doctor says what a first publish takes); " +
+    "rewrite connect.json for this app (docs/agents/app.md: the Connect profile): it still holds grain init's words, which grain profile refuses");
+  rmSync(join(dir, "connect.json"));
+  // What grain publish keeps of the package the network took from here.
+  const read = readAppProject(path);
+  const pack = madePackage(await chainModule(), read.words, { bundle: read.bundle }).made.package;
+  const published = (state) => {
+    mkdirSync(join(dir, ".grain"), { recursive: true });
+    writeFileSync(join(dir, ".grain", "published.json"), JSON.stringify({
+      genesis: CHAIN.genesis, name: "notes2026", package: pack, version: 3, paid: 40, paid_until: Date.UTC(2027, 0, 11, 2), at: "2026-12-02T03:00:00.000Z", ...state,
+    }));
+  };
+  published({});
+  assert.equal((await lintApp(path)).line, `@notes2026: no errors; published from here as it is, v3 on ${network}, its keeping paid through 2027-01-11 ` +
+    "(grain doctor asks the chain now). A change to public/ or grain.json is its next version: grain publish");
+  // The page changed since, or grain.json's own words did: the next version is left, in doctor's words.
+  writeFileSync(join(dir, "public", "index.html"), "<!doctype html><title>Notes 2</title>");
+  const changed = `@notes2026: no errors; v3 was published from here on ${network}; left: public/ or grain.json changed since v3: grain publish sets v4`;
+  assert.equal((await lintApp(path)).line, changed);
+  writeFileSync(join(dir, "public", "index.html"), "<!doctype html><title>Notes</title>");
+  assert.match((await lintApp(path)).line, /published from here as it is, v3/);
+  const manifest = JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(path, JSON.stringify({ ...manifest, description: { en: "Another description." } }));
+  assert.equal((await lintApp(path)).line, changed);
+  writeFileSync(path, JSON.stringify(manifest));
+  // Another network's publish, or another app's, says nothing of this one.
+  published({ genesis: "00".repeat(32) });
+  assert.match((await lintApp(path)).line, /not published from here yet/);
+  published({ name: "notes2027" });
+  assert.match((await lintApp(path)).line, /not published from here yet/);
+  // What the network would not keep is an error by the name of the chain's own rule, and what the project lacks is
+  // said as publishing would say it.
+  for (const [manifest, pattern] of [
+    [{ entry: { chat: {} }, permissions: 1 }, /^package: the network would not keep this app: /],
+    [{ name: { en: "N".repeat(33) } }, /^package: the network would not keep this app: /],
+    [{ entry: { sealed: { start: "main.html" } } }, /main\.html, is no file of public/],
+    [{ icon: "ab".repeat(32) }, /names an icon and the project has no icon\.png/],
+  ]) {
+    const refused = await lintApp(join(project(manifest), "grain.json"));
+    assert.match(refused.error, pattern, JSON.stringify(manifest));
+    assert.equal(refused.line, undefined);
+  }
+  // The command line, in projects grain init made: an error where the chain's rule refuses what the manifest's own
+  // form allows, and the last line.
+  const old = scratch("grain-chain-");
+  assert.equal((await grain(["init", "--slug", "oldicon2026"], old)).code, 0);
+  assert.equal((await grain(["lint"], old)).code, 0, "a page as grain init makes it passes");
+  writeFileSync(join(old, "icon.png"), Buffer.from(OLD_ICON.hex, "hex"));
+  writeFileSync(join(old, "grain.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(old, "grain.json"), "utf8")), icon: OLD_ICON.hash }));
+  const refused = await grain(["lint"], old);
+  assert.equal(refused.code, 1, refused.stdout + refused.stderr);
+  assert.match(refused.stderr, /^error: package: the network would not keep this app: /m);
+  assert.equal(refused.stderr.match(/^error: /gm).length, 1, "the manifest's own form allows it: the chain's rule alone refuses");
+  assert.doesNotMatch(refused.stdout, /no errors/);
+  assert.match(readFileSync(join(old, ".grain", "log.jsonl"), "utf8"), /"step":"lint","outcome":"refused","reason":"package"/);
+  const page = scratch("grain-chain-");
+  assert.equal((await grain(["init", "--slug", "pagenotes26"], page)).code, 0);
+  const made = readAppProject(join(page, "grain.json"));
+  mkdirSync(join(page, ".grain"), { recursive: true });
+  writeFileSync(join(page, ".grain", "published.json"), JSON.stringify({
+    genesis: CHAIN.genesis, name: "pagenotes26", version: 1, paid: 40, paid_until: Date.UTC(2027, 0, 11, 2), at: "2026-12-02T03:00:00.000Z",
+    package: madePackage(await chainModule(), made.words, { bundle: made.bundle }).made.package,
+  }));
+  const asIs = await grain(["lint"], page);
+  assert.equal(asIs.code, 0, asIs.stdout + asIs.stderr);
+  assert.match(asIs.stdout, /^@pagenotes26: no errors; published from here as it is, v1 on the test network [0-9a-f]{16}, its keeping paid through 2027-01-11 \(grain doctor asks the chain now\); left: rewrite connect\.json for this app/m);
+  writeFileSync(join(page, "public", "index.html"), readFileSync(join(page, "public", "index.html"), "utf8") + "<!-- changed -->\n");
+  const linted = await grain(["lint"], page);
+  assert.equal(linted.code, 0, linted.stdout + linted.stderr);
+  assert.match(linted.stdout, /^@pagenotes26: no errors; v1 was published from here on the test network [0-9a-f]{16}; left: public\/ or grain\.json changed since v1: grain publish sets v2; rewrite connect\.json for this app/m);
+  assert.doesNotMatch(linted.stdout, /ready to|registry|registering/);
+});
+
+test("grain.json says what was published: the version the chain counts and the bundle's hash and size, as grain bundle writes them", async () => {
+  const dir = project();
+  const path = join(dir, "grain.json");
+  const before = JSON.parse(readFileSync(path, "utf8"));
+  const sealed = readAppProject(path).sealed;
+  assert.deepEqual([sealed.hash, sealed.size], [makeBundle(join(dir, "public")).hash, sealed.zip.length]);
+  recordInManifest(path, 4, sealed);
+  const after = JSON.parse(readFileSync(path, "utf8"));
+  // Nothing else of the manifest moved: its words, where it starts, what it may reach.
+  assert.deepEqual(after, { ...before, version: 4, entry: { sealed: { ...before.entry.sealed, bundle: sealed.hash, size: sealed.size } } });
+  // What grain bundle would write of the same files is what stands: a CI that rebuilds it finds the file unchanged.
+  const text = readFileSync(path, "utf8");
+  assert.equal((await grain(["bundle"], dir)).code, 0);
+  assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), after);
+  // Written only where it differs: a file that says it already is left as its author laid it out.
+  const compact = JSON.stringify(after);
+  writeFileSync(path, compact);
+  recordInManifest(path, 4, sealed);
+  assert.equal(readFileSync(path, "utf8"), compact);
+  recordInManifest(path, 5, sealed);
+  assert.notEqual(readFileSync(path, "utf8"), compact);
+  assert.notEqual(text, compact);
+  // A signed manifest's file keeps its form; a hosted page and a chat name no bundle.
+  writeFileSync(path, JSON.stringify({ manifest: before, signature: "ab" }));
+  recordInManifest(path, 5, sealed);
+  const signed = JSON.parse(readFileSync(path, "utf8"));
+  assert.deepEqual([signed.signature, signed.manifest.version, signed.manifest.entry.sealed.bundle], ["ab", 5, sealed.hash]);
+  const chat = join(project({ entry: { chat: {} } }), "grain.json");
+  recordInManifest(chat, 2, undefined);
+  assert.deepEqual([JSON.parse(readFileSync(chat, "utf8")).version, JSON.parse(readFileSync(chat, "utf8")).entry], [2, { chat: {} }]);
+});
+
+test("doctor calls an app published only where it is paid for and every keeper holds it, and says while there is time that its keeping runs out", () => {
+  const app = (left, keepers) => publishedFindings({ name: "notes2026", version: 3, left, until: "2027-01-11", keepers });
+  const all = { keepers: 8, of: 8 };
+  // Paid well ahead and held by all: published, nothing to do.
+  assert.deepEqual(app(30, all), [{ ok: true, what: "publish", detail: "published: @notes2026 v3, 8 of 8 keepers hold it, kept through 2027-01-11" }]);
+  assert.deepEqual(app(KEEPING_SOON_DAYS + 1, all).map((f) => f.ok), [true]);
+  // Within a week of its last paid day: published still, and something to do — paying for it, which anyone may.
+  assert.equal(KEEPING_SOON_DAYS, 7);
+  for (const left of [7, 2, 1]) {
+    const [held, keeping] = app(left, all);
+    assert.equal(held.ok, true);
+    assert.deepEqual([keeping.ok, keeping.waiting, keeping.what, keeping.next], [false, undefined, "keeping", "grain fund (30 days more; anyone may pay)"]);
+    assert.equal(keeping.detail, `@notes2026's keeping is paid through 2027-01-11: ${left} day${left === 1 ? "" : "s"} more`);
+  }
+  // Past it: never "published" — the nodes keep it a week longer, and paying is what is left.
+  for (const left of [0, -3]) {
+    const found = app(left, all);
+    assert.deepEqual(found.map((f) => [f.ok, f.what, f.next]), [[false, "keeping", "grain fund (30 days more; anyone may pay)"]]);
+    assert.match(found[0].detail, /its paid days ended on 2027-01-11 — the nodes keep it a week longer, and then let it go/);
+  }
+  // Bytes not at every keeper yet is a wait; a relay that does not say, something to do; none of the two is "published".
+  const [some] = app(30, { keepers: 3, of: 8 });
+  assert.deepEqual([some.ok, some.waiting, some.next], [false, true, "grain publish (it brings the bytes anew and waits for the keepers)"]);
+  assert.match(some.detail, /3 of its 8 keepers hold its bytes so far/);
+  const [unknown] = app(30, null);
+  assert.deepEqual([unknown.ok, unknown.waiting], [false, false]);
+  assert.deepEqual(app(30, { keepers: 0, of: 0 })[0].ok, false, "a network that places it nowhere holds it nowhere");
+  // Both at once: the wait is said, and what is to do is the keeping.
+  assert.deepEqual(app(3, { keepers: 3, of: 8 }).map((f) => [f.what, f.ok, f.waiting ?? false]), [["publish", false, true], ["keeping", false, false]]);
+});
+
+test("misuse and what a project lacks are said before any relay is asked", async () => {
+  const dir = project();
+  for (const [args, code, pattern] of [
+    [["publish", "--days", "0"], 2, /--days N: the days of keeping to leave paid, 1 or more/],
+    [["publish", "--timeout", "soon"], 2, /--timeout S/],
+    [["publish", "--wallet"], 2, /takes no --wallet/],
+    [["show", "--slug", "My-App"], 2, /"My-App" is no name of the network/],
+    [["fund", "--days", "0"], 2, /--days N: the days of keeping to pay for, 1 or more/],
+    [["fund", "--days", "a year"], 2, /--days N/],
+    [["fund", "--days"], 2, /--days N/],
+    [["fund", "--slug"], 2, /--slug S: a name of the network/],
+    [["show", "--slug"], 2, /--slug S: a name of the network/],
+    [["fund", "--slug", "My-App"], 2, /"My-App" is no name of the network/],
+    [["fund", "--no-buy"], 2, /takes no --no-buy/],
+    [["fund", "--relay", "wss://10.0.0.1:30335/"], 78, /relay 1 given/],
+    [["publish", "--relay", "wss://10.0.0.1:30335/"], 78, /relay 1 given: not wss:\/\/host:port\/#<the SHA-256 of its certificate, 64 hex>/],
+    [["faucet", "--relay", "SALARIUM-RELAY:x"], 78, /relay 1 given/],
+  ]) {
+    const r = await grain(args, dir);
+    assert.equal(r.code, code, `${args.join(" ")}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, pattern, args.join(" "));
+  }
+  assert.match(readFileSync(join(dir, ".grain", "log.jsonl"), "utf8"), /"reason":"relay_given_form"/);
+  // No key file: who signs is said, and nothing was asked of the network.
+  const keyless = project();
+  writeFileSync(join(keyless, "owner.key"), "");
+  const none = await grain(["publish", "--key", "missing.key"], keyless);
+  assert.equal(none.code, 1);
+  assert.match(none.stderr, /missing\.key: no key file\. Publishing is signed by the key of the account that will own the app/);
+  assert.ok(!existsSync(join(keyless, ".grain", "published.json")));
+  // Paying for an app's keeping is signed by the account that pays: no key file, nobody asked.
+  const unpaid = await grain(["fund", "--slug", "notes2026", "--key", "missing.key"], keyless);
+  assert.equal(unpaid.code, 1);
+  assert.match(unpaid.stderr, /missing\.key: no key file\. An app's keeping is paid for by the account whose key file signs/);
+});
+
+test("relays that answer nothing the chain's client takes: said in words with no address, and nothing is sent", tls, async (t) => {
+  // A relay of something else: it answers every question of the chain with an error.
+  const g = await gateway({ answer: () => ({ error: { code: -32601, message: "not served here" } }) });
+  t.after(() => g.close());
+  const dir = project();
+  for (const args of [["publish", "--key", "owner.key", "--relay", g.relay], ["show", "--relay", g.relay], ["doctor", "--relay", g.relay]]) {
+    const r = await grain(args, dir);
+    const said = `${r.stdout}${r.stderr}`;
+    assert.equal(r.code, args[0] === "doctor" ? 75 : 1, `${args.join(" ")}: ${said}`);
+    assert.ok(!said.includes("127.0.0.1"), `${args[0]} names no relay's address: ${said}`);
+    assert.match(said, /relay|network/);
+  }
+  // Nothing but reads of the chain was asked: no transaction was submitted, no blob put.
+  assert.ok(g.asked.length > 0);
+  assert.ok(g.asked.every((a) => a.path === "POST /rpc" && !/submit|faucet/.test(a.method)), JSON.stringify(g.asked.map((a) => a.method)));
+  assert.ok(!readFileSync(join(dir, ".grain", "log.jsonl"), "utf8").includes("127.0.0.1"), "no relay's address in the log");
+  // A relay that shows another certificate than its pin is sent nothing at all.
+  g.asked.length = 0;
+  const wrong = await grain(["show", "--relay", `${g.url}#${"ab".repeat(32)}`], dir);
+  assert.equal(wrong.code, 1);
+  assert.match(wrong.stderr, /no relay of the network answered/);
+  assert.deepEqual(g.asked, []);
+});
+
+test("grain faucet asks the node that keeps the purse, and says a grant or a refusal in words", tls, async (t) => {
+  // Two relays: the first's node keeps no purse, the second's does.
+  const status = { network: "testnet", height: 7 };
+  const plain = await gateway({ answer: (method) => (method === "node_status" ? { result: status } : { error: { code: -32601, message: "no" } }) });
+  let answer = { granted: { envelope: "0x53", amount: (100n * 10n ** 18n).toString() } };
+  const purse = await gateway({
+    answer: (method) => method === "node_status" ? { result: { ...status, faucet: { address: "tsalt1qpurse", amount: "1", every_ms: 3_600_000 } } }
+      : method === "faucet_request" ? { result: answer } : { error: { code: -32601, message: "no" } },
+  });
+  t.after(() => { plain.close(); purse.close(); });
+  const dir = project();
+  const relays = ["--relay", plain.relay, "--relay", purse.relay];
+  const granted = await grain(["faucet", ...relays], dir);
+  assert.equal(granted.code, 0, granted.stderr);
+  assert.match(granted.stdout, /^100 SALT granted to tsalt1q[a-z0-9]+: in the account within a few seconds \(grain faucet --wait waits for it\)$/m);
+  // The purse's node alone was asked for the grant, for the key file's account.
+  assert.deepEqual(plain.asked.map((a) => a.method), ["node_status"]);
+  assert.deepEqual(purse.asked.map((a) => a.method), ["node_status", "faucet_request"]);
+  const address = purse.asked[1].params.address;
+  assert.match(address, /^tsalt1q/);
+  assert.ok(granted.stdout.includes(address));
+  // An address named is the one asked for.
+  await grain(["faucet", "--address", "tsalt1qsomeoneelse", ...relays], dir);
+  assert.equal(purse.asked.at(-1).params.address, "tsalt1qsomeoneelse");
+  // A refusal in words, with when to ask again where waiting helps.
+  for (const [refused, words] of [
+    [{ reason: "too_soon", retry_ms: 1_500_000 }, /granted this address, or this computer's network, within the hour: ask again in 25 minutes/],
+    [{ reason: "too_soon", retry_ms: 900 }, /ask again in 1 seconds/],
+    [{ reason: "empty" }, /the faucet's purse is empty: its keeper fills it again/],
+    [{ reason: "self" }, /the faucet refused \(self\)/],
+  ]) {
+    answer = { refused };
+    const r = await grain(["faucet", ...relays], dir);
+    assert.equal(r.code, 1, JSON.stringify(refused));
+    assert.match(r.stdout, words);
+  }
+  // No relay's node keeps a purse: said, exit 1.
+  const none = await grain(["faucet", "--relay", plain.relay], dir);
+  assert.equal(none.code, 1);
+  assert.match(none.stdout, /no relay of the test network [0-9a-f]{16} that answered keeps a faucet now/);
+  // Nothing of it names a relay's address, in what is said or logged.
+  assert.ok(!`${granted.stdout}${none.stdout}${readFileSync(join(dir, ".grain", "log.jsonl"), "utf8")}`.includes("127.0.0.1"));
+});
+
+test("a slug is one thing to every part of the SDK: the page's own rule is the server's", async () => {
+  const { slugOk } = await import("@saltix/grain-server");
+  const { slugLink } = await import("@saltix/grain");
+  const linked = (slug) => {
+    try {
+      return slugLink(slug) === `salt:grain/${slug}`;
+    } catch {
+      return false;
+    }
+  };
+  const samples = ["a", "go", "chess", "my_app", "chess-bot", "9lives", "9x", "a-", "-a", "_a", "a_", "a__b", "Chess", "", "x".repeat(32), "x".repeat(33),
+    "x".repeat(31) + "_", "ab-", "a-b", "1", "12", "123", "a1", "заметки", "a b", "a.b"];
+  for (const slug of samples) assert.equal(linked(slug), slugOk(slug), JSON.stringify(slug));
+  assert.ok(samples.filter(slugOk).length >= 8 && samples.filter((slug) => !slugOk(slug)).length >= 8);
+  for (const not of [undefined, null, 7, {}]) assert.equal(slugOk(not), false);
+});

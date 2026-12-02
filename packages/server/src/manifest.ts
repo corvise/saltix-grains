@@ -3,6 +3,7 @@ import { Reader, Writer, derive, fromHex, toHex } from "./bytes.js";
 import { type DeviceKey, deviceKeyOf, readDeviceKey, verifyByDeviceKey, writeDeviceKey } from "./keys.js";
 import { MAX_NETWORK_BUNDLE_BYTES } from "./named.js";
 import { ID_BYTES } from "./address.js";
+import { slugOk } from "./handle.js";
 
 export const PERMISSIONS = {
   storage: 1,
@@ -156,7 +157,7 @@ export const NETWORK_BUNDLES = 2;
  * before `NETWORK_BUNDLES` refuses a sealed manifest without a source (`sources`).
  */
 export function manifestProblem(m: Manifest, dev = false, protocol = NETWORK_BUNDLES): string | null {
-  if (!/^[a-z0-9][a-z0-9-]{2,31}$/.test(m.slug)) return "slug";
+  if (!slugOk(m.slug)) return "slug";
   if (!Number.isInteger(m.version) || m.version < 1 || m.version > 0xffffffff) return "version";
   if (typeof m.owner !== "string" || !/^[0-9a-f]{40}$/.test(m.owner)) return "owner";
   if (deviceKeyOf(m.owner_key) === null) return "owner_key";

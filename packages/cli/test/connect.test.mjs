@@ -408,27 +408,6 @@ test("grain profile without a key: a QR code and the link for the owner's Saltix
   node.close();
 });
 
-test("grain show checks the registry's profile as a wallet does", async () => {
-  const dir = project();
-  const p = signProfile(profileOfProject(connectOf(dir), ownerId, 2), secret);
-  const node = await fakeNode({ grain: {}, profile: p });
-  const shown = await run(["show", "--slug", "dice", "--node", node.url], dir);
-  // A summary first, in words; the record as JSON only with --json.
-  assert.match(shown.stdout, /^dice on devnet 5a5a5a5a5a5a5a5a: v1, public\n {2}owner {4}dsalt1\S+\n/);
-  assert.match(shown.stdout, /^ {2}profile {2}Connect profile revision 2: "A counter that follows you to every phone" \(en, ru\); it checks$/m);
-  assert.match(shown.stdout, /^grain show --slug dice --json prints the registry's whole record$/m);
-  assert.doesNotMatch(shown.stdout, /^\{/m);
-  const json = await run(["show", "--slug", "dice", "--json", "--node", node.url], dir);
-  assert.equal(json.code, 0, json.stderr);
-  assert.equal(JSON.parse(json.stdout).profile.profile.revision, 2, "only the record on stdout");
-  node.state.grain = { owner: "77".repeat(20) };
-  assert.match((await run(["show", "--slug", "dice", "--node", node.url], dir)).stdout, /a wallet refuses it: owner/);
-  node.state.grain = {};
-  node.state.profile = null;
-  assert.match((await run(["show", "--slug", "dice", "--node", node.url], dir)).stdout, /^ {2}profile {2}none: grain profile sets it from connect\.json$/m);
-  node.close();
-});
-
 test("grain connect-profile: a website's profile signed by its operator, for /.well-known/salarium-connect", async () => {
   const dir = scratch("grain-site-");
   writeFileSync(join(dir, "site.key"), "64".repeat(32) + "\n", { mode: 0o600 });

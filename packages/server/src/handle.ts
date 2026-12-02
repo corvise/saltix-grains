@@ -26,6 +26,19 @@ export function parseHandle(typed: string): Handle | null {
   return handleProblem(handle) === null ? handle : null;
 }
 
+/**
+ * Whether `slug` names an app: a name of the network — an app's slug is its name on the Salarium chain, which people
+ * open as `@slug` — or a slug of the registry's form before it (3 to 32 of `a-z`, `0-9` and `-`), which the formats of
+ * the network before carry until they move. The one rule every module that reads a slug goes by; the page's own
+ * (`@saltix/grain`'s `slugLink`, which imports nothing) is held to it by a test.
+ */
+export function slugOk(slug: unknown): slug is string {
+  return typeof slug === "string" && (/^[a-z0-9][a-z0-9-]{2,31}$/.test(slug) || handleProblem({ name: slug }) === null);
+}
+
+/** What a slug's refusal says of its form. */
+export const SLUG_FORM = "a name of the network (1 to 32 of a-z, 0-9 and _, a letter first), or 3 to 32 of [a-z0-9-]";
+
 /** How wallets write it: `@anna`. */
 export const displayHandle = (h: Handle): string => `@${h.name}`;
 

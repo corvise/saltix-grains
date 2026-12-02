@@ -22,7 +22,7 @@ test("asking for help runs nothing: no words, help, --help and -h anywhere", () 
   assert.equal(parse([]).command, "help");
   assert.deepEqual([parse(["help"]).command, parse(["help"]).topic], ["help", undefined]);
   assert.deepEqual([parse(["--help"]).command, parse(["-h", "init"]).topic], ["help", "init"]);
-  for (const words of [["init", "--help"], ["init", "dice", "-h"], ["publish", "--node", "http://n", "--help"], ["help", "publish"]]) {
+  for (const words of [["init", "--help"], ["init", "dice", "-h"], ["publish", "--key", "owner.key", "--help"], ["help", "publish"]]) {
     const p = parse(words);
     assert.equal(p.command, "help", words.join(" "));
     assert.equal(p.topic, words[0] === "help" ? words[1] : words[0]);
@@ -35,7 +35,7 @@ test("a switch never takes the next word, and a value comes either way", () => {
   assert.deepEqual(p.positional, ["coach"], "init --chat coach makes coach, a chat-only grain");
   assert.equal(p.flags.get("chat"), true);
   assert.equal(p.flags.get("name"), "Coach");
-  assert.equal(parse(["show", "--slug=dice", "--node=http://127.0.0.1:30334/?a=b"]).flags.get("node"), "http://127.0.0.1:30334/?a=b");
+  assert.equal(parse(["status", "--json", "--node=http://127.0.0.1:30334/?a=b"]).flags.get("node"), "http://127.0.0.1:30334/?a=b");
   assert.equal(parse(["show", "--slug="]).flags.get("slug"), "", "an empty value is a value");
   assert.equal(parse(["show", "--slug"]).flags.get("slug"), true, "no value: the command says it needs one");
   const c = parse(["configure", "--server", "a.key", "--server=b.key", "--slug", "dice"]);
@@ -51,9 +51,14 @@ test("a flag a command does not take, a switch given a value and an unknown comm
   assert.throws(() => parse(["init", "--chat=yes"]), (e) => e instanceof UsageError && /switch/.test(e.message));
   assert.throws(() => parse(["frob"]), (e) => e instanceof UsageError && /no command "frob"/.test(e.message));
   // Each command's own flags: the owner's calls take what a signed call takes, and how to wait for Saltix.
-  for (const call of ["configure", "access", "bind", "publish"]) {
+  for (const call of ["configure", "access", "bind"]) {
     for (const f of ["node", "key", "wallet", "wait", "timeout", "genesis", "fee", "valid-for"]) assert.ok(FLAGS[call].includes(f), `${call} --${f}`);
   }
+  // Publishing is of the chain: its key file, its days and its wait — no node of the developer's, and no flag of a
+  // network to choose, since a release of the SDK is of one.
+  assert.deepEqual([...FLAGS.publish].sort(), ["days", "key", "manifest", "no-buy", "relay", "timeout"]);
+  assert.throws(() => parse(["publish", "--node", "http://127.0.0.1:30334"]), /takes no --node/);
+  assert.throws(() => parse(["publish", "--wallet"]), /takes no --wallet/);
   assert.throws(() => parse(["show", "--key", "owner.key"]), /takes no --key/, "show signs nothing");
 });
 
@@ -68,7 +73,8 @@ test("the help names every command, and every flag a command's help names is one
       if (other !== command && !other.startsWith(command) && !command.startsWith(other)) assert.ok(!part.includes(`  grain ${other} `), `${command}'s help is its own`);
     }
   }
-  assert.match(helpFor(HELP, "publish"), /owner's calls/);
+  assert.match(helpFor(HELP, "configure"), /owner's calls/);
+  assert.doesNotMatch(helpFor(HELP, "publish"), /owner's calls/, "publishing is signed by the key file that owns the name");
   assert.doesNotMatch(helpFor(HELP, "lint"), /owner's calls/);
   assert.doesNotMatch(helpFor(HELP, "show"), /--manifest F/, "a note on flags the command does not take is left out");
   assert.equal(helpFor(HELP, "frob"), null);

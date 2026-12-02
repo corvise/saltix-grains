@@ -4,15 +4,16 @@
   "description": "SDKs and tools for grains, apps that open inside Saltix wallets (Saltix 12-grains, docs/protocol/grains.md)",
   "license": "MIT",
   "workspaces": [
+    "vendor/salarium-client",
     "packages/grain",
     "packages/server",
     "packages/connect",
     "packages/cli"
   ],
   "scripts": {
-    "build": "npm run build --workspaces && npm run build:simulator",
+    "build": "npm run build --workspaces --if-present && npm run build:simulator",
     "build:simulator": "tsc -p simulator/tsconfig.json && esbuild simulator/simulator.ts --bundle --format=esm --outfile=simulator/dist/simulator.js",
-    "test": "npm run build && npm test --workspaces",
+    "test": "npm run build && node scripts/check-chain-client.mjs && npm test --workspaces --if-present",
     "dev": "npm run build && node scripts/dev.mjs",
     "example": "npm run build --workspace packages/server && node examples/hello-grain/server.mjs",
     "support-agent": "npm run build --workspace packages/server && node examples/support-agent/server.mjs",

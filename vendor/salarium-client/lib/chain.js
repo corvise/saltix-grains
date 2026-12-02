@@ -1,0 +1,181 @@
+/**
+ * The chain as an app reads and writes it, through nodes it does not trust (specs/58-node-interface.md §1, §5.7): every
+ * answer it acts on checked by its `Light`. What it asks, and in which order, is the client's own — the module's runs
+ * (the crate salarium-client's `drive`) —: this class is their host. It carries each request a run asks to the node it
+ * names, rests where the run rests, and gives back each reply; it holds no rule of its own.
+ *
+ * - `startAt(height, hash)`: the client started at the checkpoint its release carries — an epoch's last block —,
+ *   where it is behind it: the newer of that and what it saved is where it goes on from.
+ * - `sync()`: the newest header the node shows, checked — the passages to its epoch first.
+ * - `records(keys)`, `account(address)`: what the state holds, proven under a header no older than any it checked.
+ * - `zone(name, label, answer)`: a relay's answer of what stands under a name, read against the name's record
+ *   and the chain's clock, proven.
+ * - `signer(account, key)`: whether a key speaks for an account to a site that signs it in — a login's signer, a
+ *   site's profile's key — by the account's record and the chain's clock, proven.
+ * - `send(envelope)`: a transaction to its sender's homes, as S2 §11.7's taker sends it.
+ * - `wait(envelope)`: until a block applied it — its receipt checked under the header above — or it can no longer be
+ *   applied, which its sender's record settles, never a node's word.
+ * - `app(name)`: what a name names, whole and checked — its record and the chain's clock proven, its manifest, icon,
+ *   bundle and documents asked of the `relay` it reads through, each held to what names it.
+ *
+ * **A client that slept** (§5.7): where its clock is further from the newest header it holds than the network trusts
+ * a start for, each leg of its way on — an answer's passages, or a header — is its own only once two other relays
+ * show the leg's end, the header its list is proven under, one of them a relay the release pins: `pins` and
+ * `witnesses`, which its host names. A witness whose own history is certified and another ends the task `disputed`,
+ * and every task after it: `light.status.disputed` holds the two headers the histories part at. `now` must be the
+ * time since 1970; a host that cannot tell that its clock is set passes the time since its own start, and every
+ * start is old.
+ *
+ * A task that comes to no result throws `Refused`, by the name of what stopped it: a check's (`certificate`,
+ * `records`, …), `network`, `no_answer`, `timeout`, `outside`, `answer`, `node`, `envelope`, `witnesses`, `disputed`;
+ * of an app's, a check of its bytes (`manifest_hash`, `piece`, `bundle`, `document`, …), `missing`, `unserved`.
+ */
+import { Light } from "./light.js";
+export class Chain {
+    light;
+    node;
+    #homes;
+    #pins;
+    #witnesses;
+    #relay;
+    #now;
+    #rest;
+    constructor(light, options) {
+        this.light = light;
+        this.node = options.node;
+        this.#homes = options.homes ?? new Map();
+        this.#pins = options.pins ?? [];
+        this.#witnesses = options.witnesses ?? [];
+        this.#relay = options.relay;
+        this.#now = options.now ?? Date.now;
+        this.#rest = options.rest ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    }
+    /** A chain from the genesis, or from what it saved before on that network. */
+    static open(options) {
+        const light = options.saved === undefined
+            ? Light.fromGenesis(options.module, options.genesis)
+            : Light.restore(options.module, options.genesis, options.saved);
+        return new Chain(light, options);
+    }
+    /** What it keeps across a start. */
+    save() {
+        return this.light.save();
+    }
+    /** The client started at a checkpoint its host trusts — its release's (specs/58-node-interface.md §5.7): an
+     * epoch's last block, by its height and hash. One behind it asks the node for the passage that block ends, holds
+     * it to the hash and goes on from there, whatever it held — a dispute among it —; one that is not keeps what it
+     * holds, and nothing is asked. `outside`, where the node keeps no passage of it: another node is asked. */
+    startAt(height, hash) {
+        return this.#run({ checkpoint: { height, hash } });
+    }
+    /** The newest header the node shows, checked: the one the client then holds as its newest. */
+    sync() {
+        return this.#run("sync");
+    }
+    /** `keys`' records, each proven under the header the answer names — one of height `from` at the least, where it
+     * is given: the height a relay's `account` frame told (09-relay §13.4), whose header proves the account's record
+     * as it stands. A node behind it is asked again. */
+    records(keys, from) {
+        return this.#run({ records: from === undefined ? { keys } : { keys, from } });
+    }
+    /** What stands at `label.name` (specs/59-zones.md §6): `answer` is the `zone` frame a relay answered
+     * `zone_get {name, label}` with, as it came; the name's record and the chain's clock are proven under one header,
+     * and the answer read against them by the one rule every reader goes by. `holds` is the highest count the host
+     * took for this naming of the zone's key and this label, where it took one. */
+    zone(name, label, answer, holds) {
+        return this.#run({ zone: holds === undefined ? { name, label, answer } : { name, label, answer, holds } });
+    }
+    /** Whether `key` speaks for `account` to a site that signs it in (specs/19-connect.md §5 rule 5): the account's
+     * record and the chain's clock proven under one header, and the key judged against them by the one rule every
+     * verifier asks — an established phone of the account, not being removed, no dispute lasting. A key that makes
+     * the account as a key's account's does is answered at once, and no node is asked. */
+    signer(account, key) {
+        return this.#run({ signer: { account, key } });
+    }
+    /** An account's record, proven — `null` where the address holds nothing —, under a header of height `from` at the
+     * least where it is given. */
+    async account(address, from) {
+        const [record] = (await this.records([{ address }], from)).records;
+        const shown = record?.record;
+        return shown?.account ?? null;
+    }
+    /** The transaction of `envelope` — one `Light` made — sent: held by a node's intake, or refused by a rule every node
+     * holds, with the node that said so. */
+    send(envelope) {
+        return this.#run({ send: { envelope } });
+    }
+    /** Until the transaction of `envelope` is settled, for a minute unless `forMs` says otherwise: applied, its receipt
+     * checked; its nonce used; expired; or pending still, with the node's last word of a block that left it out. */
+    wait(envelope, options = {}) {
+        return this.#run({ wait: { envelope, for_ms: options.forMs ?? 60_000, ago: options.agoMs ?? 0 } });
+    }
+    /** What `name` names, whole and checked (specs/58-node-interface.md §5.7): its record and the chain's clock proven;
+     * of the app it names paid for by the day, what `holds` does not hold asked of the relay it reads through — the
+     * manifest, held to the record's package; the icon and the bundle, each piece held to its blob's hash and each blob
+     * to its form; the documents of `kinds`, each held to the manifest's key —; a blob's bytes base64 (`fromBase64`). A
+     * record naming no app paid for by the day asks nothing more. */
+    app(name, options = {}) {
+        return this.#run({
+            app: {
+                name,
+                ...(options.holds === undefined ? {} : { holds: options.holds }),
+                ...(options.kinds === undefined ? {} : { kinds: options.kinds }),
+                ...(options.forMs === undefined ? {} : { for_ms: options.forMs }),
+            },
+        });
+    }
+    /** `task` carried to its end: each request to the node it names, each rest waited, each reply given back. */
+    async #run(task) {
+        let step = this.light.start(task, this.#now());
+        for (;;) {
+            if ("done" in step) {
+                return step.done;
+            }
+            const run = step.run;
+            let reply = null;
+            try {
+                if ("rest" in step) {
+                    await this.#rest(step.rest);
+                }
+                else {
+                    reply = await this.#carried(step.ask);
+                }
+            }
+            catch (error) {
+                // The host's own failure, not the task's: the run is let go.
+                this.light.drop(run);
+                throw error;
+            }
+            step = this.light.step(run, this.#now(), reply);
+        }
+    }
+    /** `ask` posted to its node, or a relay's path asked of the relay it reads through: the reply; `null` where none
+     * came; `false` where it has no such node. */
+    async #carried(ask) {
+        if (ask.node === "relay") {
+            if (this.#relay === undefined) {
+                return false;
+            }
+            try {
+                return await this.#relay.get(ask.request.get);
+            }
+            catch {
+                return null;
+            }
+        }
+        const node = ask.node === "reader"
+            ? this.node
+            : "home" in ask.node
+                ? this.#homes.get(ask.node.home)
+                : (ask.node.witness.pin ? this.#pins : this.#witnesses)[ask.node.witness.place];
+        if (node === undefined) {
+            return false;
+        }
+        try {
+            return await node.post(ask.request);
+        }
+        catch {
+            return null;
+        }
+    }
+}

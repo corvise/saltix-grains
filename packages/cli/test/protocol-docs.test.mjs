@@ -96,7 +96,9 @@ test("every link between the repository's pages reaches a file, and its anchor a
 
 test("nothing links to the private repositories, nor sends a reader to the protocol's specs", () => {
   // The vectors are the protocol's bytes, copied unchanged: their `spec` fields name its documents as it names them.
-  for (const file of files.filter((f) => TEXT.test(f) && !(f.startsWith(join(root, "vectors")) && f.endsWith(".json")))) {
+  // So does the chain's client, the chain's own package carried built (vendor/salarium-client, held to its SOURCE).
+  const carried = (f) => (f.startsWith(join(root, "vectors")) && f.endsWith(".json")) || f.startsWith(join(root, "vendor", "salarium-client"));
+  for (const file of files.filter((f) => TEXT.test(f) && !carried(f))) {
     const text = readFileSync(file, "utf8");
     const where = relative(root, file);
     // assert.ok, not doesNotMatch: a failure names the file and the words, not the whole file.
@@ -111,7 +113,7 @@ test("nothing links to the private repositories, nor sends a reader to the proto
 test("the protocol's pages each name the protocol commit they reflect, and the index lists them all", () => {
   const dir = join(root, "docs", "protocol");
   const pages = readdirSync(dir).filter((f) => f.endsWith(".md") && f !== "README.md").sort();
-  assert.deepEqual(pages, ["app-studio.md", "basics.md", "connect.md", "grain-chats.md", "grains.md", "images.md", "relays.md", "wallet-interface.md"]);
+  assert.deepEqual(pages, ["app-studio.md", "apps.md", "basics.md", "connect.md", "grain-chats.md", "grains.md", "images.md", "relays.md", "wallet-interface.md"]);
   const index = readFileSync(join(dir, "README.md"), "utf8");
   for (const page of pages) {
     const text = readFileSync(join(dir, page), "utf8");

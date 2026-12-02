@@ -1,16 +1,17 @@
 // No list of relays anywhere in the SDK (Saltix 41-transport §18, the owner's rule of 2026-11-04): a censor who reads the
-// package, its docs or its templates finds no relay's address. The release's entry points live obfuscated in entry.ts;
-// everything else is found when the SDK runs. In Saltix's repository the relays the apps' pins name
-// (deploy/net/relays) must not appear anywhere here in the clear, tests included.
+// package, its docs or its templates finds no relay's address. The release's entry points live obfuscated — the
+// Salarium chain's in chain-pins.ts, the old registry's in entry.ts —; everything else is found when the SDK runs. In
+// Saltix's repository the relays the apps' pins name (deploy/site/nginx/relays) must not appear anywhere here in the
+// clear, tests included, and the chain's entry points are those relays.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { entryPoints, endpointOf, publicHost } from "../dist/index.js";
+import { chainRelays, entryPoints, endpointOf, publicHost } from "../dist/index.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const DEPLOY_RELAYS = join(ROOT, "..", "deploy", "net", "relays", "README.md");
+const DEPLOY_RELAYS = join(ROOT, "..", "deploy", "site", "nginx", "relays", "README.md");
 const TEXT = /\.(ts|mjs|js|json|md|html|css|txt|sh|yml|yaml)$/;
 // vectors/: the protocol's golden bytes copied into the public mirror beside the packages (held to their source by
 // vectors/SOURCE), with the documentation addresses their cases use; not the SDK's text.
@@ -57,15 +58,33 @@ test("the entry points are in the package only obfuscated: no line of entry.ts r
   }
 });
 
+test("the chain's entry points are in the package only obfuscated, each a relay pinned by its certificate", () => {
+  const source = readFileSync(join(ROOT, "packages", "server", "src", "chain-pins.ts"), "utf8");
+  const relays = chainRelays();
+  assert.ok(relays.length >= 3, "the one read from, and an old start's witnesses");
+  for (const relay of relays) {
+    assert.match(relay.cert_sha256 ?? "", /^[0-9a-f]{64}$/, "a relay of the chain is trusted by its certificate alone");
+    assert.ok(!source.includes(new URL(relay.url).hostname), "the entry point's host is not in chain-pins.ts in the clear");
+    assert.ok(!source.includes(relay.cert_sha256), "nor its pin, which names it as well");
+  }
+  // The order is drawn anew at each start, so that no relay carries every tool's reads; the set is the release's.
+  const orders = new Set(Array.from({ length: 40 }, () => chainRelays().map((relay) => relay.url).join(" ")));
+  assert.ok(orders.size > 1, "one order every time");
+  assert.deepEqual([...new Set([...orders].flatMap((order) => order.split(" ")))].sort(), relays.map((relay) => relay.url).sort());
+});
+
 test("the relays the apps' pins name appear nowhere in the SDK in the clear, tests included", { skip: !existsSync(DEPLOY_RELAYS) && "outside Saltix's repository" }, () => {
-  const hosts = [...readFileSync(DEPLOY_RELAYS, "utf8").matchAll(/^\| `relay-\d\.crt` \| [^,]+, ([0-9.]+):\d+ \|/gm)].map((m) => m[1]);
-  assert.ok(hosts.length >= 1, "deploy/net/relays/README.md names its relays");
+  const rows = [...readFileSync(DEPLOY_RELAYS, "utf8").matchAll(/^\| `relay-\d\.crt` \| ([0-9.]+):(\d+) \| `([0-9a-f]{64})` \|$/gm)];
+  const hosts = rows.map((m) => m[1]);
+  assert.ok(hosts.length >= 3, "deploy/site/nginx/relays/README.md names its relays");
   const found = [];
   for (const f of files()) {
     const text = readFileSync(f.path, "utf8");
     for (const host of hosts) if (text.includes(host)) found.push(`${f.rel}: ${host}`);
   }
   assert.deepEqual(found, []);
-  // And the entry points are those relays (scripts/set-network.py --check holds their pins to the certificates).
-  assert.deepEqual(entryPoints("devnet").map((e) => new URL(endpointOf(e).url).hostname).sort(), [...hosts].sort());
+  // And the chain's entry points are those relays, each under the certificate the apps pin for it
+  // (scripts/set-chain-pins.py --check holds them to the app's pins).
+  const pinned = (list) => list.map(([host, port, pin]) => `${host}:${port}#${pin}`).sort();
+  assert.deepEqual(pinned(chainRelays().map((relay) => [new URL(relay.url).hostname, new URL(relay.url).port, relay.cert_sha256])), pinned(rows.map((m) => [m[1], m[2], m[3]])));
 });

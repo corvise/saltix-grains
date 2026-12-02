@@ -14,6 +14,7 @@ import { fromHex } from "./bytes.js";
 import type { ChatServer } from "./chat-server.js";
 import { newChallenge, verifyLogin } from "./login.js";
 import { type MemberProblem, type Rights, type SignedMemberProof, decodeSignedMemberProof } from "./member.js";
+import { SLUG_FORM, slugOk } from "./handle.js";
 
 /** How long a challenge waits for its sign-in: two minutes. */
 export const SIGN_IN_CHALLENGE_MS = 2 * 60_000;
@@ -86,7 +87,7 @@ export class SignIns {
   private readonly life: number;
 
   constructor(private readonly o: SignInOptions) {
-    if (!/^[a-z0-9][a-z0-9-]{2,31}$/.test(o.slug)) throw new TypeError("slug: 3 to 32 of [a-z0-9-], not starting with -");
+    if (!slugOk(o.slug)) throw new TypeError(`slug: ${SLUG_FORM}`);
     this.now = o.now ?? Date.now;
     this.life = o.challengeMs ?? SIGN_IN_CHALLENGE_MS;
   }

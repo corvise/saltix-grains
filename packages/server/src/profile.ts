@@ -18,6 +18,7 @@ import { handleProblem } from "./handle.js";
 import { inflateRaw } from "./inflate.js";
 import { type DeviceKey, deviceKeyOf, readDeviceKey, verifyByDeviceKey, verifyEd25519, writeDeviceKey } from "./keys.js";
 import { type AccountPolicy, keySpeaksFor, rootDigest } from "./keylog.js";
+import { slugOk } from "./handle.js";
 
 /** The domain of the message a profile's key signs. */
 export const PROFILE_DOMAIN = "Salarium connect profile v1";
@@ -183,7 +184,6 @@ export class ProfileError extends TypeError {
 
 // ── Texts, origins and links ─────────────────────────────────────────────────
 
-const SLUG = /^[a-z0-9][a-z0-9-]{2,31}$/;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 /** Lowercase hex of exactly `size` bytes. */
 const byteKey = (v: unknown, size: number): v is string => typeof v === "string" && new RegExp(`^[0-9a-f]{${2 * size}}$`).test(v);
@@ -507,7 +507,7 @@ export const profileMessage = (p: ConnectProfile): Uint8Array => derive(PROFILE_
 
 function subjectOk(s: unknown): boolean {
   if (!isObject(s)) return false;
-  if (isObject(s.grain)) return typeof s.grain.slug === "string" && SLUG.test(s.grain.slug);
+  if (isObject(s.grain)) return slugOk(s.grain.slug);
   if (isObject(s.site)) {
     const { origin, name, category } = s.site;
     return connectOriginOk(origin) && profileTextOk(name, 1, PROFILE_LIMITS.siteName, false) && integerIn(category, 0, PROFILE_LIMITS.category);

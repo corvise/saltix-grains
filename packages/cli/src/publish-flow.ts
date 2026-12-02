@@ -38,7 +38,6 @@ import {
   PROPOSAL_FILE, type Proposal, readProposal, writeProposal,
 } from "@saltix/grain-server";
 import { makeBundle, sealed, type Bundle } from "./bundle.js";
-import { TEMPLATE_NEXT, stillTemplate } from "./connect.js";
 import { ICON_FILES } from "./icon.js";
 import { type DevLog, GRAIN_DIR, grainDir } from "./devlog.js";
 import { ensureGitignore, terminalQr } from "./pair.js";
@@ -188,45 +187,6 @@ export const nextVersion = (held: number, ours: number): number => (held >= ours
 
 /** A page changed since the version the registry holds, in the words `grain lint` and `grain doctor` both use. */
 export const publicChanged = (held: number, next: number): string => `public/ changed since v${held}: grain publish seals v${next}`;
-
-/**
- * What `grain lint` says of a manifest it finds no error in: where the last `grain publish` here left it (`state`: not
- * published yet, published as it is here, or changed since the version the registry took), and what is left, in the
- * words `grain doctor` uses: `public/` or grain.json changed since (`grain publish seals v2`), `connect.json` still
- * `grain init`'s words, a first publish. Never "ready" while something is left. The registry itself is `grain doctor`'s
- * to ask: a lint reads nothing from the network.
- */
-export function readiness(m: Manifest, state: PublishState | null, dir: string): string {
-  const took = state && state.slug === m.slug && state.published_at ? state : null;
-  const left: string[] = [];
-  let where: string;
-  const bundle = "sealed" in m.entry ? m.entry.sealed.bundle : null;
-  if (took === null) {
-    where = "not published yet";
-    left.push("grain publish (grain doctor says what registering the slug takes)");
-  } else {
-    const on = `${took.network} ${took.genesis}`;
-    let built: string | null = bundle;
-    if (bundle !== null && existsSync(join(dir, "public"))) {
-      try {
-        built = makeBundle(join(dir, "public")).hash;
-      } catch {
-        built = null;
-      }
-    }
-    if (took.version === m.version && (bundle === null || (took.bundle === bundle && built === bundle))) {
-      where = `published on ${on} as it is here (the registry took it at ${took.published_at}; grain doctor asks the registry now)`;
-    } else {
-      where = `the registry took v${took.version} on ${on} at the last grain publish`;
-      const next = nextVersion(took.version, m.version);
-      left.push(bundle !== null && built !== took.bundle ? publicChanged(took.version, next) : `grain.json changed since v${took.version}: grain publish sends v${next}`);
-    }
-  }
-  if (stillTemplate(dir)) left.push(TEMPLATE_NEXT);
-  const head = `${m.slug} v${m.version}: no errors; ${where}`;
-  if (left.length > 0) return `${head}; left: ${left.join("; ")}`;
-  return `${head}. A change to ${bundle !== null ? "public/ or " : ""}grain.json: grain publish makes v${m.version + 1}`;
-}
 
 function writePublishState(dir: string, state: PublishState): void {
   grainDir(dir);

@@ -1,0 +1,153 @@
+/**
+ * A client that holds no state (specs/51-execution.md §15.4), in the module: an epoch's list, from the genesis or a
+ * checkpoint's block, and the headers it checked. A node's answers reach it one way alone — as the replies to what a
+ * task of its asked (`start`, `step`; specs/58-node-interface.md §5.7) —, each checked there by the chain's own
+ * code: a header by its certificate, a record by its proof under a header it checked, a transaction's result by its
+ * receipt's path under the next header. This class only names the module's requests, and holds no order of its own:
+ * `Chain` carries a task's.
+ */
+/** `0x` and the hex of `bytes`. */
+export function hexOf(bytes) {
+    let text = "0x";
+    for (const byte of bytes) {
+        text += byte.toString(16).padStart(2, "0");
+    }
+    return text;
+}
+/** The account of an Ed25519 key `key`, in both written forms of the network of `prefix` (`salt`, `tsalt`, `dsalt`). */
+export function addressOf(module, key, prefix) {
+    return module.call({ op: "address", key, prefix });
+}
+/** The public key of the account key whose secret is `secret` — zeroized in the module once used — and its account. */
+export function keyOf(module, secret, prefix) {
+    return module.call({ op: "key", secret, prefix });
+}
+/** An address in either written form of the network of `prefix`, in both. */
+export function readAddress(module, text, prefix) {
+    return module.call({ op: "read_address", text, prefix });
+}
+/**
+ * An app's package made of its parts (specs/54-apps.md §4), for whoever publishes one: the manifest of `form`'s words
+ * in its one encoding, the package's hash — what a name's record holds as its app —, the bytes a `setApp` declares
+ * for it at the least, and the core's blobs in the order they are brought through a relay (the manifest, the icon,
+ * the bundle). The icon's and the bundle's bytes are held to their forms as a keeper holds them; a package the
+ * nodes would refuse throws `Refused` with the name of the first rule it breaks.
+ */
+export function packageOf(module, form) {
+    return module.call({ op: "package", package: form });
+}
+export class Light {
+    #module;
+    #light;
+    #status;
+    constructor(module, opened) {
+        this.#module = module;
+        this.#light = opened.light;
+        this.#status = opened.status;
+    }
+    /** A client at epoch 0, from the genesis file's bytes: the genesis checked as a node opens it. */
+    static fromGenesis(module, genesis) {
+        return new Light(module, module.call({ op: "from_genesis", genesis: hexOf(genesis) }));
+    }
+    /** A client of the network of `genesis` brought back from what `save` gave. What another network's client saved,
+     * or one of a form the module reads no more, is `Refused`, `saved`: its host starts anew, from the genesis. */
+    static restore(module, genesis, saved) {
+        return new Light(module, module.call({ op: "restore", saved, genesis: hexOf(genesis) }));
+    }
+    /** What it keeps across a start: its list, its records, its newest checked headers. */
+    save() {
+        return this.#call({ op: "save" }).saved;
+    }
+    /** Its place in the module freed. */
+    close() {
+        this.#call({ op: "close" });
+    }
+    /** What it holds, as of its last request here or its last run's end. */
+    get status() {
+        return this.#status;
+    }
+    /** `task` begun at the host's clock `now`, the time since 1970 in milliseconds (specs/58-node-interface.md §5.7):
+     * its run's first step — a request to carry, a rest, or its result at once. */
+    start(task, now) {
+        return this.#stepped(() => this.#call({ op: "start", task, now }));
+    }
+    /** The run's next step, at the host's clock `now`: `reply` is the reply to the request it asked last — JSON-RPC's
+     * object, or its text —, `null` where none came or after a rest, `false` where the host has no node of the kind
+     * and place asked. */
+    step(run, now, reply) {
+        return this.#stepped(() => this.#module.call({ op: "step", run, now, reply }));
+    }
+    /** A run let go before its end. */
+    drop(run) {
+        this.#module.call({ op: "drop", run });
+    }
+    /** A run's step, and what the client holds read again where the run ended — by its result or by what stopped it. */
+    #stepped(step) {
+        let ended = true;
+        try {
+            const next = step();
+            ended = "done" in next;
+            return next;
+        }
+        finally {
+            if (ended) {
+                this.#status = this.#call({ op: "status" });
+            }
+        }
+    }
+    /** The forms of `keys`, as `state_records` asks them. */
+    keys(keys) {
+        return this.#call({ op: "keys", keys });
+    }
+    /** A transaction signed by the account key whose secret is `secret`, zeroized in the module once used. */
+    sign(fields, secret) {
+        return this.#call({ op: "sign", fields, secret });
+    }
+    /** What each signer of `by`'s proof signs, in the proof's order, for signers that hold their keys elsewhere — a
+     * phone's secure hardware, a phrase's root, a signing device, which is given the transaction itself (`shown`) —,
+     * the gas the transaction is given, and what its call locks. With `judge`, what the network would make of the
+     * transaction too (`when`, `refused`): asked before anyone signs, so that a call one device's signature would only
+     * register is put to the quorum. */
+    message(fields, by, judge) {
+        return this.#call(judge === undefined ? { op: "message", fields, by } : { op: "message", fields, by, judge });
+    }
+    /** The transaction of `by`'s proof of `signatures`, in the proof's order, each checked against its signer's key. */
+    assemble(fields, by, signatures) {
+        return this.#call({ op: "assemble", fields, by, signatures });
+    }
+    /** The address and the data of an operation an account makes for itself. */
+    call(call) {
+        return this.#call({ op: "call", call });
+    }
+    /**
+     * What the transaction of `envelope` is, read from its bytes alone: what someone shown a transaction holds its
+     * giver's word to — a payment's receiver, by the payer's card — before its receipt is asked for (`wait`).
+     * {@link Refused} `envelope` for what is no transaction of the network's, or is from no account.
+     */
+    envelope(envelope) {
+        return this.#call({ op: "envelope", envelope });
+    }
+    /** The hash a pending action keeps of the call it registered, which its `execute` gives again whole. */
+    pendingCall(to, value, data = "0x") {
+        return this.#call({ op: "pending_call", to, value, data }).call;
+    }
+    /** What a new phrase's first root — its key `publicKey` — signs to take `account` over. */
+    newRoot(account, publicKey, nextDigest) {
+        return this.#call({ op: "new_root", account, public_key: publicKey, next_digest: nextDigest }).message;
+    }
+    /** The account of an Ed25519 key, in both written forms of its network. */
+    address(key) {
+        return addressOf(this.#module, key, this.#status.chain.prefix);
+    }
+    /** The public key of the account key whose secret is `secret`, and its account in both written forms. */
+    key(secret) {
+        return keyOf(this.#module, secret, this.#status.chain.prefix);
+    }
+    /** An address in either written form, in both. */
+    readAddress(text) {
+        return readAddress(this.#module, text, this.#status.chain.prefix);
+    }
+    #call(request) {
+        return this.#module.call({ ...request, light: this.#light });
+    }
+}

@@ -1,12 +1,11 @@
-// The command line without a node: registry commands and the faucet go through relays' gateways (Saltix 09-relay
-// §10.7), each trusted by the certificate its relay record pins; --node stays for your own node. A relay here is an
-// HTTPS server with a self-signed certificate answering POST /rpc, as a relay's client port does.
+// The command line without a node: the registry's commands go through relays' gateways (Saltix 09-relay §10.7), each
+// trusted by the certificate its relay record pins; --node stays for your own node. A relay here is an HTTPS server
+// with a self-signed certificate answering POST /rpc, as a relay's client port does (gateway-helpers.mjs). On the
+// release's own network — the Salarium chain, which holds no registry — such a command says what has not moved yet.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:https";
-import { createHash } from "node:crypto";
-import { execFile, execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ed25519 } from "@noble/curves/ed25519";
@@ -14,56 +13,12 @@ import { accountId, encodeAddress, fromHex, toHex, GivenRelayRefused, RelayGatew
 import { reachOf, relayOf } from "../dist/network.js";
 import { UsageError } from "../dist/args.js";
 import { scratch } from "../../../scripts/scratch.mjs";
+import { GENESIS, gateway, tls } from "./gateway-helpers.mjs";
 
 const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
-const GENESIS = "5a".repeat(32);
 const secret = fromHex("61".repeat(32), 32);
 const ownerId = toHex(accountId(ed25519.getPublicKey(secret)));
 const address = encodeAddress("devnet", accountId(ed25519.getPublicKey(secret)));
-
-function hasOpenssl() {
-  try {
-    execFileSync("openssl", ["version"], { stdio: "pipe" });
-    return true;
-  } catch {
-    return false;
-  }
-}
-const tls = { skip: !hasOpenssl() && "no openssl" };
-
-/** A relay's gateway: the wallet interface from `state` over TLS with a certificate of its own, and what it was asked. */
-async function gateway(state) {
-  const dir = scratch("grain-gateway-");
-  execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "1", "-subj", "/CN=relay",
-    "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem")], { stdio: "pipe" });
-  const pin = createHash("sha256").update(execFileSync("openssl", ["x509", "-in", join(dir, "cert.pem"), "-outform", "DER"])).digest("hex");
-  const asked = [];
-  const https = createServer({ key: readFileSync(join(dir, "key.pem")), cert: readFileSync(join(dir, "cert.pem")) }, (req, res) => {
-    let body = "";
-    req.on("data", (c) => (body += c));
-    req.on("end", () => {
-      const { method, params } = JSON.parse(body);
-      asked.push({ path: `${req.method} ${req.url}`, method, params });
-      const answer = state.answer?.(method, params);
-      if (answer) return res.end(JSON.stringify({ jsonrpc: "2.0", id: 1, ...answer }));
-      const result = {
-        node_status: { network: "devnet", genesis: GENESIS, slot: 1000, beacon: { height: 1, hash: "b1" } },
-        account_get: { nonce: 4, salt: String(state.salt ?? 200_000_000_000n), work: "0", channels: [], controller: null, shard: "" },
-        grain_get: { grain: state.grain ?? null, deposit: "10000000000" },
-        relay_list: { relays: state.relays ?? [] },
-        transaction_submit: { id: "ab".repeat(32) },
-        faucet_request: { id: "fa".repeat(32), amount: "100000000000", work: { id: "fb".repeat(32), amount: "500000000" } },
-      }[method];
-      if (method === "faucet_request") state.salt = (state.salt ?? 0n) + 100_000_000_000n;
-      res.end(JSON.stringify(result === undefined
-        ? { jsonrpc: "2.0", id: 1, error: { code: -32601, message: "not served here" } }
-        : { jsonrpc: "2.0", id: 1, result }));
-    });
-  });
-  await new Promise((r) => https.listen(0, "127.0.0.1", r));
-  const url = `wss://127.0.0.1:${https.address().port}/`;
-  return { url, pin, relay: `${url}#${pin}`, asked, state, close: () => https.close() };
-}
 
 /** `grain <args>` in `cwd`: its exit code and output. */
 const grain = (args, cwd) => new Promise((resolve) => {
@@ -80,31 +35,6 @@ test("a command goes to a relay's gateway trusted by its pin; another certificat
   const g = await gateway({ grain: { slug: "chess", owner: ownerId, version: 2, retired: null, servers: [] } });
   t.after(() => g.close());
   const dir = project();
-  const shown = await grain(["show", "--slug", "chess", "--relay", g.relay], dir);
-  assert.equal(shown.code, 0, shown.stderr);
-  // A line in words first: the network it is on, and its version and access; the record as JSON with --json alone.
-  assert.match(shown.stdout.split("\n")[0], /^chess on devnet [0-9a-f]{16}: v2, public$/);
-  // The relay named is probed first — alone, it is asked for no tickets, which no other relay could confirm (41-transport
-  // §18.5) —, then the command's own calls; never relay_list.
-  assert.deepEqual(g.asked.map((a) => `${a.path} ${a.method}`), ["POST /rpc node_status", "POST /rpc node_status", "POST /rpc grain_get"]);
-  const json = await grain(["show", "--slug", "chess", "--json", "--relay", g.relay], dir);
-  assert.equal(json.code, 0, json.stderr);
-  assert.equal(JSON.parse(json.stdout).version, 2);
-  // A free slug: the deposit registering it keeps, in words, and exit 0: the question was answered.
-  const empty = await gateway({});
-  t.after(() => empty.close());
-  const free = await grain(["show", "--slug", "chess", "--relay", empty.relay], dir);
-  assert.equal(free.code, 0, free.stderr);
-  assert.match(free.stdout, /^chess is free on devnet 5a5a5a5a5a5a5a5a: registering it keeps a deposit of 10 SALT until it retires/);
-  assert.doesNotMatch(free.stdout, /^null$/m);
-  g.asked.length = 0;
-  const wrong = await grain(["show", "--slug", "chess", "--relay", `${g.url}#${"ab".repeat(32)}`], dir);
-  assert.equal(wrong.code, 1);
-  // Said with what was tried and the way out (41-transport §18.5), never a bare error.
-  assert.match(wrong.stderr, /no relay of devnet answered \(1 tried/);
-  assert.match(wrong.stderr, /relay cert:abababab \(given\): showed another certificate than its pin/);
-  assert.ok(!wrong.stderr.includes("127.0.0.1"), "the relay named by its pin's fingerprint, never its address");
-  assert.deepEqual(g.asked, [], "a relay that shows another certificate is sent nothing");
   // An owner's call, signed with the key file (the app is its account's) and submitted through the gateway; the owner
   // said first.
   const server = toHex(ed25519.getPublicKey(fromHex("63".repeat(32), 32)));
@@ -112,156 +42,21 @@ test("a command goes to a relay's gateway trusted by its pin; another certificat
   assert.equal(configured.code, 0, configured.stderr);
   assert.match(configured.stdout, /^owner: dsalt1\S+, owner\.key's account on this computer, which the registry names as the owner$/m);
   assert.match(configured.stdout, new RegExp(`configure: transaction ${"ab".repeat(32)} \\(fee [0-9.]+ SALT\\)`));
-  // The registry and the network's protocol version read again before signing (a call that changes nothing is never
-  // sent; its form is the version's); then it waits for the call to land: this gateway's node says nothing of
-  // transactions, so it stops there.
+  // The relay named is probed first — alone, it is asked for no tickets, which no other relay could confirm (41-transport
+  // §18.5) —, then the registry and the network's protocol version are read again before signing (a call that changes
+  // nothing is never sent; its form is the version's); then it waits for the call to land: this gateway's node says
+  // nothing of transactions, so it stops there. Never relay_list.
+  assert.ok(g.asked.every((a) => a.path === "POST /rpc"));
   assert.deepEqual(g.asked.map((a) => a.method), ["node_status",
     "grain_get", "node_status", "grain_get", "node_status", "grain_get", "node_status", "account_get", "transaction_submit", "transaction_get"]);
-});
-
-test("grain faucet asks for test SALT for the key file's account, says a refusal in words, and waits when asked", tls, async (t) => {
-  const g = await gateway({ salt: 0n });
-  t.after(() => g.close());
-  const dir = project();
-  writeFileSync(join(dir, "grain.json"), JSON.stringify({ slug: "chess" }));
-  const got = await grain(["faucet", "--wait", "--timeout", "10", "--relay", g.relay], dir);
-  assert.equal(got.code, 0, got.stderr);
-  assert.match(got.stdout, new RegExp(`100 SALT to ${address} \\(transaction ${"fa".repeat(32)}\\), and 500 WORK`));
-  assert.match(got.stdout, /it is in the account/);
-  // Its steps in the project's log, with the network it reached: never the address.
-  const logged = readFileSync(join(dir, ".grain", "log.jsonl"), "utf8");
-  for (const [step, outcome, reason] of [["grant", "ok", "sent"], ["wait", "ok", "landed"]]) {
-    assert.match(logged, new RegExp(`"command":"faucet","step":"${step}","outcome":"${outcome}","reason":"${reason}","ms":\\d+,"network":"devnet"`));
-  }
-  assert.ok(!logged.includes("dsalt1"), "no address in the log");
-  assert.deepEqual(g.asked.find((a) => a.method === "faucet_request").params, { address });
-  // Refused: an address waits the faucet's interval (an hour on the test network since 2026-11-05); the wait in words.
-  g.state.answer = (method) => method === "faucet_request" ? { error: { code: 3, message: "too_soon", data: { retry_after: 2_400 } } } : null;
-  const soon = await grain(["faucet", "--relay", g.relay], dir);
-  assert.equal(soon.code, 1);
-  assert.match(soon.stderr, new RegExp(`the faucet paid ${address} lately: try again in 40 minutes`));
-  // An address of another network, and no key file nor address.
-  const other = await grain(["faucet", "--address", encodeAddress("testnet", accountId(ed25519.getPublicKey(secret))), "--relay", g.relay], dir);
-  assert.equal(other.code, 1);
-  assert.match(other.stderr, /an address of testnet, and the network answering is devnet/);
-  const keyless = await grain(["faucet", "--relay", g.relay], scratch("grain-empty-"));
-  assert.equal(keyless.code, 1);
-  assert.match(keyless.stderr, /owner\.key/);
-});
-
-test("grain faucet --wait in a project grants until the key file's account can pay the first publish: the grants the deposit takes, the faucet's interval apart", tls, async (t) => {
-  // A faucet of 10 SALT a grant, one a second here (five minutes on a network), as node_status tells it; the registry
-  // asks a deposit of 10 SALT for the slug, so the deposit and the fees take two grants (the owner's run of 2026-11-05:
-  // one grant left the account 5 640 base units short of its first publish, and the next was refused for five minutes).
-  const faucet = (st) => (method) => {
-    if (method === "node_status") return { result: { network: "devnet", genesis: GENESIS, slot: 1000, beacon: { height: 1, hash: "b1" }, faucet: { amount: st.amount, work: "0", every: st.every } } };
-    if (method === "grain_get") return { result: { grain: st.grain ?? null, deposit: st.deposit } };
-    if (method === "faucet_request") {
-      if (st.soon > 0) {
-        st.soon -= 1;
-        return { error: { code: 3, message: "too_soon", data: { retry_after: 1 } } };
-      }
-      st.salt += BigInt(st.amount);
-      return { result: { id: "fa".repeat(32), amount: st.amount, work: null } };
-    }
-    return null;
-  };
-  const st = { salt: 0n, deposit: "10000000000", every: 1, soon: 0, amount: "10000000000" };
-  st.answer = faucet(st);
-  const g = await gateway(st);
-  t.after(() => g.close());
-  const dir = project();
-  writeFileSync(join(dir, "grain.json"), JSON.stringify({ slug: "chessboard" }));
-  const two = await grain(["faucet", "--wait", "--timeout", "10", "--relay", g.relay], dir);
-  assert.equal(two.code, 0, two.stderr);
-  assert.match(two.stdout, /^chessboard's first publish needs 10\.001 SALT more \(a deposit of 10 SALT for a slug of 10 characters, and the fees\): 2 grants of 10 SALT, 1 s apart$/m);
-  assert.match(two.stdout, new RegExp(`^grant 1 of 2: the faucet sent 10 SALT to ${address} \\(transaction ${"fa".repeat(32)}\\), through the relays named \\(1\\)$`, "m"));
-  assert.match(two.stdout, /^the faucet pays an address once every 1 s: the next grant \(2 of 2\) in 1 s$/m);
-  assert.match(two.stdout, /^grant 2 of 2: the faucet sent 10 SALT/m);
-  assert.match(two.stdout, /^owner\.key's account holds 20 SALT: enough for chessboard's first publish \(a deposit of 10 SALT and the fees\) → grain publish --key owner\.key --relay /m);
-  assert.equal(g.asked.filter((a) => a.method === "faucet_request").length, 2, "two grants asked, no more");
-  const logged = readFileSync(join(dir, ".grain", "log.jsonl"), "utf8");
-  assert.match(logged, /"command":"faucet","step":"interval","outcome":"ok","reason":"faucet_window","seconds":1,"grant":2,"grants":2,"ms":\d+/);
-  assert.ok(!logged.includes("dsalt1"), "no address in the log");
-  // Enough already: no grant is asked for, the way on is said.
   g.asked.length = 0;
-  const enough = await grain(["faucet", "--wait", "--timeout", "10", "--relay", g.relay], dir);
-  assert.equal(enough.code, 0, enough.stderr);
-  assert.match(enough.stdout, /^owner\.key's account holds 20 SALT: enough for chessboard's first publish/m);
-  assert.equal(g.asked.filter((a) => a.method === "faucet_request").length, 0, "nothing granted to an account that can pay");
-  // A refusal by the faucet's clock on the second grant (its window measured from its own answer): waited out once.
-  st.salt = 0n;
-  st.soon = 0;
-  const dirSoon = project();
-  writeFileSync(join(dirSoon, "grain.json"), JSON.stringify({ slug: "chessboard" }));
-  g.asked.length = 0;
-  const soonAfterFirst = (method) => {
-    const answer = faucet(st)(method);
-    if (method === "faucet_request" && answer.result && st.salt === 10_000_000_000n && st.soon === 0 && !st.refusedOnce) {
-      st.soon = 1; // The next request (the second grant) is too soon by the faucet's clock, once.
-      st.refusedOnce = true;
-    }
-    return answer;
-  };
-  st.answer = soonAfterFirst;
-  const waited = await grain(["faucet", "--wait", "--timeout", "10", "--relay", g.relay], dirSoon);
-  assert.equal(waited.code, 0, waited.stderr);
-  assert.match(waited.stdout, new RegExp(`^the faucet paid ${address} lately: try again in 1 s: waiting$`, "m"));
-  assert.match(waited.stdout, /^grant 2 of 2: the faucet sent 10 SALT/m);
-  assert.equal(g.asked.filter((a) => a.method === "faucet_request").length, 3, "the refused request, then the grant again");
-  st.answer = faucet(st);
-  // A deposit the faucet's grants would take an hour to gather is said up front, and nothing is asked for.
-  st.salt = 0n;
-  st.deposit = "100000000000";
-  st.every = 300;
-  const dirShort = project();
-  writeFileSync(join(dirShort, "grain.json"), JSON.stringify({ slug: "chess" }));
-  g.asked.length = 0;
-  const hour = await grain(["faucet", "--wait", "--timeout", "10", "--relay", g.relay], dirShort);
-  assert.equal(hour.code, 1);
-  assert.match(hour.stderr, /chess's first publish needs 100\.001 SALT more \(a deposit of 100 SALT for a slug of 5 characters, and the fees\): 11 grants of 10 SALT, 5 minutes apart, 50 minutes of waiting — a slug of 8 characters or more keeps a deposit of 10 SALT, one of 6–7 keeps 30; or grain publish without --key: the owner's Saltix pays the deposit from its QR code/);
-  assert.equal(g.asked.filter((a) => a.method === "faucet_request").length, 0, "no grant before the truth is told");
-  // The test network's own terms (3 SALT once an hour, 2026-11-05): a deposit of 10 SALT is 4 grants, an afternoon —
-  // said as the grants come, each run ending with the clock time to run it again; the command never sleeps an hour.
-  st.deposit = "10000000000";
-  st.every = 3_600;
-  st.amount = "3000000000";
-  const dirHour = project();
-  writeFileSync(join(dirHour, "grain.json"), JSON.stringify({ slug: "chessboard" }));
-  g.asked.length = 0;
-  const hourly = await grain(["faucet", "--wait", "--timeout", "10", "--relay", g.relay], dirHour);
-  assert.equal(hourly.code, 0, hourly.stderr);
-  assert.match(hourly.stdout, /^chessboard's first publish needs 10\.001 SALT more \(a deposit of 10 SALT for a slug of 10 characters, and the fees\): 4 grants of 3 SALT, an hour apart$/m);
-  assert.match(hourly.stdout, /^grant 1 of 4: the faucet sent 3 SALT/m);
-  assert.match(hourly.stdout, /^the faucet pays an address once every an hour: 3 more grants to go — run grain faucet --wait --relay \S+ again after \d\d:\d\d UTC \(7\.001 SALT still needed\)$/m);
-  assert.equal(g.asked.filter((a) => a.method === "faucet_request").length, 1, "one grant a run");
-  const hourlySteps = readFileSync(join(dirHour, ".grain", "log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
-  assert.ok(hourlySteps.some((l) => l.step === "interval" && l.outcome === "waiting" && l.reason === "come_back"), JSON.stringify(hourlySteps));
-  st.every = 300;
-  st.amount = "10000000000";
-  // A slug the registry names already has no first publish to pay for: a plain grant, as without a project.
-  st.deposit = "10000000000";
-  st.grain = { slug: "chessboard", owner: "00".repeat(32), version: 1, retired: null };
-  g.asked.length = 0;
-  const plain = await grain(["faucet", "--wait", "--timeout", "10", "--relay", g.relay], dir);
-  assert.equal(plain.code, 0, plain.stderr);
-  assert.match(plain.stdout, /^the faucet sent 10 SALT to /m);
-  assert.match(plain.stdout, /^it is in the account$/m);
-  assert.ok(!plain.stdout.includes("first publish"), "no goal for a registered app");
-  assert.equal(g.asked.filter((a) => a.method === "faucet_request").length, 1);
-});
-
-test("a node without a faucet passes the request on to another relay's node", tls, async (t) => {
-  const none = await gateway({ answer: (m) => (m === "faucet_request" ? { error: { code: 3, message: "no_faucet", data: { retry_after: null } } } : null) });
-  const other = await gateway({});
-  t.after(() => { none.close(); other.close(); });
-  const got = await grain(["faucet", "--relay", none.relay, "--relay", other.relay], project());
-  assert.equal(got.code, 0, got.stderr);
-  // Whichever answered its probe first is asked first: the request reaches the node that runs a faucet either way.
-  assert.ok(other.asked.some((a) => a.method === "faucet_request"), "the node with a faucet was asked");
-  const alone = await grain(["faucet", "--relay", none.relay], project());
-  assert.equal(alone.code, 1);
-  assert.match(alone.stderr, /no node within reach runs a faucet/);
+  const wrong = await grain(["configure", "--slug", "chess", "--server", server, "--relay", `${g.url}#${"ab".repeat(32)}`], dir);
+  assert.equal(wrong.code, 1);
+  // Said with what was tried and the way out (41-transport §18.5), never a bare error.
+  assert.match(wrong.stderr, /no relay of devnet answered \(1 tried/);
+  assert.match(wrong.stderr, /relay cert:abababab \(given\): showed another certificate than its pin/);
+  assert.ok(!wrong.stderr.includes("127.0.0.1"), "the relay named by its pin's fingerprint, never its address");
+  assert.deepEqual(g.asked, [], "a relay that shows another certificate is sent nothing");
 });
 
 test("where a command goes: the relays it finds by default, relays named, or your node; never two", () => {
@@ -318,47 +113,64 @@ test("where a command goes: the relays it finds by default, relays named, or you
 
 test("refusals of the command line come before the network: exit 2, and 78 for a relay given that cannot be one", async () => {
   const dir = project();
+  writeFileSync(join(dir, "grain.json"), JSON.stringify({ slug: "x", entry: { chat: {} } }));
   for (const [args, pattern] of [
-    [["faucet", "--network", "mainnet"], /no relay is known for mainnet/],
-    [["show", "--slug", "x", "--node", "http://127.0.0.1:1", "--network", "devnet"], /one of them/],
+    [["status", "--network", "mainnet"], /no relay is known for mainnet/],
+    [["status", "--node", "http://127.0.0.1:1", "--network", "devnet"], /one of them/],
   ]) {
     const r = await grain(args, dir);
     assert.equal(r.code, 2, `${args.join(" ")}: ${r.stderr}`);
     assert.match(r.stderr, pattern);
   }
-  writeFileSync(join(dir, "grain.json"), JSON.stringify({ slug: "x", entry: { chat: {} } }));
-  const relay = await grain(["show", "--slug", "x", "--relay", "wss://10.0.0.1:30335/"], dir);
+  const relay = await grain(["status", "--relay", "wss://10.0.0.1:30335/"], dir);
   assert.equal(relay.code, 78, relay.stderr);
   assert.match(relay.stderr, /relay 1 given: neither a relay ticket .*SHA-256 of its certificate/);
   assert.match(readFileSync(join(dir, ".grain", "log.jsonl"), "utf8"), /"reason":"relay_given_form"/);
 });
 
-test("grain doctor says where its relays came from, which answered and how fast, and when none did, each one and why", tls, async (t) => {
-  const g = await gateway({});
-  t.after(() => g.close());
+test("a command of the registry on the release's network says at once what has not moved to the chain yet: it asks nobody, and makes or signs nothing", async () => {
   const dir = project();
   writeFileSync(join(dir, "grain.json"), JSON.stringify({ slug: "chess", entry: { chat: {} } }));
-  const text = await grain(["doctor", "--relay", g.relay], dir);
-  const line = text.stdout.split("\n").find((l) => / relays /.test(l));
-  assert.match(line ?? "", /^ok {3}relays {10}1 of 1 answered, \d+ ms \(given 1\)$/, text.stdout);
-  // The command's log: where the relays came from and the counts, never a relay's address.
-  const logged = readFileSync(join(dir, ".grain", "log.jsonl"), "utf8");
-  assert.match(logged, /"step":"relays","outcome":"ok","reason":"none","given":1,"cache":0,"entry":0,"discovered":0,"tried":1,"answered":1,"tickets":0,"refused":0,"unconfirmed":0,"took_ms":\d+,"fastest_ms":\d+,"ms":\d+/);
-  assert.ok(!logged.includes("127.0.0.1"), "no relay's address in the log");
-  const doctorJson = await grain(["doctor", "--json", "--relay", g.relay], dir);
-  const json = JSON.parse(doctorJson.stdout);
-  assert.equal(json.relays.sources.given, 1);
-  assert.equal(json.relays.discovery, "none");
-  assert.deepEqual(json.relays.tried.map((r) => [r.relay, r.source, r.ok]), [[`cert:${g.pin.slice(0, 8)}`, "given", true]]);
-  assert.deepEqual(json.relays.answered, [], "the tickets of the relays that answered: a relay named by its endpoint gave none");
-  assert.ok(!JSON.stringify(json.relays).includes("127.0.0.1"), "nor in doctor's report of the relays (its next commands repeat the --relay given)");
-  // A relay that is not there: the finding names it by its pin's fingerprint and why, and the way out.
-  const dead = await grain(["doctor", "--relay", `wss://127.0.0.1:1/#${"ab".repeat(32)}`], dir);
-  assert.equal(dead.code, 1);
-  assert.match(dead.stdout, /^fix  relays {10}none of 1 answered \(given 1\): relay cert:abababab refused the connection → a relay ticket from a computer whose SDK reaches the network \(grain doctor --json there prints them: relays\.answered\): grain doctor --relay \S+ --relay SALARIUM-RELAY:… /m);
-  assert.match(dead.stdout, /^fix  key {13}not checked: no relay to ask the network through \(relays, above\)$/m, "said once, by the relays' finding");
-  const finding = dead.stdout.split("\n").find((l) => l.startsWith("fix  relays")).split(" → ")[0];
-  assert.ok(!finding.includes("127.0.0.1"), "what it says of the relay names no address (the next command repeats the --relay given)");
+  for (const args of [
+    ["access", "--slug", "chess", "--private"], ["configure", "--slug", "chess", "--revoke-all"], ["pair", "--app", "chess", "--no-wait"],
+    ["profile"], ["bind", "--handle", "@chess", "--slug", "chess"], ["app-key", "make", "--slug", "chess"], ["sponsor"],
+    // Said before a key file is asked for, a flag missed or a file read: nobody makes a key for a call that cannot be sent.
+    ["retire", "--slug", "chess", "--key", "no-such.key"], ["rate", "--slug", "chess", "--score", "5", "--key", "no-such.key"], ["access"], ["configure"],
+  ]) {
+    const r = await grain(args, dir);
+    assert.equal(r.code, 1, `${args.join(" ")}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, new RegExp(`^error: grain ${args[0]} asks the registry .* has not moved to the Salarium chain yet: it is coming`), args.join(" "));
+    assert.match(r.stderr, /grain publish \(an app's page, with no server\), grain show, grain faucet, grain doctor/);
+    assert.equal(r.stdout, "", `${args.join(" ")} says nothing else: no note of a release behind, no offer shown`);
+  }
+  // A pairing that cannot be made left no key behind, and nothing of the project changed but its steps' log.
+  assert.deepEqual(readdirSync(join(dir, ".grain")), ["log.jsonl"]);
+  assert.deepEqual(readdirSync(dir).sort(), [".grain", "grain.json", "owner.key"]);
+  // What works on this computer still does: a contact that needs no network, a key made for later.
+  writeFileSync(join(dir, "connect.json"), JSON.stringify({ version: 1, subject: { grain: { slug: "chess" } }, texts: {}, website: null, support: null, terms: null }));
+  const support = await grain(["support", "mailto:help@chess.app"], dir);
+  assert.equal(support.code, 0, support.stderr);
+  // A project with a program: its status is that pairing has not moved — nothing to pair, and what to do meanwhile.
+  const status = await grain(["status"], dir);
+  assert.equal(status.code, 0, status.stderr);
+  assert.match(status.stdout, /^status: not_moved$/m);
+  assert.match(status.stdout, /has not moved onto the Salarium chain yet: it is coming\. Nothing to pair here until it has/);
+  assert.match(status.stdout, /^next: grain doctor \(where the project stands on the network\)$/m);
+  assert.doesNotMatch(status.stdout, /did not answer|--relay|--node/);
+  writeFileSync(join(dir, "chat.json"), "{}");
+  const asked = JSON.parse((await grain(["status", "--json"], dir)).stdout);
+  assert.deepEqual([asked.status, asked.next], ["not_moved", "npm test (the chat under test on this computer); grain doctor says where the project stands on the network"]);
+  // A key here changes nothing of it: no network is asked what became of it.
+  writeFileSync(join(dir, "app.key"), "not read");
+  assert.match((await grain(["status"], dir)).stdout, /^status: not_moved$/m);
+  rmSync(join(dir, "app.key"));
+  rmSync(join(dir, "chat.json"));
+  // A page alone asks the registry nothing: its status is this computer's to say, as on any network.
+  writeFileSync(join(dir, "grain.json"), JSON.stringify({ slug: "chess", entry: { sealed: { bundle: "00".repeat(32), size: 1, sources: [], start: "index.html", connect: [] } } }));
+  const page = await grain(["status"], dir);
+  assert.equal(page.code, 0, page.stderr);
+  assert.match(page.stdout, /^status: not_needed$/m);
+  assert.match(page.stdout, /^next: grain doctor$/m);
 });
 
 test("the relays' finding in doctor's words, from a finder's report", async () => {

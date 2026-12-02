@@ -35,15 +35,17 @@ import { privateCall } from "./studio.js";
 import { LANDS_IN } from "./wait.js";
 
 /** Where a project's server stands with its app: `paired`; `not_needed` for a page alone, which has no server;
- *  `waiting`, a key made by `grain pair` whose offer the registry has not answered yet; `unpaired`, no key at all; what
- *  became of `app.key` (`revoked`, `replaced`, `retired`, `unregistered`, `other_network`, `invalid`); `unknown`, the
- *  network did not answer. */
+ *  `not_moved`, a program's project on a network that holds no pairing yet (the Salarium chain, until programs move
+ *  there); `waiting`, a key made by `grain pair` whose offer the registry has not answered yet; `unpaired`, no key at
+ *  all; what became of `app.key` (`revoked`, `replaced`, `retired`, `unregistered`, `other_network`, `invalid`);
+ *  `unknown`, the network did not answer. */
 export type PairStatus =
-  | "paired" | "not_needed" | "waiting" | "unpaired" | "revoked" | "replaced" | "retired" | "unregistered" | "other_network" | "invalid"
-  | "unknown";
+  | "paired" | "not_needed" | "not_moved" | "waiting" | "unpaired" | "revoked" | "replaced" | "retired" | "unregistered" | "other_network"
+  | "invalid" | "unknown";
 
-/** The states `grain status` exits 0 for: nothing to pair. */
-export const settled = (status: PairStatus): boolean => status === "paired" || status === "not_needed";
+/** The states `grain status` exits 0 for: nothing to pair — a server paired, a page that has none, a network that pairs
+ *  none yet. */
+export const settled = (status: PairStatus): boolean => status === "paired" || status === "not_needed" || status === "not_moved";
 
 /** What the project in `dir` is: a page alone (its manifest names a page, and there is no `chat.json`), an app with a
  *  chat (`chat.json`, or a chat-only manifest), or no app's project. */
@@ -78,18 +80,33 @@ export interface KeyState {
   grain?: RegisteredGrain | null;
 }
 
+/** A page alone has no server, so no key to pair: its state, told with no network asked. Null for any other project,
+ *  and for a page that holds a key (or one being paired), which is checked like a program's. */
+function pageAlone(dir: string, flags = ""): KeyState | null {
+  if (existsSync(join(dir, APP_KEY_FILE)) || existsSync(join(dir, PAIR_KEY_FILE)) || projectKind(dir) !== "page") return null;
+  return { status: "not_needed", detail: "a page alone needs no server key: nothing to pair", next: `grain doctor${flags}` };
+}
+
+/** Where the project in `dir` stands on a network that pairs no server yet — the Salarium chain, until an app's
+ *  program moves there: a page alone as on any network; a program's project, that its part has not moved, with what
+ *  is to do meanwhile. No network is asked, and no key here is read. */
+export function unmovedState(dir: string): KeyState {
+  return pageAlone(dir) ?? {
+    status: "not_moved",
+    detail: "an app's program — its chat, its payments and notifications, pairing its server — has not moved onto the Salarium chain yet: it is " +
+      "coming. Nothing to pair here until it has; what the project holds is built and tested on this computer meanwhile",
+    next: existsSync(join(dir, "chat.json"))
+      ? "npm test (the chat under test on this computer); grain doctor says where the project stands on the network"
+      : "grain doctor (where the project stands on the network)",
+  };
+}
+
 /** Where the server of the project in `dir` stands, by its files and the registry `node` answers for (`flags`: the words
  *  that reach it again in a command suggested). */
 export async function keyState(dir: string, node: NodeLike, flags = ""): Promise<KeyState> {
   const appKeyPath = join(dir, APP_KEY_FILE);
-  // A page alone has no server, so no key to pair; a key it has (or one being paired) is still checked below.
-  if (!existsSync(appKeyPath) && !existsSync(join(dir, PAIR_KEY_FILE)) && projectKind(dir) === "page") {
-    return {
-      status: "not_needed",
-      detail: "a page alone needs no server key: nothing to pair (grain pair would only let grain publish put the bundle into the network before the owner signs)",
-      next: `grain doctor${flags}`,
-    };
-  }
+  const alone = pageAlone(dir, flags);
+  if (alone !== null) return alone;
   let status: { network: string; genesis: string };
   try {
     status = await nodeCall(node, "node_status");
