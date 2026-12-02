@@ -121,9 +121,20 @@ function appRelay(endpoint: RelayEndpoint, ask: RelayAsk): Relay {
  *  number, never by an address. */
 export type ChainEvent = TurnEvent;
 
+/** A network other than the release's, by what a release pins of its own: the genesis file's bytes and a checkpoint
+ *  its members hold. */
+export interface OtherNetwork {
+  genesis: Uint8Array;
+  checkpoint: { height: number; hash: string };
+}
+
 export interface ReachOptions {
   /** Relays the person gave (`wss://host:port/#<pin>`): they alone are asked. */
   relays?: readonly string[];
+  /** A development network in the release's place — a rehearsal's, against members of the chain's own program on
+   *  one machine —, reached through `relays`, which are then given: a release's entry points are of its own network.
+   *  No command takes one: a tool is of the release's network, as a build of Saltix is. */
+  network?: OtherNetwork;
   /** What `Reached.save` gave at an earlier run on this network. */
   saved?: string;
   on?: (event: ChainEvent) => void;
@@ -175,20 +186,24 @@ function genesisFile(): Uint8Array {
 }
 
 /**
- * The chain of this release's network, reached through the relays given or the release's entry points. Nothing is
- * asked until the first task. A given relay that is no pinned endpoint throws `ChainRelayRefused`; a task that no
+ * The chain of this release's network — or of `options.network`, a development network's —, reached through the
+ * relays given or the release's entry points. Nothing is asked until the first task. A given relay that is no pinned endpoint throws `ChainRelayRefused`; a task that no
  * relay answered throws the client's `Refused` (`no_answer`, `network` — a relay of another network —, …).
  */
 export async function reachChain(options: ReachOptions = {}): Promise<Reached> {
+  if (options.network !== undefined && (options.relays ?? []).length === 0) {
+    throw new TypeError("a network other than the release's is reached through relays given: the release's entry points are not of it");
+  }
   const relays = chainRelays(options.relays);
   if (relays.length === 0) throw new NoChainPins();
-  const genesis = genesisFile();
+  const genesis = options.network?.genesis ?? genesisFile();
+  const checkpoint = options.network?.checkpoint ?? { height: CHECKPOINT_HEIGHT, hash: `0x${CHECKPOINT_HASH}` };
   const ask = options.ask ?? pinnedAsk;
   const module = options.module ?? await chainModule();
   const places = relays.map((endpoint) => ({ node: gatewayNode(endpoint, ask), relay: appRelay(endpoint, ask) }));
   const turns = new Turns({
     module, genesis, places,
-    checkpoints: [{ height: CHECKPOINT_HEIGHT, hash: `0x${CHECKPOINT_HASH}` }],
+    checkpoints: [{ height: checkpoint.height, hash: checkpoint.hash as Hex }],
     ...(options.saved === undefined ? {} : { saved: options.saved as Hex }),
     ...(options.on === undefined ? {} : { on: options.on }),
     ...(options.now === undefined ? {} : { now: options.now }),

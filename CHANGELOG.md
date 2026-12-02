@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- server: **the SDK's publishing is rehearsed against members of the chain's own program** (Saltix's
+  `rehearse-grain-publish` script, at the project's root: it is not in this repository, which holds no chain):
+  `publishApp` and `fundApp` on a development network of four members — an app published, published again with
+  nothing sent, changed, its keeping paid by another account for exactly the days asked, each refusal by its name.
+  `reachChain` takes a development network for it (`network`: its genesis file's bytes and a checkpoint, reached
+  through the relays given); no command does — a tool is of its release's network. And the chain's layer has its
+  own tests (`chain.test.mjs`): a person's relays in their order and each with its pin, the release's entry points
+  all tried in an order drawn anew, nothing asked before a task, a failure said with no address (5 of 5 mutants).
+
 - cli, server, docs: **a mini-app is published into the Salarium network with no server of its developer's, and
   nobody can switch it off** ([docs/protocol/apps.md](docs/protocol/apps.md), [how it works](docs/how-it-works.md#the-network-today)).
   The network runs on the Salarium chain, which holds no registry: an app there is a package on the network's nodes
