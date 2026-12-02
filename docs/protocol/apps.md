@@ -1,8 +1,8 @@
 # Apps on the nodes: the package, the record and the keeping
 
-> Reflects Saltix 54-apps (draft 14: an app's package, the record that names it, the nodes that keep it and how a
-> phone opens it), with what a publisher asks of the chain's client from 58-node-interface (draft 28) and the names of
-> 49-kernel §9, as of corvise/saltix `6666f353` (2026-12-02). Section numbers are this page's own: it gathers what an
+> Reflects Saltix 54-apps (draft 15: an app's package, the record that names it, the nodes that keep it, how a
+> phone opens it and by what it keeps a person's dealings with it), with what a publisher asks of the chain's client
+> from 58-node-interface (draft 28) and the names of 49-kernel §9, as of corvise/saltix `6224ea43` (2026-12-02). Section numbers are this page's own: it gathers what an
 > app's developer needs from three specifications.
 
 On the Salarium chain a mini-app is **a package on the network's nodes and a record on the chain**. The package is the
@@ -126,6 +126,20 @@ they were.
 
 `grain publish` ends by opening the app exactly so, through a relay other than the one it brought the bytes through:
 what it calls published is what a phone can open.
+
+**What a phone keeps of a person's dealings with your app, it keeps by your name and the name's issue** — the slot
+the name was issued in: what the person allowed the app, what the app stored for them (`grain.storage`), its pages'
+own storage, and the person's key in it (what `grain.login` signs with). So:
+
+- **A name issued again begins with none of it.** If a name is released and, after its cooldown, bought by someone
+  else, their app under it meets another key of the same person, reads nothing yours stored, and is asked for
+  everything anew — though it runs under the same name, in the same wallet origin. Nothing of your users reaches
+  whoever holds your name after you; and a name you buy brings you none of an earlier holder's.
+- **A name sold with its app keeps its users.** A name taken by another account (an offer taken) keeps its issue:
+  the app goes on under its new owner with what its users hold of it, and each user's wallet asks them again, from
+  nothing, what they allow the new owner.
+- **A sign-in still names the app by its name**: the `slug` a server reads in a login is the name, whatever the
+  person's data is kept by.
 
 ## 5. Documents, and what is not built yet
 

@@ -33,7 +33,8 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
   the user's keys; an app never gets them. Its **Apps** tab has the marketplace and **My apps**, where anyone makes an
   app in a few taps (**New app**: Saltix 24-app-studio, [app-studio.md](protocol/app-studio.md)).
 - **The app's name** is a name of the network, which the chain holds: the project's **slug**, 1 to 32 of `a-z`, `0-9`
-  and `_` with a letter first, and people open the app as `@<slug>`. Whoever holds the name owns the app. A name of 8
+  and `_` with a letter first, and people open the app as `@<slug>` — in Saltix 0.4.15 and later: **Apps**, the
+  field at the top, `@<slug>`; or a link, `salt:grain/<slug>`. Whoever holds the name owns the app. A name of 8
   characters or more is bought at once for 10 SALT (the first `grain publish` buys it); a shorter one is sold by
   auction, in Saltix ([apps §1](protocol/apps.md#1-an-app-is-a-package-and-a-record)).
 - **The record** is the name's, on the chain: which **package** is the app — the hash of its manifest, which names its

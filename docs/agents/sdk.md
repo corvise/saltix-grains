@@ -170,7 +170,10 @@ What the SDK decided, and why, where a choice was made; the newest first. A chan
     order of the steps and not the calls themselves: those are lived in Saltix's repository, where the chain is —
     its `rehearse-grain-publish` script on a development network of four members, run by its CI when the SDK or
     the chain changes (the client carried here against the node of that commit).
-  - **Owed, and said in the pages**: opening a published app in Saltix (the Apps section on the chain), signing in
+  - **Opened in Saltix** since its 0.4.15 (2026-12-02): `@<slug>` in Apps' field, or a link by the slug. What a
+    phone keeps of a person's dealings with an app it keeps by the name and the name's issue
+    ([protocol/apps.md](../protocol/apps.md#4-what-a-phone-asks-and-checks)).
+  - **Owed, and said in the pages**: signing in
     the owner's phone, files of any size beside the bundle (fragments), the documents, an app's shared data and logic
     on the nodes, and a check a CI can make without the owner's key that the network holds what a commit makes.
 

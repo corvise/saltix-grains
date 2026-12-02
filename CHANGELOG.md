@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- docs: **Saltix opens a published app** (its 0.4.15: `@<slug>` in Apps' field, or a link by the slug), and
+  [protocol/apps.md](docs/protocol/apps.md) follows Saltix 54-apps draft 15: what a phone keeps of a person's
+  dealings with an app — their leave, what the app stored, its pages' storage, their key in it — it keeps by the
+  name and the name's issue. A name issued again begins with none of it; a name sold with its app keeps its users,
+  who are asked again.
 - server: **the SDK's publishing is rehearsed against members of the chain's own program** (Saltix's
   `rehearse-grain-publish` script, at the project's root: it is not in this repository, which holds no chain):
   `publishApp` and `fundApp` on a development network of four members — an app published, published again with
