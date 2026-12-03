@@ -259,9 +259,12 @@ What happens, step by step:
 1. **The package.** `public/` is sealed as `grain bundle` seals it (the same bytes from the same files on any computer:
    at most 16 MiB), and the chain's own code makes the app's package of it, the icon and `grain.json`'s words, and
    checks it as every node that keeps one will. What the network would not keep is said here, before anything is paid.
-2. **Who signs.** The key file's account, said before anything is signed: it owns the name, or will. A key file signs
-   a first publish only when `--key` names it; signing in the owner's Saltix, after the PIN, is being moved onto the
-   network.
+2. **Who signs.** Read off the chain, and said before anything is signed. An app its owner made in Saltix is that
+   account's: this project, paired with it (`grain pair`), shows a QR code its paired key signs, and the owner scans
+   it and confirms in Saltix ([Publish from a computer, confirm in
+   Saltix](how-it-works.md#publish-from-a-computer-confirm-in-saltix)); steps 3 and 4 are then the owner's phone's,
+   and this command's part begins at step 5. Else a key file's account: it owns the name, or will, and signs a first
+   publish only when `--key` names it — the way of a test network with no phone.
 3. **The name.** The slug is the app's name on the network: 1 to 32 of `a`–`z`, `0`–`9` and `_`, a letter first. Free
    and of 8 characters or more, it is bought at once for 10 SALT (`--no-buy` refuses to); a shorter one is sold by
    auction, in Saltix. Nothing is bought unless the account can pay for the name, the keeping and both fees.

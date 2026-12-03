@@ -2,25 +2,29 @@
 // 54-apps §11): a project put into the network with no server of its developer's — its name's record on the chain,
 // its package at the nodes that keep it —, and its keeping paid for by whoever cares to.
 // The rules are the chain's own (`@saltix/grain-server`'s apps.ts and chain.ts over the chain's client); this module
-// reads the project, says each step in a person's words, logs the steps' codes, and keeps what the client holds
-// between runs (`.grain/chain.json`: the chain's public facts) and what the project last published
-// (`.grain/published.json`).
+// reads the project, says each step in a person's words, logs the steps' codes, and keeps what the project last
+// published (`.grain/published.json`). A name's record is set by the account that holds the name: a key file here,
+// or its owner's Saltix, to which this computer's paired server key proposes the version by a QR code (`publishRun`).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
-  CATEGORIES, CHAIN, DocumentRefused, NotPublished, appChain, categoryOf, chainFailure, chainModule, daysLeft, endpointText, fundApp, handleProblem,
-  coreOf, keepChain, keptAt, keptChain, madePackage, parseRoles, publishApp, putDocument, reachChain, roleNames, serverWord, standingOf,
-  type AppDocuments, type AppWords, type PackageCore, type HeldName, type Manifest, type PublishStep, type Published, type Reached,
+  APP_KEY_FILE, AppKey, CATEGORIES, CHAIN, DocumentRefused, NotPublished, appChain, categoryOf, chainModule, daysLeft, endpointText, fundApp,
+  handleProblem, coreOf, keptAt, keyFingerprint, madePackage, parseRoles, proposedOffer, publishApp, putDocument, reachChain, reachedNetwork,
+  registeredKeyStatus, roleNames, serverWord, standingOf,
+  type AccountKey, type AppChain, type AppDocuments, type AppWords, type NamedApp, type PackageCore, type HeldName, type Manifest,
+  type PublishOptions, type PublishStep, type Published, type Reached, type Standing,
 } from "@saltix/grain-server";
-import { NodeError, Refused, keyOf, readAddress, type AppHolds, type AppKeepView, type DocumentForm, type Hex, type NameSaleView } from "@salarium/client";
+import { Refused, keyOf, readAddress, type AppHolds, type AppKeepView, type DocumentForm, type Hex, type NameSaleView } from "@salarium/client";
 import { UsageError } from "./args.js";
 import { type Bundle, makeBundle } from "./bundle.js";
 import { TEMPLATE_NEXT, stillTemplate } from "./connect.js";
-import { type DevLog, EXIT_WAITING } from "./devlog.js";
+import { type DevLog, EXIT_WAITING, grainDir } from "./devlog.js";
+import { namedReads, namedServers, terminalQr } from "./pair.js";
 import { readKey, readManifest } from "./project.js";
+import { PUBLISH_PAGE_FILE, publishPage } from "./publish-flow.js";
+import { chainWords, keepReached, reachFor, relayWords } from "./reach.js";
+import { type WaitOut, Waiting } from "./wait.js";
 
-/** What the client holds between a project's runs, and what the project last published. */
-const CHAIN_FILE = join(".grain", "chain.json");
 export const PUBLISHED_FILE = join(".grain", "published.json");
 /** The app's documents as its publisher carries them between its packages (54-apps §6: whoever brings a package
  *  brings its documents with it): each as its key signed it — public bytes —, and the package they were last
@@ -142,36 +146,23 @@ export function readPublished(dir: string): PublishedState | null {
   }
 }
 
-/** The chain reached for a command in `dir`, with the relays `--relay` named; its steps go to the log by their
- *  names, a relay by its place's number alone. */
-export async function reachFor(dir: string, relays: readonly string[], log: DevLog): Promise<Reached> {
-  const reached = await reachChain({
-    relays, saved: keptChain(join(dir, CHAIN_FILE)),
-    on: (event) => log.step(`chain_${event.event}`, "refusal" in event ? "refused" : "ok", "refusal" in event ? event.refusal : undefined,
-      { ...("reader" in event ? { reader: event.reader } : {}), ...("ms" in event ? { ms: event.ms } : {}) }),
-  });
-  log.onNetwork(CHAIN.network);
-  return reached;
-}
-
-/** What the client holds kept for the project's next command: the chain's public facts, nothing of an account. */
-export const keepReached = (dir: string, reached: Reached): void => keepChain(join(dir, CHAIN_FILE), reached);
-
-/** The words that reach the same relays again in a command a tool suggests: ` --relay …` for each one given, none
- *  where the release's own are asked. */
-export const relayWords = (relays: readonly string[]): string => relays.map((relay) => ` --relay ${relay}`).join("");
-
-/** A failure on the way to the chain in a person's words; anything else as it is. */
-export function chainWords(e: unknown): Error {
-  return e instanceof Refused || e instanceof NodeError ? new Error(chainFailure(e)) : e instanceof Error ? e : new Error(String(e));
-}
-
 const networkWords = (): string => `${CHAIN.network === "mainnet" ? "the main network" : "the test network"} ${CHAIN.genesis.slice(0, 16)}`;
 
-/** Why an app was not published, as what to do about it. `key`: the flag that names the key file, for a hint. */
-function refusalWords(e: NotPublished, name: string, signer: string, key: string): string {
+/** Why an app was not published, as what to do about it. `key`: the flag that names the key file, for a hint;
+ *  `flags`: the words that reach the same relays again in a command suggested. */
+function refusalWords(e: NotPublished, name: string, signer: string, key: string, flags = ""): string {
   const d = e.detail;
   switch (e.why) {
+    case "not_created": return `@${name} carries no app yet: its owner makes it in Saltix first (My apps → New app), then grain publish${flags} proposes this version`;
+    case "unpaired": return `the app's documents do not name this computer's key: it is paired with @${name} no longer (its owner removed the server, or paired another in its place) — ` +
+      `grain pair --app ${name} --new${flags}, whose QR code the owner scans in Saltix, then grain publish${flags}`;
+    case "other_key": return `grain.json names another key for the app's documents (app_key) than @${name} has: a version that names it would end every document of the app — ` +
+      `its server keys, who may use it. Remove the app_key line from grain.json: grain publish writes the app's own`;
+    case "offer_size": return "the app says more of itself than a QR code carries (its names and descriptions, in every language, go into the code the owner scans): " +
+      "shorten the descriptions in grain.json, or drop a language, then grain publish again";
+    case "not_confirmed": return `not confirmed in Saltix yet: grain publish${flags} again shows a new code, and brings a version its owner confirmed meanwhile`;
+    case "keeping_ended": return `the network holds this very package as @${name}, and its keeping ran out: nothing new is proposed. Its owner pays for more days on the app's page in Saltix — ` +
+      `or anyone does, with a key file: grain fund --slug ${name} --key <key file>${flags}`;
     case "name_form": return `"${name}" is no name the network sells (its form, or a word it keeps): choose another slug in grain.json`;
     case "name_reserved": return `"${name}" is a name the network reserves: choose another slug in grain.json`;
     case "name_cooling": return `"${name}" was released lately and is not sold again yet: choose another slug in grain.json, or wait out its thirty days`;
@@ -190,7 +181,7 @@ function refusalWords(e: NotPublished, name: string, signer: string, key: string
       ? `the relay did not take the app's ${d.kind} within the wait (HTTP ${d.status}): run grain publish again (its name and its keeping are paid: nothing is paid twice)`
       : `the app's bytes are at ${d.keepers} of its ${d.of} keepers so far: the relay offers them for an hour — grain show says when all hold it, and grain publish again brings them anew`;
     case "not_served": return "the network holds the record and does not serve the app's bytes yet: grain show says where it stands; run grain publish again";
-    case "another_package": return "the name's record changed while this ran: another package was set for it — run grain publish again";
+    case "another_package": return `the name's record changed while this ran: another package was set for it — run grain publish${flags} again`;
     case "documents": return "the app's package is in the network, and its documents (its server keys, who may use it) are not at its keepers yet: " +
       "run grain publish again — it brings them, and pays nothing twice";
     case "no_app": return `@${name} carries no app on ${networkWords()}: there is nothing to keep (grain show --slug ${name} says what the chain holds of the name)`;
@@ -212,13 +203,14 @@ function stepWords(step: PublishStep, name: string, genesisMs: number): string {
     case "put": return `bytes    the ${step.kind}, ${step.bytes} bytes: ${step.state === "taken" ? "taken by the relay" : "held already"}`;
     case "kept": return `keepers  ${step.keepers} of ${step.of} hold it`;
     case "documents": return `documents ${step.carried} of the app's own — its server keys, who may use it — brought with it to its keepers`;
+    case "confirmed": return `confirmed in the owner's Saltix: the package set, kept through ${dateOf(dayEnds(genesisMs, step.paid))}`;
     case "opened": return "opened   as a phone opens it: the record proven, every byte held to it";
   }
 }
 
-/** Why nothing is to do here but wait: for the keepers, for a relay's room, or for the network's move to the version
- *  that sells names and keeps apps. */
-const WAITED_FOR: ReadonlySet<string> = new Set(["not_brought", "no_room", "not_served", "no_issuer", "no_keeping", "documents"]);
+/** Why nothing is to do here but wait: for the keepers, for a relay's room, for the network's move to the version
+ *  that sells names and keeps apps, or for the app's owner to confirm in Saltix. */
+const WAITED_FOR: ReadonlySet<string> = new Set(["not_brought", "no_room", "not_served", "no_issuer", "no_keeping", "documents", "not_confirmed"]);
 
 /** The documents the project carries for `name` on this network, and the package they were last brought to. */
 function heldDocuments(dir: string, name: string): { held: Hex[]; at: string | null } {
@@ -260,85 +252,235 @@ export interface PublishRun {
   days?: number;
   buyName: boolean;
   timeoutMs: number;
+  /** Where the owner's Saltix signs: whether its confirmation is waited for (`--no-wait`: the code is shown, and
+   *  the command ends), and where the wait is said. */
+  wait: boolean;
+  out: WaitOut;
   log: DevLog;
   print: (line: string) => void;
+}
+
+/** Who sets the record of a project's name (`signingOf`). */
+export type Signing =
+  /** A key file here: `--key` named it, or its account holds the name (`owns`). */
+  | { by: "key_file"; account: AccountKey; owns: boolean }
+  /** Nobody holds the name, and no key file was named to own it: `account` is the key file's that is here, if one
+   *  is. */
+  | { by: "nobody"; account: AccountKey | null }
+  /** The account that holds the name, in its owner's Saltix: `owner`, its address; `server`, this computer's
+   *  paired key that proposes to it, or why there is none; `named`, the name as a proven read left it — the key
+   *  that signs the app's documents now, the server keys its document names. */
+  | { by: "owner"; owner: string; server: AppKey | NoServerKey; named: NamedApp; reads: (slug: string) => Promise<NamedApp> };
+
+/**
+ * Who sets the record of `project`'s name, read off the chain before anything is made — one rule for what
+ * `grain publish` does, what `grain doctor` says it would, and whether `grain status` says a page's computer is to
+ * be paired (`chainKeyState`): the key file at `keyPath` where `--key` named it
+ * (`keyNamed`) or its account holds the name; nobody where nobody holds the name and no key file was named; else
+ * the account that holds it, in its owner's Saltix — the app was made there, and this computer proposes to it by
+ * the server key it was paired with. `before` is the name as that read proved it.
+ */
+export async function signingOf(
+  project: Pick<AppProject, "dir" | "name">, reached: Reached, keyPath: string, keyNamed: boolean, flags: string,
+): Promise<{ before: Standing; signing: Signing }> {
+  const secret = existsSync(keyPath) ? readKey(keyPath) : null;
+  const read = secret === null ? null : keyOf(reached.module, `0x${Buffer.from(secret).toString("hex")}` as Hex, CHAIN.prefix);
+  const account: AccountKey | null = read === null ? null : { address: read.address, hex: read.hex, key: read.public, secret: secret! };
+  const before = await appChain(reached, null).standing(project.name, null, 0);
+  const owns = account !== null && before.held !== null && before.held.owner.toLowerCase() === account.hex.toLowerCase();
+  if (account !== null && (keyNamed || owns)) return { before, signing: { by: "key_file", account, owns } };
+  if (before.held === null) return { before, signing: { by: "nobody", account } };
+  const reads = namedReads(project.dir, reached, reachedNetwork(reached).genesis);
+  return {
+    before,
+    signing: {
+      by: "owner", owner: readAddress(reached.module, before.held.owner, CHAIN.prefix).address,
+      server: pairedKey(project.dir, project.name, reached, flags), named: await reads(project.name), reads,
+    },
+  };
+}
+
+/**
+ * A project's words as the signer `signing` names publishes them — with the key that signs the app's documents
+ * (54-apps §6), which a package carries on (§11): a key file's own unless grain.json names another, and of an app
+ * its owner's Saltix signs for, the one its documents are signed by now.
+ */
+export const wordsFor = (words: AppWords, signing: Signing): AppWords => {
+  const key = signing.by === "owner" ? signing.named.appKey : signing.account?.key ?? null;
+  return key === null ? words : wordsWith(words, key);
+};
+
+/** Why this computer has no key to propose an app's version with, and the command that gives it one. */
+export interface NoServerKey {
+  why: string;
+  next: string;
+}
+
+/** What a computer with no key of `owner`'s app `name` is told, by every command that meets it — `grain publish`,
+ *  `grain doctor`, `grain status` —, in one wording. */
+export const noKeyWords = (name: string, owner: string, server: NoServerKey): string => `@${name} is ${owner}'s, and ${server.why}`;
+
+/**
+ * The server key this project was paired with (`app.key`), where it is the key of the app `name` on the network
+ * reached: what proposes the app's versions to its owner's Saltix. Else why there is none to propose with, and
+ * what to do about it. Whether the app names the key is the chain's to say (`proposedOffer`, `registeredKeyStatus`).
+ */
+function pairedKey(dir: string, name: string, reached: Reached, flags: string): AppKey | NoServerKey {
+  const path = join(dir, APP_KEY_FILE);
+  const pair = `grain pair --app ${name}${flags}`;
+  if (!existsSync(path)) {
+    return { why: `this computer holds no key of the app to propose a version with: it is paired once, by a QR code the app's owner scans in Saltix`, next: pair };
+  }
+  let key: AppKey;
+  try {
+    key = AppKey.parse(readFileSync(path, "utf8"));
+  } catch (e) {
+    return { why: `app.key is not a server key (${(e as Error).message})`, next: `${pair} --new` };
+  }
+  const { name: network, genesis } = reachedNetwork(reached);
+  if (key.slug !== name) return { why: `app.key is the server key of @${key.slug}, and this project is @${name} (grain.json's slug): one app, one key`, next: `${pair} --new` };
+  if (!key.isFor(network, genesis)) {
+    return {
+      why: `app.key is for ${key.network} ${key.genesis}, and this release of the SDK is of ${network} ${genesis.slice(0, 16)} (a test network begins again under a new genesis)`,
+      next: `${pair} --new`,
+    };
+  }
+  return key;
 }
 
 /**
  * `grain publish`: the project put into the network. Exit 0 once the network holds the package — its record set and
  * paid for, its bytes at their keepers, the app opened back through another relay —, 1 where something is to do
- * (said, with nothing sent that could not be carried out), 75 where only the network is waited for.
+ * (said, with nothing sent that could not be carried out), 75 where only the network — or the owner's Saltix — is
+ * waited for.
+ *
+ * **Who sets the name's record** is read off the chain before anything is made: a key file here, where `--key`
+ * names it or its account holds the name; else the account that holds it, in its owner's Saltix — the app was made
+ * there, and this computer, paired with it (`app.key`), proposes the version by a QR code (12-grains §10). Either
+ * way the rest is the same run: the bytes, the keepers, the documents, the app opened back.
  */
 export async function publishRun(run: PublishRun): Promise<number> {
   const { log, print } = run;
   const project = readAppProject(run.manifestPath);
   log.at(project.dir);
   const key = run.keyNamed ? ` --key ${run.keyPath}` : "";
-  if (!existsSync(run.keyPath)) {
+  const flags = relayWords(run.relays);
+  if (run.keyNamed && !existsSync(run.keyPath)) {
     log.step("signer", "refused", "no_key_file");
-    throw new Error(`${run.keyPath}: no key file. Publishing is signed by the key of the account that will own the app: on the test network a key file ` +
-      "(grain init makes owner.key; grain publish --key owner.key). Signing in the owner's Saltix comes with the app's next release");
+    throw new Error(`${run.keyPath}: no key file. --key names the key file of the account that owns the app, or will own it (grain init makes owner.key)`);
   }
   const reached = await reachFor(project.dir, run.relays, log);
-  const secret = readKey(run.keyPath);
-  const signer = keyOf(reached.module, `0x${Buffer.from(secret).toString("hex")}` as Hex, CHAIN.prefix);
-  // The key that signs the app's documents (54-apps §6) is the one its package names: the key file's own, unless
-  // grain.json names another — a phone's, a server's. It is public, and written into grain.json before anything is
-  // sent, so that the project makes the same package wherever it is built.
-  const words = wordsWith(project.words, signer.public);
-  let made: ReturnType<typeof madePackage>;
-  try {
-    made = madePackage(reached.module, words, { ...(project.bundle ? { bundle: project.bundle } : {}), ...(project.icon ? { icon: project.icon } : {}) });
-  } catch (e) {
-    if (!(e instanceof Refused)) throw e;
-    log.step("package", "refused", e.refusal);
-    throw new Error(`the network would not keep this app: ${e.message} (grain lint says what a manifest may hold)`);
-  }
-  log.step("package", "ok", undefined, { core: made.made.core, blobs: made.made.blobs.length });
-  print(`${project.name} on ${networkWords()}: package ${made.made.package.slice(2, 18)}…, ${made.made.core} bytes` +
-    (project.files === undefined ? "" : ` (${project.files} files of public/)`));
+  let signerWords = "the name's owner";
   try {
     // The opening goes through the other relays, where the release knows more than one: chosen when it is asked,
     // by the relay that reads then.
     const opening = () => reached.relays.length < 2 ? Promise.resolve(reached)
       : reachChain({ relays: reached.relays.filter((_, place) => place !== reached.place()).map(endpointText), saved: reached.save() });
-    const chain = appChain(reached, secret, { address: signer.address, hex: signer.hex, key: signer.public }, opening);
-    // The key file's account owns what this makes: said before anything is signed.
-    const before = await chain.standing(project.name, null, 0);
+    // Whose the name is, read before anything is made or said of who signs.
+    const { before, signing } = await signingOf(project, reached, run.keyPath, run.keyNamed, flags);
     const genesisMs = await reached.run(async (client) => client.light.status.chain.time);
-    const owns = before.held !== null && before.held.owner.toLowerCase() === signer.hex.toLowerCase();
-    // Another account's name is its owner's to publish under, whatever key file was named: said before anything
-    // is said of who signs.
-    if (before.held !== null && !owns) {
-      log.step("signer", "refused", "not_owner");
-      print(refusalWords(new NotPublished("name_taken"), project.name, signer.address, key));
+    const words = wordsFor(project.words, signing);
+    let chain: AppChain;
+    let proposing: PublishOptions["propose"];
+    let waiting: Waiting | null = null;
+    if (signing.by === "key_file") {
+      const { account, owns } = signing;
+      signerWords = account.address;
+      // Another account's name is its owner's to publish under, whatever key file was named: said before anything
+      // is said of who signs.
+      if (before.held !== null && !owns) {
+        log.step("signer", "refused", "not_owner");
+        print(refusalWords(new NotPublished("name_taken"), project.name, account.address, key));
+        return 1;
+      }
+      log.step("signer", "ok", owns ? "key_owner" : "key_named");
+      print(`signed by ${run.keyPath}: ${account.address} ${owns ? "owns" : "will own"} @${project.name}`);
+      chain = appChain(reached, account, opening);
+    } else if (signing.by === "nobody") {
+      // An app is made by the account that will own it: in its owner's Saltix, or — a test network with no phone —
+      // by a key file that `--key` names.
+      log.step("signer", "refused", signing.account === null ? "no_key_file" : "key_not_named");
+      print(`@${project.name} is not registered yet. Its owner makes the app in Saltix (My apps → New app) and pairs this computer (grain pair --app ${project.name}${flags}): ` +
+        "grain publish then proposes each version to their Saltix. " + (signing.account === null
+        ? "On the test network a key file may own an app instead: grain init makes owner.key → grain publish --key owner.key"
+        : `Or a key file owns it, which signs a first publish only when --key names it: its account, ${signing.account.address}, will own the app → grain publish --key ${run.keyPath}${flags}`));
       return 1;
+    } else {
+      // The name is its owner's account's, which no key here signs for: this computer's paired server key proposes
+      // the version, and its owner confirms it in Saltix.
+      const { owner, server, reads } = signing;
+      signerWords = owner;
+      if (!(server instanceof AppKey)) {
+        log.step("signer", "refused", "no_server_key");
+        print(`${noKeyWords(project.name, owner, server)} → ${server.next}, then grain publish${flags}`);
+        return 1;
+      }
+      log.step("signer", "ok", "owner_wallet");
+      print(`@${project.name} is ${owner}'s: its owner confirms each version in Saltix, proposed by this computer's paired key ${keyFingerprint(server.publicKey)} — nothing is signed for the account here`);
+      chain = appChain(reached, null, opening);
+      const version = before.held!.version + 1;
+      let shown = 0;
+      proposing = {
+        offer: async (over, keep) => {
+          // The name is read anew for each offer: the server keys and the package as they stand now.
+          const { link, until } = proposedOffer(reached, project.name, made.made, over, await reads(project.name), server.secret(), Date.now());
+          waiting?.done();
+          grainDir(project.dir);
+          writeFileSync(join(project.dir, PUBLISH_PAGE_FILE), await publishPage(link, project.name, version));
+          print(await terminalQr(link, run.out.tty));
+          print(shown === 0
+            ? `Publish @${project.name} v${version}: scan the QR code with the app owner's Saltix (0.4.18 or later: the phone's camera, or the scanner in Saltix), check what it shows and confirm. ${keepWords(keep, genesisMs)}`
+            : `nobody confirmed within the code's 30 minutes: a new code for @${project.name} v${version}`);
+          print(`  page  ${join(project.dir, PUBLISH_PAGE_FILE)} (the QR code for a browser)`);
+          print(`  link  ${link}`);
+          log.step("offer", "waiting", shown === 0 ? "shown" : "renewed");
+          shown += 1;
+          if (run.wait) {
+            print("Waiting for the owner's Saltix… (Ctrl-C stops; grain publish again shows a new code, and brings a version confirmed meanwhile)");
+            waiting = new Waiting(run.out, "waiting");
+          }
+          return until;
+        },
+        looked: () => waiting?.at("the name's record does not carry the package yet (the owner scans the QR code and confirms)"),
+        ...(run.wait ? {} : { waitMs: 0 }),
+      };
     }
-    if (!run.keyNamed && !owns) {
-      log.step("signer", "refused", "key_not_named");
-      print(`@${project.name} is not registered yet, and a key file signs a first publish only when --key names it: its account, ${signer.address}, will own the app → grain publish --key ${run.keyPath}`);
-      return 1;
+    let made: ReturnType<typeof madePackage>;
+    try {
+      made = madePackage(reached.module, words, { ...(project.bundle ? { bundle: project.bundle } : {}), ...(project.icon ? { icon: project.icon } : {}) });
+    } catch (e) {
+      if (!(e instanceof Refused)) throw e;
+      log.step("package", "refused", e.refusal);
+      throw new Error(`the network would not keep this app: ${e.message} (grain lint says what a manifest may hold)`);
     }
-    log.step("signer", "ok", owns ? "key_owner" : "key_named");
-    print(`signed by ${run.keyPath}: ${signer.address} ${owns ? "owns" : "will own"} @${project.name}`);
-    if (project.words.app_key === undefined) {
-      nameAppKey(run.manifestPath, words.app_key!);
-      print(`its documents — its server keys, who may use it — are signed by ${run.keyPath} too: grain.json names its public key (app_key)`);
+    log.step("package", "ok", undefined, { core: made.made.core, blobs: made.made.blobs.length });
+    print(`${project.name} on ${networkWords()}: package ${made.made.package.slice(2, 18)}…, ${made.made.core} bytes` +
+      (project.files === undefined ? "" : ` (${project.files} files of public/)`));
+    // The key that signs the app's documents is public, and written into grain.json before anything is sent or
+    // shown, so that the project makes the same package wherever it is built.
+    if (project.words.app_key === undefined && words.app_key != null) {
+      nameAppKey(run.manifestPath, words.app_key);
+      print(signing.by === "key_file"
+        ? `its documents — its server keys, who may use it — are signed by ${run.keyPath} too: grain.json names its public key (app_key)`
+        : "its documents — its server keys, who may use it — are signed in its owner's Saltix: grain.json names that key's public half (app_key)");
     }
     const done = await publishApp(chain, project.name, made, {
       ...(run.days === undefined ? {} : { days: run.days }),
+      ...(proposing === undefined ? {} : { propose: proposing }),
       buyName: run.buyName,
       bringMs: run.timeoutMs,
       documents: { ...heldDocuments(project.dir, project.name), ...lastCore(project.dir, project.name) },
       holding: (held, at) => holdDocuments(project.dir, project.name, held, at),
       tell: (step) => {
+        waiting?.done();
+        waiting = null;
         log.step(`publish_${step.step}`, "ok", "state" in step ? step.state : undefined,
           step.step === "kept" ? { keepers: step.keepers, of: step.of } : step.step === "put" ? { bytes: step.bytes } : step.step === "keeping" ? { days: step.days }
             : step.step === "documents" ? { carried: step.carried } : {});
         print(stepWords(step, project.name, genesisMs));
       },
-    });
-    keepChain(join(project.dir, CHAIN_FILE), reached);
+    }).finally(() => waiting?.done());
+    keepReached(project.dir, reached);
     const until = dayEnds(genesisMs, done.paid);
     recordPublished(project.dir, done, until, coreOf(made.made));
     recordInManifest(run.manifestPath, done.version, project.sealed);
@@ -349,15 +491,25 @@ export async function publishRun(run: PublishRun): Promise<number> {
     print(`anyone may pay for its keeping, so nobody can switch it off: grain show --slug ${project.name} says where it stands`);
     return 0;
   } catch (e) {
-    keepChain(join(project.dir, CHAIN_FILE), reached);
+    keepReached(project.dir, reached);
     if (e instanceof NotPublished) {
       const waiting = WAITED_FOR.has(e.why);
       log.step("published", waiting ? "waiting" : "refused", e.why);
-      print(refusalWords(e, project.name, signer.address, key));
+      print(refusalWords(e, project.name, signerWords, key, flags));
       return waiting ? EXIT_WAITING : 1;
     }
     throw chainWords(e);
   }
+}
+
+/** What the owner's Saltix will ask for the next package's keeping, as the chain prices it now — said beside the
+ *  code, so that nobody meets a sum on the phone that the computer did not name. */
+function keepWords(keep: AppKeepView | null, genesisMs: number): string {
+  if (keep === null) return "";
+  const until = dateOf(dayEnds(genesisMs, keep.paid));
+  return BigInt(keep.value) === 0n
+    ? `Its keeping is paid through ${until} already: the owner pays the transaction's fee alone.`
+    : `Its keeping takes ${saltOfWei(BigInt(keep.value))} SALT from the owner's account, kept through ${until}, and the transaction's fee.`;
 }
 
 function recordPublished(dir: string, done: Published, until: number, core: PackageCore): void {
@@ -458,16 +610,16 @@ export async function fundRun(run: FundRun): Promise<number> {
   print(`@${name} on ${networkWords()}: ${run.days} day${run.days === 1 ? "" : "s"} more of its keeping, paid by ${run.keyPath} (${signer.address})`);
   try {
     const told: PublishStep[] = [];
-    const done = await fundApp(appChain(reached, secret, { address: signer.address, hex: signer.hex, key: signer.public }), name, run.days, (step) => told.push(step));
+    const done = await fundApp(appChain(reached, { address: signer.address, hex: signer.hex, key: signer.public, secret }), name, run.days, (step) => told.push(step));
     const genesisMs = await reached.run(async (client) => client.light.status.chain.time);
-    keepChain(join(run.dir, CHAIN_FILE), reached);
+    keepReached(run.dir, reached);
     for (const step of told) print(stepWords(step, name, genesisMs));
     log.step("funded", "ok", undefined, { days: done.days, version: done.version });
     print(`paid: @${name} v${done.version} is kept through ${dateOf(dayEnds(genesisMs, done.paid))}` +
       (done.days < run.days ? ` — ${done.days} days of the ${run.days} asked: the network takes payment no further ahead` : ""));
     return 0;
   } catch (e) {
-    keepChain(join(run.dir, CHAIN_FILE), reached);
+    keepReached(run.dir, reached);
     if (e instanceof NotPublished) {
       const nothing = e.why === "paid_ahead";
       const waiting = WAITED_FOR.has(e.why);
@@ -511,7 +663,7 @@ export async function showRun(dir: string, name: string, relays: readonly string
     const month = (read.records[2]?.record ?? null) as AppKeepView | null;
     const left = held?.kept && month ? daysLeft(held.kept, month.today) : 0;
     const keepers = held?.kept ? await keptAt(reached, name, held.kept.package).catch(() => null) : null;
-    keepChain(join(dir, CHAIN_FILE), reached);
+    keepReached(dir, reached);
     const shown: Shown = {
       name, network: CHAIN.network, genesis: CHAIN.genesis, height: read.height, held, sale, month, keepers,
       paid_until: held?.kept ? dayEnds(genesisMs, held.kept.paid) : null,
@@ -587,7 +739,7 @@ export async function faucetRun(
       return 0;
     }
     const came = await reached.run((chain) => chain.wait(answer.granted.envelope, { forMs: 60_000 }));
-    keepChain(join(dir, CHAIN_FILE), reached);
+    keepReached(dir, reached);
     if (!("applied" in came)) {
       log.step("grant", "waiting", "not_in_a_block");
       print(`${amount} SALT granted to ${address}, and no block took the grant within a minute: ask again`);
@@ -682,58 +834,94 @@ export async function doctorRun(
   if (project !== null) {
     const reached = await reachFor(dir, relays, log);
     try {
-      const signer = existsSync(keyPath)
-        ? keyOf(reached.module, `0x${Buffer.from(readKey(keyPath)).toString("hex")}` as Hex, CHAIN.prefix) : null;
+      const flags = relayWords(relays);
+      // Who would set the name's record, by the rule grain publish goes by: the package it would make names the
+      // key that signs the app's documents accordingly.
+      const { before, signing } = await signingOf(project, reached, keyPath, false, flags);
+      const genesisMs = await reached.run(async (client) => client.light.status.chain.time);
+      keepReached(dir, reached);
       let made: ReturnType<typeof madePackage> | null = null;
       try {
-        // The package grain publish would make: with the key that signs the app's documents.
-        made = madePackage(reached.module, signer === null ? project.words : wordsWith(project.words, signer.public),
+        made = madePackage(reached.module, wordsFor(project.words, signing),
           { ...(project.bundle ? { bundle: project.bundle } : {}), ...(project.icon ? { icon: project.icon } : {}) });
         findings.push({ ok: true, what: "package", detail: `${made.made.package.slice(2, 18)}…, ${made.made.core} bytes: the network's own check takes it` });
       } catch (e) {
         if (!(e instanceof Refused)) throw e;
         findings.push({ ok: false, what: "package", detail: `the network would not keep it: ${e.message}`, next: "fix what it names in grain.json or public/, then grain doctor" });
       }
-      findings.push(signer
-        ? { ok: true, what: "key", detail: `${keyPath}: the account ${signer.address} signs what this project publishes` }
-        : { ok: false, what: "key", detail: `${keyPath}: no key file`, next: "grain init makes owner.key (signing in the owner's Saltix comes with the app's next release)" });
-      if (made !== null && signer !== null) {
-        const chain = appChain(reached, new Uint8Array(32), { address: signer.address, hex: signer.hex, key: signer.public });
-        const standing = await chain.standing(project.name, { package: made.made.package, size: made.made.size }, 0);
-        const genesisMs = await reached.run(async (client) => client.light.status.chain.time);
-        keepChain(join(dir, CHAIN_FILE), reached);
-        const has = standing.account?.spendable ?? 0n;
-        const held = standing.held;
-        const faucet = CHAIN.network === "mainnet" ? "" : "grain faucet --wait, then ";
-        if (held === null) {
-          const sale = standing.sale;
-          if (sale === null || sale.issuer === null || standing.keep === null) {
-            findings.push({ ok: false, waiting: true, what: "network", detail: `${networkWords()} runs protocol version ${standing.version}: names are sold from version 4 and apps kept from version 5`, next: "grain doctor again once it has moved" });
-          } else if (!sale.free || sale.at_once === null) {
-            findings.push({ ok: false, what: "name", detail: `@${project.name} is not sold at once (${sale.why ?? "a name under 8 characters is sold by auction, in Saltix"})`, next: "choose another slug in grain.json: 8 characters or more are bought at once" });
-          } else {
-            const need = BigInt(sale.at_once) + BigInt(standing.keep.value);
-            const enough = has >= need + need / 100n;
-            findings.push({
-              ok: false, what: "publish",
-              detail: `not published: @${project.name} is free — its name ${saltOfWei(BigInt(sale.at_once))} SALT, its keeping ${saltOfWei(BigInt(standing.keep.value))} SALT for ${standing.keep.days} days, and the fees; the account holds ${saltOfWei(has)} SALT`,
-              next: `${enough ? "" : faucet}grain publish --key ${keyPath}`,
-            });
-          }
-        } else if (held.owner.toLowerCase() !== signer.hex.toLowerCase()) {
-          findings.push({ ok: false, what: "name", detail: `@${project.name} is held by another account than ${keyPath}'s`, next: "choose another slug in grain.json, or name its owner's key file: grain publish --key <file>" });
-        } else if (held.kept === null || held.kept.package !== made.made.package) {
+      const faucet = CHAIN.network === "mainnet" ? "" : "grain faucet --wait, then ";
+      const held = before.held;
+      if (signing.by === "owner") {
+        // The app is its owner's account's, made in their Saltix: this computer proposes, and its owner confirms.
+        const { owner, server, named } = signing;
+        const unnamed = server instanceof AppKey ? registeredKeyStatus(namedServers(named), server.publicKey) : null;
+        if (!(server instanceof AppKey)) {
+          findings.push({ ok: false, what: "key", detail: noKeyWords(project.name, owner, server), next: `${server.next} (not your app? choose another slug in grain.json)` });
+        } else if (unnamed !== null) {
           findings.push({
-            ok: false, what: "publish",
-            detail: held.kept === null ? `@${project.name} is this account's and carries no app yet` : changedSince(held.version),
-            next: `${standing.keep !== null && has < BigInt(standing.keep.value) ? faucet : ""}grain publish`,
+            ok: false, what: "key",
+            detail: `@${project.name} is ${owner}'s, and its documents do not name this computer's key ${keyFingerprint(server.publicKey)}: it is paired with the app no longer`,
+            next: `grain pair --app ${project.name} --new${flags}`,
           });
         } else {
-          const keepers = await keptAt(reached, project.name, held.kept.package).catch(() => null);
-          findings.push(...publishedFindings({
-            name: project.name, version: held.version, left: daysLeft(held.kept, standing.keep?.today ?? 0),
-            until: dateOf(dayEnds(genesisMs, held.kept.paid)), keepers,
-          }));
+          findings.push({ ok: true, what: "key", detail: `@${project.name} is ${owner}'s: its owner confirms each version in Saltix, proposed by this computer's paired key ${keyFingerprint(server.publicKey)}` });
+        }
+        if (project.words.app_key !== undefined && named.appKey !== null && project.words.app_key !== named.appKey) {
+          findings.push({ ok: false, what: "package", detail: refusalWords(new NotPublished("other_key"), project.name, owner, ""), next: "remove the app_key line from grain.json, then grain doctor" });
+        }
+        if (made !== null) {
+          if (held!.kept === null) {
+            findings.push({ ok: false, what: "publish", detail: refusalWords(new NotPublished("not_created"), project.name, owner, "", flags), next: "grain doctor again once the app is made" });
+          } else if (held!.kept.package !== made.made.package) {
+            findings.push({ ok: false, what: "publish", detail: changedSince(held!.version), next: `grain publish${flags} (it shows a QR code: the app's owner confirms the version in Saltix)` });
+          } else {
+            const keepers = await keptAt(reached, project.name, held!.kept.package).catch(() => null);
+            findings.push(...publishedFindings({
+              name: project.name, version: held!.version, left: daysLeft(held!.kept, before.keep?.today ?? 0),
+              until: dateOf(dayEnds(genesisMs, held!.kept.paid)), keepers,
+            }));
+          }
+        }
+      } else if (signing.account === null) {
+        findings.push({
+          ok: false, what: "key", detail: `${keyPath}: no key file, and @${project.name} is not registered yet`,
+          next: `its owner makes the app in Saltix (My apps → New app), then grain pair --app ${project.name}${flags} here — or, on the test network, a key file owns it: grain init makes owner.key`,
+        });
+      } else {
+        const { account } = signing;
+        findings.push({ ok: true, what: "key", detail: `${keyPath}: the account ${account.address} signs what this project publishes` });
+        if (made !== null) {
+          // The price of this very package, and what the account holds, under one header.
+          const standing = await appChain(reached, account).standing(project.name, { package: made.made.package, size: made.made.size }, 0);
+          const has = standing.account?.spendable ?? 0n;
+          if (held === null) {
+            const sale = standing.sale;
+            if (sale === null || sale.issuer === null || standing.keep === null) {
+              findings.push({ ok: false, waiting: true, what: "network", detail: `${networkWords()} runs protocol version ${standing.version}: names are sold from version 4 and apps kept from version 5`, next: "grain doctor again once it has moved" });
+            } else if (!sale.free || sale.at_once === null) {
+              findings.push({ ok: false, what: "name", detail: `@${project.name} is not sold at once (${sale.why ?? "a name under 8 characters is sold by auction, in Saltix"})`, next: "choose another slug in grain.json: 8 characters or more are bought at once" });
+            } else {
+              const need = BigInt(sale.at_once) + BigInt(standing.keep.value);
+              const enough = has >= need + need / 100n;
+              findings.push({
+                ok: false, what: "publish",
+                detail: `not published: @${project.name} is free — its name ${saltOfWei(BigInt(sale.at_once))} SALT, its keeping ${saltOfWei(BigInt(standing.keep.value))} SALT for ${standing.keep.days} days, and the fees; the account holds ${saltOfWei(has)} SALT`,
+                next: `${enough ? "" : faucet}grain publish --key ${keyPath}`,
+              });
+            }
+          } else if (held.kept === null || held.kept.package !== made.made.package) {
+            findings.push({
+              ok: false, what: "publish",
+              detail: held.kept === null ? `@${project.name} is this account's and carries no app yet` : changedSince(held.version),
+              next: `${standing.keep !== null && has < BigInt(standing.keep.value) ? faucet : ""}grain publish`,
+            });
+          } else {
+            const keepers = await keptAt(reached, project.name, held.kept.package).catch(() => null);
+            findings.push(...publishedFindings({
+              name: project.name, version: held.version, left: daysLeft(held.kept, standing.keep?.today ?? 0),
+              until: dateOf(dayEnds(genesisMs, held.kept.paid)), keepers,
+            }));
+          }
         }
       }
     } catch (e) {
@@ -813,18 +1001,18 @@ async function saidRun(
     if (standing.appKey === null) throw new DocumentRefused("no_key");
     const { said, same, line } = say(reached, standing);
     if (same) {
-      keepChain(join(run.dir, CHAIN_FILE), reached);
+      keepReached(run.dir, reached);
       log.step(step, "ok", "unchanged");
       print(`nothing to change: ${line} already`);
       return 0;
     }
     const put = await putDocument(reached, name, standing, secret, said);
-    keepChain(join(run.dir, CHAIN_FILE), reached);
+    keepReached(run.dir, reached);
     log.step(step, "ok", "kept", { count: Number(put.count) });
     print(`${line} — signed by ${run.keyPath}, kept by the network (its word number ${put.count} of this kind)`);
     return 0;
   } catch (e) {
-    keepChain(join(run.dir, CHAIN_FILE), reached);
+    keepReached(run.dir, reached);
     if (e instanceof DocumentRefused) {
       const waiting = e.why === "not_kept" || e.why === "stale" || e.why === "lapsed";
       log.step(step, waiting ? "waiting" : "refused", e.why);

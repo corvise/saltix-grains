@@ -97,12 +97,14 @@ export async function standingOf(
   };
 }
 
-/** A name as whoever pairs a server with its app reads it: its record — who holds it, whether it carries an app, the
- *  server keys the app's document names; null where nobody holds the name —, the key that signs the app's documents
- *  (null where the name carries no app, or its package names none), and what the read left its reader to hand its
- *  next one. */
+/** A name as whoever pairs a server with its app, or proposes its next package, reads it: its record — who holds
+ *  it, whether it carries an app, the server keys the app's document names; null where nobody holds the name —,
+ *  the package it carries (64 hex; null where it carries no app), the key that signs the app's documents (null
+ *  where the name carries no app, or its package names none), and what the read left its reader to hand its next
+ *  one. */
 export interface NamedApp {
   record: NameRecord | null;
+  package: string | null;
   appKey: string | null;
   holds: AppHolds;
 }
@@ -119,6 +121,7 @@ export async function namedApp(reached: Reached, name: string, holds: AppHolds =
   const carries = opened.app !== null && opened.manifest !== null;
   return {
     record: held === null ? null : { owner: bare(held.owner), carries, servers: carries ? (opened.said?.servers?.keys ?? []).map(bare) : [] },
+    package: carries ? bare(opened.app!.package) : null,
     appKey: !carries || opened.manifest!.app_key === null ? null : bare(opened.manifest!.app_key),
     holds: heldOf(opened, before),
   };

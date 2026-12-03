@@ -7,7 +7,7 @@
  * `Chain` carries a task's.
  */
 import type { Module } from "./module.js";
-import type { AddressForms, By, Call, CallData, DocumentForm, Envelope, Fields, Hex, Judge, KeyForm, LightStatus, Made, MemberProofRead, Package, PackageForm, Step, Task, ToSign } from "./types.js";
+import type { AddressForms, By, Call, CallData, DocumentForm, Envelope, Fields, Hex, Judge, KeyForm, LightStatus, Made, MemberProofRead, Package, PackageForm, PublishOfferForm, PublishOfferMade, PublishOffered, PublishRecord, Step, Task, ToSign } from "./types.js";
 /** `0x` and the hex of `bytes`. */
 export declare function hexOf(bytes: Uint8Array): Hex;
 /** The account of an Ed25519 key `key`, in both written forms of the network of `prefix` (`salt`, `tsalt`, `dsalt`). */
@@ -96,6 +96,31 @@ export declare class Light {
         count: string;
         signed: Hex;
     };
+    /**
+     * An app's next package proposed to its owner's wallet by a server paired with the app (specs/12-grains.md §10),
+     * for this network: what the server's key signs, as it is, and when the offer ends (Unix ms). {@link Refused}
+     * `slug`, `key` or `manifest` where no wallet would take such an offer.
+     */
+    publishOfferMessage(offer: PublishOfferForm): {
+        message: Hex;
+        expires_at: string;
+    };
+    /**
+     * The offer `offer` signed: its bytes and the link a wallet scans. {@link Refused} `signature` where that is not
+     * the server's key's over this offer, `size` where the link would be longer than a QR code carries.
+     */
+    publishOfferSigned(offer: PublishOfferForm, signature: Hex): PublishOfferMade;
+    /**
+     * An offer as a wallet takes it: the `link` it scanned, held to its form, this network, the clock `now` (Unix ms)
+     * and its key's signature — all a wallet holds one to before it reads anything of the chain. With `judge` — the
+     * wallet's account and the name as its reads left it (`null`: nobody holds it) —, what the offer is to that
+     * wallet too. {@link Refused} by the rule's name: `not_publishing`, `older_sdk`, `size`, `malformed`, `version`,
+     * `unknown_network`, `key`, `slug`, `manifest`, `life`, `other_network`, `ahead`, `expired`, `signature`.
+     */
+    publishOffered(link: string, now: number, judge?: {
+        account: string;
+        record: PublishRecord | null;
+    }): PublishOffered;
     /**
      * A member's proof held to all a reader holds it to before it reads anything of an account (specs/24-app-studio.md
      * §2a): for the app `app` and the key `key` its account uses in it, alive at `now` (Unix ms), and signed on this

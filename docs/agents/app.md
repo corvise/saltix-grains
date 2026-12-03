@@ -5,7 +5,11 @@ Saltix, shows a page, or both. [How a mini-app works](../how-it-works.md) comes 
 needs a program at all (a page alone needs none), and the lifecycle as one checklist. This page is the whole path, the
 rules every app follows, and what to do with an error report.
 
-**A page alone** (a game, a tool) needs no program, no key and no pairing: `npx grain status` says `not_needed`, and the
+**A page alone** (a game, a tool) needs no program. **Of an app its owner made in Saltix it is published by this
+computer's paired key**, each version confirmed on the owner's phone: `npx grain status` says `unpaired` until the
+computer is paired ([Start here](#start-here-pair-the-server-never-ask-for-a-key), below), then `grain publish` shows
+the owner a QR code and brings the files once they confirm. With no phone, on a test network, a key file of this
+computer's own owns the app: no key and no pairing, `npx grain status` says `not_needed`, and the
 path is `grain dev --check` (and `--tap`), `grain icon`, `grain lint`, `grain doctor`, `grain publish`, as
 [AGENTS.md's quick path](../../AGENTS.md#quick-path-a-page-only-app) lists them (`grain dev` without `--check` is a
 server that runs until Ctrl-C, for a person: in the background, if at all); then
@@ -20,7 +24,7 @@ app's owner pairs it from Saltix by scanning a QR code. Never ask the user to pa
 one in a chat when pairing can be done. **Never ask the person for a key, a token or an address they did not give
 you**: the app's page in Saltix shows the whole pairing command, and Saltix's brief carries its three facts.
 
-1. **`npx grain status`, at the start of every session.** `paired`: go on. `not_needed`: a page alone, nothing to pair
+1. **`npx grain status`, at the start of every session.** `paired`: go on. `not_needed`: a page alone that a key file here publishes, nothing to pair
    (it names `grain doctor` next). `waiting`, `unpaired`, `revoked`, `replaced`, `unregistered`, `other_network`: it
    prints the command to run next (`grain pair` with the fields it knows, or `grain pair --new` for a key that stopped
    working). `--json` gives the same for a program. Exit 0 when paired or not needed. **An app's chat is being moved
@@ -103,9 +107,11 @@ the app retired) or when `chat.json` changed under a version it served (`setupCa
 down), which a restart may fix.
 `owner.key`, which `grain init` also makes, is the key file of the account that owns the app's name once `grain
 publish --key owner.key` bought it: it signs a first publish only when the command names it, and every later version
-by itself, since its account then holds the name. Signing in the owner's Saltix, after the PIN, is being moved onto
-the network, as are the registry's calls (`retire`, `rate`, `access`, `profile`, `bind`, `configure`, `app-key`):
-each says so when run, and makes or signs nothing.
+by itself, since its account then holds the name. **An app its owner made in Saltix has no `owner.key`**: its
+account's key stays on the phone, and `npx grain publish` in the paired project shows a QR code the owner scans and
+confirms ([Publish from a computer, confirm in Saltix](../how-it-works.md#publish-from-a-computer-confirm-in-saltix)) —
+never make a key file for such an app, and never ask its owner for one. The registry's calls (`retire`, `rate`,
+`profile`, `bind`, `app-key`) are being moved onto the network: each says so when run, and makes or signs nothing.
 
 `grain dev` listens on this computer alone (`127.0.0.1`; the Android emulator reaches it at `10.0.2.2`, the host's
 loopback): it signs with `owner.key` and takes writes to its development registry. `--host 0.0.0.0` on purpose, for a

@@ -184,12 +184,12 @@ test("a relay's answer to a document brought is read by what it means, and one n
 });
 
 test("the documents a publisher carries are read by the chain's client, every kind asked; a package the network keeps no more has none", async () => {
-  const signer = { address: "tsalt1qme", hex: `0x${"aa".repeat(20)}`, key: `0x${"0b".repeat(32)}` };
-  // What stands, of what the publisher holds and what the keepers give: the client's choice, as the task left it.
+  // What stands, of what the publisher holds and what the keepers give: the client's choice, as the task left it —
+  // a read whoever's, so the chain is asked with no account to sign from here.
   const standing = reached({ app: { documents: [
     { kind: 1, count: "4", until: "0", lapsed: false, body: "0x", signed: "0x51" }, { kind: 3, count: "1", until: "0", lapsed: false, body: "0x", signed: "0x53" },
   ] } });
-  const chain = appChain(standing.reached, APP, signer);
+  const chain = appChain(standing.reached, null);
   const core = { package: `0x${PACKAGE}`, manifest: "0x0102", blobs: [`0x${"a2".repeat(32)}`] };
   assert.deepEqual(await chain.documents("notes2026", ["0x50"], core), ["0x51", "0x53"]);
   // The client is handed the package's manifest and blobs as what its host holds, and nothing it has no word for.
@@ -200,15 +200,15 @@ test("the documents a publisher carries are read by the chain's client, every ki
   assert.deepEqual(standing.asked.tasks[1].options.holds, { documents: [] });
   // The name carries no app, or the network keeps its package no more — its keeping ran past its grace, its bytes
   // are at no keeper —: its documents went with it, and nothing stands to carry on.
-  assert.deepEqual(await appChain(reached({ app: { app: null } }).reached, APP, signer).documents("notes2026", ["0x50"]), []);
+  assert.deepEqual(await appChain(reached({ app: { app: null } }).reached, null).documents("notes2026", ["0x50"]), []);
   for (const gone of ["unserved", "missing"]) {
     const lost = { ...standing.reached, run: async () => { throw new Refused(gone, "the relay's node serves the package no more"); } };
-    assert.deepEqual(await appChain(lost, APP, signer).documents("notes2026", ["0x50"]), [], gone);
+    assert.deepEqual(await appChain(lost, null).documents("notes2026", ["0x50"]), [], gone);
   }
   // A network that did not answer says nothing of what stands: the failure is the read's own.
   for (const failure of [new Refused("no_answer", "no relay answered"), new Refused("manifest_hash", "a relay's bytes"), new Error("a socket")]) {
     const down = { ...standing.reached, run: async () => { throw failure; } };
-    await assert.rejects(appChain(down, APP, signer).documents("notes2026", ["0x50"]), failure);
+    await assert.rejects(appChain(down, null).documents("notes2026", ["0x50"]), failure);
   }
 });
 
@@ -217,17 +217,17 @@ test("a name as whoever pairs a server reads it: nobody's, its holder's with no 
   const KEY = "c3".repeat(32);
   // Nobody holds the name: no record, and nothing to hand a next read.
   const free = reached({ app: { record: null, app: null, manifest: null, blobs: [], documents: [], said: null } });
-  assert.deepEqual(await namedApp(free.reached, "notes2026"), { record: null, appKey: null, holds: {} });
+  assert.deepEqual(await namedApp(free.reached, "notes2026"), { record: null, package: null, appKey: null, holds: {} });
   assert.deepEqual(free.asked.tasks, [{ name: "notes2026", options: { kinds: [SERVER_KEYS, ACCESS], holds: {} } }]);
   // Held, with no app under it: its holder is known all the same — an offer for it is refused by whose it is.
   const empty = reached({ app: { record: { owner: `0x${OWNER.toUpperCase()}` }, app: null, manifest: null, blobs: [], documents: [], said: null } });
-  assert.deepEqual(await namedApp(empty.reached, "notes2026"), { record: { owner: OWNER, carries: false, servers: [] }, appKey: null, holds: {} });
+  assert.deepEqual(await namedApp(empty.reached, "notes2026"), { record: { owner: OWNER, carries: false, servers: [] }, package: null, appKey: null, holds: {} });
   // An app: the key its manifest names, and the keys its document of server keys names by the client's one reading;
   // what the read left is handed to the next.
   const said = { servers: { keys: [`0x${KEY}`], category: 0 }, access: { owner: `0x${OWNER}`, public: true, members: [] }, silent: [] };
   const app = reached({ app: { record: { owner: `0x${OWNER}` }, said } });
   const read = await namedApp(app.reached, "notes2026");
-  assert.deepEqual([read.record, read.appKey], [{ owner: OWNER, carries: true, servers: [KEY] }, APP_KEY]);
+  assert.deepEqual([read.record, read.package, read.appKey], [{ owner: OWNER, carries: true, servers: [KEY] }, PACKAGE, APP_KEY]);
   assert.deepEqual(read.holds, { manifest: "0x0102", blobs: [`0x${"a2".repeat(32)}`], documents: ["0x51"] });
   await namedApp(app.reached, "notes2026", read.holds);
   assert.deepEqual(app.asked.tasks[1].options.holds, read.holds);

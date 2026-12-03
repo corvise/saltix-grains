@@ -13,6 +13,7 @@ export class Relay {
     url;
     #fetch;
     #requestMs;
+    // `fetch` takes a body's bytes as they are; its declared types name the views it takes one by one.
     constructor(url, fetcher = (url, init) => fetch(url, init), requestMs = REQUEST_MS) {
         this.url = url;
         this.#fetch = fetcher;
@@ -31,7 +32,24 @@ export class Relay {
             body: base64(body),
         };
     }
+    /** `body` put at `path` — a blob or a document of a package brought (specs/58-node-interface.md §5.7) —: the
+     * answer as `get` gives one. It throws where no answer came whole within `PUT_MS`: the run takes that for silence,
+     * and a put carried again is the same put. */
+    async put(path, body) {
+        const signal = AbortSignal.timeout(Math.max(this.#requestMs, PUT_MS));
+        const response = await this.#fetch(new URL(path, this.url).toString(), { method: "PUT", body, signal });
+        const answer = await bounded(response.body, response.headers.get("content-length"));
+        return {
+            status: response.status,
+            retry_after: whole(response.headers.get("retry-after")),
+            height: whole(response.headers.get("salarium-height")),
+            body: base64(answer),
+        };
+    }
 }
+/** How long a put may take: a relay writes a blob as it comes and holds it to two minutes whole (specs/54-apps.md
+ * §10.5). */
+export const PUT_MS = 120_000;
 /** A header's decimal digits as a number; none where it is absent or not digits. */
 function whole(text) {
     return text !== null && /^\d{1,15}$/.test(text) ? Number(text) : null;

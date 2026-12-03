@@ -6,11 +6,15 @@
 // And the app's documents, which go where its package goes (54-apps §6): read where they stood before the record
 // lets them go — a read of the chain's client's, played here by its rule's words, the highest count of each kind
 // the package's key signed —, and brought to the next package's keepers.
+// And a version its owner confirms in Saltix (12-grains §10, on the chain of names): proposed by an offer, the name's
+// record watched until it carries the package, nothing bought, sent or paid from here; the offer itself is the
+// chain's client's — made, signed here and judged by the module as a wallet will judge it.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { ed25519 } from "@noble/curves/ed25519";
 import { Refused, load, wasmUrl } from "@salarium/client";
-import { DocumentRefused, NotPublished, coreOf, daysLeft, fundApp, madePackage, publishApp } from "../dist/index.js";
+import { DocumentRefused, NotPublished, appChain, coreOf, daysLeft, fundApp, madePackage, proposedOffer, publishApp, reachChain, toHex } from "../dist/index.js";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
 
 const module = await load(await readFile(wasmUrl));
@@ -647,4 +651,269 @@ test("an app's keeping is not paid where there is no app, no keeping, no coins f
     return sent;
   };
   await assert.rejects(fundApp(silent.chain, "notes2026", 30), (error) => refusedAs("call_failed")(error) && /did not show the call/.test(error.detail.reason));
+});
+
+// ── A version its owner confirms in Saltix (12-grains §10, on the chain of names) ──
+
+/** A chain with no account to sign from here, of a name another account holds with the app `current` under it:
+ *  its owner's, made in their Saltix. `confirmed(app)` plays the owner's phone: one `setApp` of theirs. */
+function ownersApp(current, paid = 420, world = {}) {
+  const played = carrying(current, paid, world);
+  played.chain.signer = null;
+  played.confirmed = (app) => {
+    const held = played.world.names.get("notes2026");
+    // A keeper lets a package's documents go with the package.
+    played.world.documents.delete(held.kept.package);
+    held.kept = { package: app.made.package, size: app.made.size, paid: Math.max(held.kept.paid, played.world.today + 29), class: 0 };
+    held.version += 1;
+  };
+  return played;
+}
+
+/** What the tool is asked while its owner is waited for: each offer by the package it was made over, each look. */
+function proposing(played, { until = Infinity, after = Infinity, then = () => {}, waitMs } = {}) {
+  const seen = { offers: [], looks: 0 };
+  return {
+    seen,
+    propose: {
+      offer: async (over, keep) => {
+        seen.offers.push({ over, value: keep?.value ?? null });
+        played.asked.order.push("offer");
+        return (played.world.now ?? 0) + until;
+      },
+      looked: () => {
+        seen.looks += 1;
+        if (seen.looks === after) then();
+      },
+      ...(waitMs === undefined ? {} : { waitMs }),
+    },
+  };
+}
+
+test("a version proposed to its owner's Saltix is brought once the name's record carries it: nothing is bought, sent or paid from here", async () => {
+  const current = packaged("<!doctype html><title>made in Saltix</title>");
+  const next = packaged("<!doctype html><title>built on a computer</title>");
+  const played = ownersApp(current);
+  const { chain, asked, world } = played;
+  // The app's documents stand at the package its owner made: its server keys, who may use it.
+  world.documents.set(current.made.package, ["0x0103aa", "0x0201aa"]);
+  const { seen, propose } = proposing(played, { after: 2, then: () => played.confirmed(next) });
+  const told = [];
+  const held = [];
+  const done = await publishApp(chain, "notes2026", next, {
+    propose, tell: (step) => told.push(step), now: () => world.now ?? 0, holding: (documents, at) => held.push([documents, at]),
+  });
+  // One offer, over the package the name carried, with what the chain prices the next one's keeping at: thirty
+  // days of it, the twenty-one the app has counted but for the day the old package leaves on.
+  assert.deepEqual(seen.offers, [{ over: current.made.package, value: (10n * RATE).toString() }]);
+  // No call of an account's was counted, signed or sent: the name is its owner's, and so is its record.
+  assert.deepEqual([asked.sent, asked.fees], [[], []]);
+  // The documents were read where they stood before the offer was shown, and brought once the bytes were kept.
+  assert.deepEqual(asked.order.slice(0, 2), ["read", "offer"]);
+  assert.deepEqual(asked.order.slice(-2), ["bring", "bring"]);
+  assert.deepEqual(world.documents.get(next.made.package), ["0x0103aa", "0x0201aa"]);
+  assert.deepEqual(held, [[["0x0103aa", "0x0201aa"], null], [["0x0103aa", "0x0201aa"], next.made.package]]);
+  assert.deepEqual(stepsOf(told), ["confirmed", "put:taken", "put:taken", "put:taken", "kept:0/4", "kept:4/4", "documents", "opened"]);
+  assert.equal(told[0].paid, world.names.get("notes2026").kept.paid);
+  assert.deepEqual(asked.puts.map((put) => put.blob), next.made.blobs.map((blob) => blob.hash));
+  assert.deepEqual([done.package, done.version, done.changed], [next.made.package, 5, true]);
+  // The record was read every three seconds while its owner was waited for.
+  assert.deepEqual(asked.rests.slice(0, 2), [3_000, 3_000]);
+  assert.equal(seen.looks, 2);
+  // A version its owner confirmed is a change of the app whatever is left to bring: here its keepers hold the
+  // bytes already.
+  const kept = ownersApp(current);
+  kept.world.kept.set(next.made.package, { keepers: 4, of: 4, rounds: 0 });
+  const quick = proposing(kept, { after: 1, then: () => kept.confirmed(next) });
+  const steps = [];
+  const set = await publishApp(kept.chain, "notes2026", next, { propose: quick.propose, tell: (step) => steps.push(step), now: () => kept.world.now ?? 0 });
+  assert.deepEqual([stepsOf(steps), kept.asked.puts, set.changed], [["confirmed", "kept:4/4", "opened"], [], true]);
+});
+
+test("a version is proposed only of an app its owner made, and never in place of one that changed meanwhile", async () => {
+  const current = packaged("<!doctype html><title>made in Saltix</title>");
+  const next = packaged("<!doctype html><title>built on a computer</title>");
+  const nothing = (played, seen) => assert.deepEqual([played.asked.sent, played.asked.puts, seen.offers], [[], [], []]);
+  // Nobody holds the name, or its holder made no app under it: the app is made in Saltix first — nothing is bought
+  // from here in somebody's name.
+  for (const names of [new Map(), new Map([["notes2026", { owner: OTHER, version: 0, kept: null }]])]) {
+    const played = chainOf({ names });
+    played.chain.signer = null;
+    const { seen, propose } = proposing(played);
+    await assert.rejects(publishApp(played.chain, "notes2026", next, { propose }), refusedAs("not_created"));
+    nothing(played, seen);
+  }
+  // The record moved to another package while its owner was waited for — they set one elsewhere —: nothing of
+  // this one is brought.
+  const moved = ownersApp(current);
+  const elsewhere = packaged("<!doctype html><title>set elsewhere</title>");
+  const watched = proposing(moved, { after: 1, then: () => moved.confirmed(elsewhere) });
+  await assert.rejects(publishApp(moved.chain, "notes2026", next, { propose: watched.propose }), (error) =>
+    refusedAs("another_package")(error) && error.detail.package === elsewhere.made.package);
+  assert.deepEqual([moved.asked.puts, watched.seen.offers.length], [[], 1]);
+  // The name let go meanwhile is nobody's app: the same.
+  const released = ownersApp(current);
+  const gone = proposing(released, { after: 1, then: () => released.world.names.delete("notes2026") });
+  await assert.rejects(publishApp(released.chain, "notes2026", next, { propose: gone.propose }), refusedAs("another_package"));
+  // The same package past its last paid day is no version to propose: its keeping is anyone's to pay, and no key
+  // here pays.
+  const lapsed = ownersApp(next, 395);
+  const unshown = proposing(lapsed);
+  await assert.rejects(publishApp(lapsed.chain, "notes2026", next, { propose: unshown.propose }), (error) =>
+    refusedAs("keeping_ended")(error) && error.detail.paid === "395");
+  nothing(lapsed, unshown.seen);
+});
+
+test("the owner is waited for with no end unless told, a new offer shown each time one ran out; a version confirmed meanwhile is brought by the next run", async () => {
+  const current = packaged("<!doctype html><title>made in Saltix</title>");
+  const next = packaged("<!doctype html><title>built on a computer</title>");
+  // An offer that lives nine seconds here: shown anew at the fourth look, and again at the seventh.
+  const slow = ownersApp(current);
+  const renewing = proposing(slow, { until: 9_000, after: 8, then: () => slow.confirmed(next) });
+  const done = await publishApp(slow.chain, "notes2026", next, { propose: renewing.propose, now: () => slow.world.now ?? 0 });
+  assert.equal(renewing.seen.offers.length, 3);
+  assert.ok(renewing.seen.offers.every((offer) => offer.over === current.made.package));
+  assert.equal(done.changed, true);
+  // Told to wait no longer than nothing (`--no-wait`): the offer is shown, the record read once, and the run ends
+  // as one that only waits — with nothing brought.
+  const quick = ownersApp(current);
+  const once = proposing(quick, { waitMs: 0 });
+  await assert.rejects(publishApp(quick.chain, "notes2026", next, { propose: once.propose, now: () => quick.world.now ?? 0 }), refusedAs("not_confirmed"));
+  assert.deepEqual([once.seen.offers.length, once.seen.looks, quick.asked.puts, quick.asked.rests], [1, 0, [], []]);
+  // Its owner confirms while no command runs: the next run finds the record carrying the package, shows no offer
+  // and brings the bytes.
+  quick.confirmed(next);
+  const again = proposing(quick, { waitMs: 0 });
+  const told = [];
+  const brought = await publishApp(quick.chain, "notes2026", next, { propose: again.propose, tell: (step) => told.push(step), now: () => quick.world.now ?? 0 });
+  assert.deepEqual(again.seen.offers, []);
+  assert.deepEqual(stepsOf(told), ["keeping:unchanged", "put:taken", "put:taken", "put:taken", "kept:0/4", "kept:4/4", "opened"]);
+  assert.deepEqual([brought.package, brought.version, brought.changed], [next.made.package, 5, true]);
+  // A bounded wait ends once its time is past, the offer shown still alive.
+  const bounded = ownersApp(current);
+  const patient = proposing(bounded, { waitMs: 7_000 });
+  await assert.rejects(publishApp(bounded.chain, "notes2026", next, { propose: patient.propose, now: () => bounded.world.now ?? 0 }), refusedAs("not_confirmed"));
+  assert.deepEqual([patient.seen.offers.length, patient.seen.looks, bounded.asked.rests], [1, 3, [3_000, 3_000, 3_000]]);
+});
+
+test("an offer is the chain's client's — made of the package, signed by the server key here, and shown only where the owner's wallet would sign for it", async () => {
+  // The release's own network, with no relay asked: an offer is made and judged by the module alone.
+  const offline = await reachChain({ relays: [`wss://192.0.2.7:443/#${"ab".repeat(32)}`], ask: async () => { throw new Error("no relay is asked for an offer"); } });
+  const SERVER = new Uint8Array(32).fill(0x63);
+  const serverKey = toHex(ed25519.getPublicKey(SERVER));
+  const appKey = "5b".repeat(32);
+  const ownerHex = "0c".repeat(20);
+  const words = (key) => ({ ...WORDS, ...(key === null ? {} : { app_key: key }) });
+  const made = (text, key = appKey) => madePackage(offline.module, words(key), { bundle: zipOf("index.html", text), icon: pngOf() }).made;
+  const current = made("<!doctype html><title>made in Saltix</title>");
+  const next = made("<!doctype html><title>built on a computer</title>");
+  const named = (change = {}) => ({
+    record: { owner: ownerHex, carries: true, servers: [serverKey] }, package: current.package.slice(2), appKey, holds: {}, ...change,
+  });
+  const now = 1_800_000_000_000;
+  const offer = proposedOffer(offline, "notes2026", next, current.package, named(), SERVER, now);
+  assert.match(offer.link, /^salt:grain-publish\?o=[A-Za-z0-9_-]+$/);
+  assert.equal(offer.until, now + 30 * 60_000);
+  // What the wallet that scans it reads: this app, this package over the one carried, by this computer's key.
+  const read = offline.light.publishOffered(offer.link, now);
+  assert.deepEqual([read.name, read.over, read.key, read.manifest.bytes, read.manifest.package],
+    ["notes2026", current.package, `0x${serverKey}`, next.manifest, next.package]);
+  const judged = offline.light.publishOffered(offer.link, now, {
+    account: `0x${ownerHex}`, record: { owner: `0x${ownerHex}`, package: current.package, app_key: `0x${appKey}`, servers: [`0x${serverKey}`] },
+  });
+  assert.deepEqual([judged.verdict, judged.signs], ["next", true]);
+
+  const refused = (why, package_, change, over = current.package) =>
+    assert.throws(() => proposedOffer(offline, "notes2026", package_, over, named(change), SERVER, now), refusedAs(why), why);
+  // Nobody's name, or one with no app under it: the app is made in Saltix first.
+  refused("not_created", next, { record: null, package: null, appKey: null });
+  refused("not_created", next, { record: { owner: ownerHex, carries: false, servers: [] }, package: null, appKey: null });
+  // The app names another server's key, or none: this computer is paired with it no longer.
+  refused("unpaired", next, { record: { owner: ownerHex, carries: true, servers: ["d4".repeat(32)] } });
+  refused("unpaired", next, { record: { owner: ownerHex, carries: true, servers: [] } });
+  // A package that names another key for the app's documents, or none, would end every one of them.
+  refused("other_key", made("<!doctype html><title>rekeyed</title>", "7e".repeat(32)), {});
+  refused("other_key", made("<!doctype html><title>keyless</title>", null), {});
+  // The name carries another package than the offer was made over — it changed between the two reads —, or this
+  // very one already.
+  refused("another_package", next, { package: "77".repeat(32) });
+  refused("another_package", next, { package: next.package.slice(2) });
+  // A manifest that says more than a QR code carries: descriptions nothing compresses, in sixteen languages.
+  const noise = (seed) => Array.from({ length: 200 }, (_, i) => String.fromCharCode(0x4e00 + ((seed * 7919 + i * 104729) % 20000))).join("");
+  const languages = ["en", "ru", "es", "zh", "ar", "hi", "pt", "fr", "de", "ja", "ko", "tr", "it", "pl", "uk", "nl"];
+  const wordy = madePackage(offline.module, {
+    ...words(appKey), name: Object.fromEntries(languages.map((language) => [language, "Notes"])),
+    description: Object.fromEntries(languages.map((language, at) => [language, noise(at + 1)])),
+  }, { bundle: zipOf("index.html", "<!doctype html><title>wordy</title>"), icon: pngOf() }).made;
+  refused("offer_size", wordy, {});
+});
+
+test("the chain's client the SDK carries refuses a publishing link as the golden vectors say, and takes no other network's offer", async () => {
+  const offline = await reachChain({ relays: [`wss://192.0.2.7:443/#${"ab".repeat(32)}`], ask: async () => { throw new Error("no relay is asked to read a link"); } });
+  const vectors = goldenVectors("app-publish-v1.json");
+  const now = Number(vectors.now_ms);
+  const refusalOf = (link) => {
+    try {
+      offline.light.publishOffered(link, now);
+    } catch (error) {
+      return error instanceof Refused ? error.refusal : `threw ${error}`;
+    }
+    return "taken";
+  };
+  // A link is refused by its form before any network is asked of: the same rule's name as the vectors'.
+  const links = vectors.refused.filter((refused) => refused.what === "link");
+  assert.deepEqual(links.map((refused) => refused.error).sort(), ["malformed", "malformed", "malformed", "malformed", "malformed", "not_publishing", "older_sdk", "size"]);
+  for (const refused of links) assert.equal(refusalOf(refused.text), refused.error, refused.why);
+  // The vectors' own offers read whole and are of their network, which this release is not of.
+  assert.equal(vectors.chain.network, "devnet");
+  for (const offer of vectors.offers) assert.equal(refusalOf(offer.link), "other_network", offer.case);
+});
+
+test("what publishing reads of the chain is one proven read: the name, its sale, the clock and the price — and the account of whoever signs here, where one does", async () => {
+  // The client's read, played: each key answered by its kind, in the order asked.
+  const asked = [];
+  const shown = {
+    name_held: { record: { owner: `0x${"0c".repeat(20)}`, version: 4, kept: null }, bytes: "0x01" },
+    name_sale: { record: { free: false, why: "held" }, bytes: null },
+    clock: { record: { time: 5 }, bytes: "0xc1" },
+    app_keep: { record: null, why: "no_app", bytes: null },
+    address: { record: { account: { nonce: "7", balance: "1000", locked: "250" } }, bytes: "0xa1" },
+  };
+  const reached = {
+    run: (task) => task({
+      records: async (keys) => {
+        asked.push(keys);
+        return {
+          height: 90, header: { height: 90, version: 5, slot: 777, base_fee: "1000000000" },
+          records: keys.map((key) => shown[typeof key === "string" ? key : Object.keys(key)[0]]),
+        };
+      },
+    }),
+  };
+  const account = { address: "tsalt1qme", hex: `0x${"aa".repeat(20)}`, key: `0x${"0b".repeat(32)}`, secret: new Uint8Array(32).fill(7) };
+  const set = { package: `0x${"cd".repeat(32)}`, size: "2048" };
+  const keys = [{ name_held: "notes2026" }, { name_sale: "notes2026" }, "clock", { app_keep: { name: "notes2026", days: 30, ...set } }];
+
+  const signed = await appChain(reached, account).standing("notes2026", set, 30);
+  assert.deepEqual(asked[0], [...keys, { address: "tsalt1qme" }]);
+  assert.deepEqual(signed.account, { nonce: "7", spendable: 750n });
+  assert.deepEqual(signed.judge, { account: "0xa1", clock: "0xc1", under: { height: 90, version: 5, slot: 777, base_fee: "1000000000" } });
+  assert.deepEqual([signed.held.version, signed.sale.why, signed.keep, signed.keepWhy], [4, "held", null, "no_app"]);
+  assert.deepEqual([signed.height, signed.version, signed.slot, signed.baseFee], [90, 5, 777, 1_000_000_000n]);
+  assert.deepEqual(appChain(reached, account).signer, { address: "tsalt1qme", hex: account.hex }, "the secret is the chain's alone to sign with");
+
+  // With nobody to sign from here — the name's owner signs in their Saltix — one record less is asked, and every
+  // other is the same record as before.
+  const nobody = appChain(reached, null);
+  const unsigned = await nobody.standing("notes2026", null, { more: 30 });
+  assert.deepEqual(asked[1], [{ name_held: "notes2026" }, { name_sale: "notes2026" }, "clock", { app_keep: { name: "notes2026", more: 30 } }]);
+  assert.equal(nobody.signer, null);
+  assert.equal(unsigned.account, null);
+  assert.deepEqual(unsigned.judge, { account: null, clock: "0xc1", under: signed.judge.under });
+  assert.deepEqual([unsigned.held.version, unsigned.sale.why, unsigned.keepWhy], [4, "held", "no_app"]);
+  // And no call is counted or sent in nobody's name: said before anything is asked of the chain.
+  for (const call of [() => nobody.fee({ fund_app: { name: "notes2026" } }, 1n, unsigned), () => nobody.send({ fund_app: { name: "notes2026" } }, 1n, unsigned)]) {
+    await assert.rejects(call(), (error) => error instanceof TypeError && /no account signs here/.test(error.message));
+  }
+  assert.equal(asked.length, 2);
 });

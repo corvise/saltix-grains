@@ -158,12 +158,6 @@ test("a command of the registry on the release's network says at once what has n
   writeFileSync(join(dir, "connect.json"), JSON.stringify({ version: 1, subject: { grain: { slug: "chess" } }, texts: {}, website: null, support: null, terms: null }));
   const support = await grain(["support", "mailto:help@chess.app"], dir);
   assert.equal(support.code, 0, support.stderr);
-  // A page alone asks the network nothing: its status is this computer's to say.
-  writeFileSync(join(dir, "grain.json"), JSON.stringify({ slug: "chess", entry: { sealed: { bundle: "00".repeat(32), size: 1, sources: [], start: "index.html", connect: [] } } }));
-  const page = await grain(["status"], dir);
-  assert.equal(page.code, 0, page.stderr);
-  assert.match(page.stdout, /^status: not_needed$/m);
-  assert.match(page.stdout, /^next: grain doctor$/m);
 });
 
 test("the relays' finding in doctor's words, from a finder's report", async () => {

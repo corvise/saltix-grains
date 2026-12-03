@@ -17,16 +17,24 @@
 // Each run reads where the chain stands and goes on from there, so one that was cut short is finished by the next:
 // no step is sent twice, since a transaction takes its account's nonce as a proven read gave it.
 //
+// The record is set by whoever owns the name: a key file here (`appChain` with its account), or the owner's Saltix
+// (`PublishOptions.propose`; Saltix 12-grains §10, *on the chain of names*) — an app made in its owner's wallet is
+// that account's, and the computer its program is built on holds no key of the account. There the app's paired
+// server key proposes the package (`proposedOffer`: the offer the chain's client makes, signed here, judged as the
+// wallet will judge it), the owner confirms it on the phone by one transaction, and the steps go on from the record
+// as they do after a key file's own call: the bytes, the keepers, the documents, the app opened back.
+//
 // And an app's keeping paid for longer by whoever cares to (`fundApp`): the call is anyone's, which is what keeps
 // an app in the network when its owner is gone.
+import { ed25519 } from "@noble/curves/ed25519";
 import {
   Refused, packageOf,
   type AppKeepView, type By, type Call, type Chain, type Fields, type Hex, type Judge, type Module, type NameSaleView, type OpenedApp,
-  type Package, type PackageForm,
+  type Package, type PackageForm, type PublishVerdict,
 } from "@salarium/client";
 import { toHex } from "./bytes.js";
 import type { Reached } from "./chain.js";
-import { DOCUMENT_KINDS, DocumentRefused, bringDocument, standingOf } from "./documents.js";
+import { DOCUMENT_KINDS, DocumentRefused, bringDocument, standingOf, type NamedApp } from "./documents.js";
 
 /** A name as the chain holds it, of what an app's publisher reads of it (`name_held`). */
 export interface HeldName {
@@ -64,8 +72,9 @@ export type KeepDays = number | { more: number };
 
 /** What publishing asks of the chain: the read its decisions are made on, the calls it sends, a relay's paths. */
 export interface AppChain {
-  /** The publisher's account, in the network's written form and as its twenty bytes in hex. */
-  readonly signer: { address: string; hex: string };
+  /** The publisher's account, in the network's written form and as its twenty bytes in hex; null where the name's
+   *  owner signs elsewhere — in their Saltix (`PublishOptions.propose`) —, and nothing is signed or paid from here. */
+  readonly signer: { address: string; hex: string } | null;
   /** `name` and the signer's account under one header, with the price of `days` of keeping — of the package named,
    *  or with none of the app the name carries. */
   standing(name: string, set: { package: string; size: string } | null, days: KeepDays): Promise<Standing>;
@@ -102,6 +111,11 @@ export class NotPublished extends Error {
       | "funds" | "call_failed" | "put_refused" | "no_room" | "not_brought" | "not_served" | "another_package"
       /** The app's documents are not at its package's keepers yet: none took them within the wait. */
       | "documents"
+      /** Of a package proposed to the owner's Saltix (`PublishOptions.propose`): the name carries no app yet — its
+       *  owner makes it in Saltix first; the server key here is none the app names; the project names another key
+       *  for the app's documents than the app has; the manifest says more than a QR code carries; the owner did
+       *  not confirm within the wait; the same package's keeping ran out, which no key here pays for. */
+      | "not_created" | "unpaired" | "other_key" | "offer_size" | "not_confirmed" | "keeping_ended"
       /** Of `fundApp`: the name carries no app; its keeping is paid as far ahead as the network takes. */
       | "no_app" | "paid_ahead",
     readonly detail: Record<string, string> = {},
@@ -136,6 +150,8 @@ export type PublishStep =
   | { step: "kept"; keepers: number; of: number }
   /** The app's documents brought with its package: how many stand at its keepers. */
   | { step: "documents"; carried: number }
+  /** The owner confirmed the package in their Saltix: the record carries it, its keeping paid through `paid`. */
+  | { step: "confirmed"; paid: number }
   | { step: "opened"; blobs: number };
 
 export interface PublishOptions {
@@ -154,9 +170,21 @@ export interface PublishOptions {
   /** Told what the publisher is to hold from here on, each time it changes: the documents and the package they
    *  stand at — null while they are carried and not yet at the package the record names. */
   holding?: (held: readonly Hex[], at: string | null) => void;
+  /** Where the name's owner signs elsewhere — in their Saltix, by an offer of this computer's paired server key
+   *  (12-grains §10, *on the chain of names*). `offer` shows one for the package `over` the name carries now —
+   *  `keep` is what the chain prices the next package's keeping at, which the owner's Saltix will ask —, and
+   *  answers when the offer ends, in milliseconds since 1970: asked for the first, and again each time the one
+   *  shown ran out. The name's record is then watched until it carries the package — `looked`, told at each look
+   *  that found it not there yet —: for `waitMs` at the most, with no end where none is said. Nothing is bought,
+   *  sent or paid from here: the name is its owner's, and so is its record. */
+  propose?: { offer: (over: string, keep: AppKeepView | null) => Promise<number>; waitMs?: number; looked?: () => void };
   tell?: (step: PublishStep) => void;
   now?: () => number;
 }
+
+/** How often a name's record is read while its owner is waited for, in milliseconds: a proven read, a request or
+ *  two of the relay that reads. */
+const PROPOSED_EVERY_MS = 3_000;
 
 /** What publishing came to. */
 export interface Published {
@@ -191,8 +219,11 @@ export async function publishApp(
   const unkept = (now: Standing) =>
     new NotPublished(now.keepWhy === "keeping" ? "no_keeping" : "call_failed", { call: "app_keep", reason: now.keepWhy ?? "", version: String(now.version) });
 
-  // 1. The name.
-  if (standing.held === null) {
+  const propose = options.propose;
+  const clock = options.now ?? Date.now;
+
+  // 1. The name. Whoever signs elsewhere made the app there: nothing is bought from here in their name.
+  if (standing.held === null && propose === undefined) {
     const sale = standing.sale;
     if (sale === null || sale.issuer === null) throw new NotPublished("no_issuer", { version: String(standing.version) });
     if (!sale.free) {
@@ -213,10 +244,15 @@ export async function publishApp(
     tell({ step: "name", state: "bought", price: sale.at_once });
   }
   // The name is the account's own, or nothing more is said or sent: another account's name is its owner's to
-  // publish under.
+  // publish under — which is what a proposal is, of a name that carries its owner's app.
   const held = standing.held;
-  if (held === null || held.owner.toLowerCase() !== chain.signer.hex.toLowerCase()) throw new NotPublished("name_taken");
-  if (!changed) tell({ step: "name", state: "held" });
+  if (propose !== undefined) {
+    if (held === null || held.kept === null) throw new NotPublished("not_created");
+  } else if (held === null || held.owner.toLowerCase() !== chain.signer?.hex.toLowerCase()) {
+    throw new NotPublished("name_taken");
+  } else if (!changed) {
+    tell({ step: "name", state: "held" });
+  }
 
   // 2. The record. The chain's day is the one the price was read on.
   if (standing.keep === null) throw unkept(standing);
@@ -235,6 +271,29 @@ export async function publishApp(
   }
   if (same && held.kept !== null && held.kept.paid >= today) {
     tell({ step: "keeping", state: "unchanged", value: "0", rate: standing.keep.rate, days: held.kept.paid - today + 1, paid: held.kept.paid });
+  } else if (propose !== undefined) {
+    // The owner's Saltix sets the record. The package the network holds past its last paid day is no version to
+    // propose: its keeping is anyone's to pay, and no key here pays.
+    if (same) throw new NotPublished("keeping_ended", { paid: String(held.kept!.paid) });
+    const over = held.kept!.package;
+    const ends = propose.waitMs === undefined ? Infinity : clock() + propose.waitMs;
+    let shownUntil = await propose.offer(over, standing.keep);
+    for (;;) {
+      const now = await chain.standing(name, set, days);
+      const carries = now.held?.kept?.package;
+      if (carries === made.package) {
+        standing = now;
+        break;
+      }
+      // The record moved to neither: its owner set another package meanwhile, or the name is no longer theirs.
+      if (carries !== over) throw new NotPublished("another_package", { package: carries ?? "" });
+      if (clock() >= ends) throw new NotPublished("not_confirmed");
+      if (clock() >= shownUntil) shownUntil = await propose.offer(over, now.keep);
+      propose.looked?.();
+      await chain.rest(PROPOSED_EVERY_MS);
+    }
+    changed = true;
+    tell({ step: "confirmed", paid: standing.held!.kept!.paid });
   } else {
     // The same package past its last paid day is paid for longer, its version as it was, for the days a `setApp`
     // buys at the least where none were asked; any other package is set.
@@ -253,8 +312,8 @@ export async function publishApp(
   const record = standing.held!;
 
   // 3. The bytes, the manifest first: a relay takes no blob before the manifest that names it.
-  const deadline = (options.now ?? Date.now)() + (options.bringMs ?? 240_000);
-  const late = () => (options.now ?? Date.now)() > deadline;
+  const deadline = clock() + (options.bringMs ?? 240_000);
+  const late = () => clock() > deadline;
   let before = await chain.kept(name, made.package);
   if (before === null || before.of === 0 || before.keepers < before.of) {
     for (const blob of made.blobs) {
@@ -295,7 +354,7 @@ export async function publishApp(
       const standing = await chain.documents(name, carried, coreOf(made));
       const stands: Hex[] = [];
       for (const signed of standing) {
-        if (await chain.bring(name, made.package, signed, Math.max(deadline - (options.now ?? Date.now)(), 10_000))) stands.push(signed);
+        if (await chain.bring(name, made.package, signed, Math.max(deadline - clock(), 10_000))) stands.push(signed);
       }
       options.holding?.(stands, made.package);
       tell({ step: "documents", carried: stands.length });
@@ -438,25 +497,85 @@ export function madePackage(module: Module, words: AppWords, parts: { bundle?: U
   return { made, bytes };
 }
 
+/**
+ * The package `made` proposed to the owner of the app `name` by this computer's server key (Saltix 12-grains §10,
+ * *on the chain of names*): the offer the chain's client makes for it over `over`, the package the name carries
+ * now, at the clock `now` — signed here by `serverSecret`, which is given to nothing else —, and judged by the
+ * client as the owner's wallet will judge it, of the name as a proven read left it (`named`: `namedApp`). So an
+ * offer is shown only where the wallet of the name's owner would sign for it: `link` is what its QR code holds,
+ * `until` when it ends, in milliseconds since 1970.
+ *
+ * Throws `NotPublished` where no wallet would: `not_created`, `another_package` (the name's record changed since
+ * `over` was read, or carries this package already), `unpaired`, `other_key`; and `offer_size` where the manifest
+ * says more than a QR code carries. No rule is here: the offer's form, its link and its verdict are the client's.
+ */
+export function proposedOffer(
+  reached: Reached, name: string, made: Package, over: string, named: NamedApp, serverSecret: Uint8Array, now: number,
+): { link: string; until: number } {
+  const form = { name, over: over as Hex, manifest: made.manifest, key: `0x${toHex(ed25519.getPublicKey(serverSecret))}` as Hex, created_at: String(now) };
+  let link: string;
+  let verdict: PublishVerdict | null;
+  let until: string;
+  try {
+    const asked = reached.light.publishOfferMessage(form);
+    const signature = ed25519.sign(Buffer.from(asked.message.slice(2), "hex"), serverSecret);
+    ({ link, expires_at: until } = reached.light.publishOfferSigned(form, `0x${toHex(signature)}`));
+    const record = named.record === null ? null : {
+      owner: `0x${named.record.owner}`,
+      package: named.package === null ? null : `0x${named.package}` as Hex,
+      app_key: named.appKey === null ? null : `0x${named.appKey}` as Hex,
+      servers: named.record.servers.map((key): Hex => `0x${key}`),
+    };
+    // Judged for the account that holds the name: what its own wallet will say of the offer it scans.
+    ({ verdict } = reached.light.publishOffered(link, now, { account: record?.owner ?? `0x${"00".repeat(20)}`, record }));
+  } catch (error) {
+    if (error instanceof Refused && error.refusal === "size") throw new NotPublished("offer_size");
+    throw error;
+  }
+  switch (verdict) {
+    case "next": return { link, until: Number(until) };
+    case "no_app": throw new NotPublished("not_created");
+    case "unpaired": throw new NotPublished("unpaired");
+    case "other_key": throw new NotPublished("other_key");
+    // Of the name's own holder nothing else is said but that its record is not the one the offer was made over.
+    default: throw new NotPublished("another_package", { verdict: verdict ?? "" });
+  }
+}
+
 /** A transaction's life in slots, and its fee cap in base fees: the Saltix wallet's own (docs/protocol). */
 const VALID_FOR_SLOTS = 600;
 const FEE_CAP_TIMES = 2n;
 
+/** Whoever signs an account's calls from here: a key's account with its public key (`keyOf`), and the key's secret,
+ *  which signs each call in the client's module and is given to nothing else. */
+export interface AccountKey {
+  address: string;
+  hex: string;
+  key: string;
+  secret: Uint8Array;
+}
+
 /**
- * What publishing asks of the chain, over the chain as it was reached, for the account of `signer` — a key's
- * account with its public key (`keyOf`), whose secret signs each call in the client's module and is given to
- * nothing else. `opening` gives the reach the app is opened through once it is brought — relays other than the one
- * that reads then, where the release knows more than one; the same reach where none is given.
+ * What publishing asks of the chain, over the chain as it was reached, for the account of `signer` — or with none,
+ * where the name's owner signs in their Saltix and the calls are theirs (`PublishOptions.propose`): the reads, the
+ * relay's paths and the opening are whoever's, and `fee` and `send` are of nobody. `opening` gives the reach the
+ * app is opened through once it is brought — relays other than the one that reads then, where the release knows
+ * more than one; the same reach where none is given.
  */
-export function appChain(
-  reached: Reached, secret: Uint8Array, signer: { address: string; hex: string; key: string },
-  opening: () => Promise<Reached> = async () => reached,
-): AppChain {
+export function appChain(reached: Reached, signer: AccountKey | null, opening: () => Promise<Reached> = async () => reached): AppChain {
+  // The signer's account is the last record asked: a read with nobody to sign asks one record less.
   const records = (chain: Chain, name: string, set: { package: string; size: string } | null, days: KeepDays) =>
     chain.records([
-      { name_held: name }, { name_sale: name }, { address: signer.address }, "clock",
+      { name_held: name }, { name_sale: name }, "clock",
       { app_keep: typeof days === "number" ? { name, days, ...(set === null ? {} : { package: set.package, size: set.size }) } : { name, more: days.more } },
+      ...(signer === null ? [] : [{ address: signer.address }]),
     ]);
+  /** The key that signs here, or the caller's mistake — a call of an account nobody here signs for —, said before
+   *  anything is asked of the chain. */
+  const signing = (): AccountKey => {
+    if (signer === null) throw new TypeError("no account signs here: the name's owner signs in their Saltix");
+    return signer;
+  };
   /** The transaction of `call` as the account sends it now, and who signs it. */
   const fieldsOf = (chain: Chain, call: Call, value: bigint, standing: Standing): Fields => {
     const made = chain.light.call(call);
@@ -470,12 +589,12 @@ export function appChain(
       valid_until: standing.slot + VALID_FOR_SLOTS,
     };
   };
-  const by: By = { proof: "key", key: signer.key };
+  const by = (key: AccountKey): By => ({ proof: "key", key: key.key });
   return {
-    signer,
+    signer: signer === null ? null : { address: signer.address, hex: signer.hex },
     async standing(name, set, days) {
       const read = await reached.run((chain) => records(chain, name, set, days));
-      const [held, sale, account, clock, keep] = read.records;
+      const [held, sale, clock, keep, account] = read.records;
       const shown = account?.record as { account?: { nonce: string; balance: string; locked: string } } | null | undefined;
       const { header } = read;
       return {
@@ -496,18 +615,20 @@ export function appChain(
       };
     },
     async fee(call, value, standing) {
+      const key = signing();
       return reached.run(async (chain) => {
         const fields = fieldsOf(chain, call, value, standing);
-        return BigInt(chain.light.message(fields, by).gas_limit) * BigInt(fields.max_fee_per_gas);
+        return BigInt(chain.light.message(fields, by(key)).gas_limit) * BigInt(fields.max_fee_per_gas);
       });
     },
     async send(call, value, standing) {
+      const key = signing();
       return reached.run(async (chain) => {
         const fields = fieldsOf(chain, call, value, standing);
         // The network's own word of the transaction, before it is signed: one it would refuse is not sent.
-        const judged = chain.light.message(fields, by, standing.judge);
+        const judged = chain.light.message(fields, by(key), standing.judge);
         if (judged.refused !== undefined) return { applied: false, reason: judged.refused };
-        const signed = chain.light.sign(fields, `0x${toHex(secret)}`);
+        const signed = chain.light.sign(fields, `0x${toHex(key.secret)}`);
         const sent = await chain.send(signed.envelope);
         if ("refused" in sent) return { applied: false, reason: sent.refused.refusal };
         const came = await chain.wait(signed.envelope, { forMs: 90_000 });

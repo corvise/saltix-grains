@@ -214,7 +214,9 @@ those, from the command line.
 ## 6. What is not built yet
 
 Built on the network today: the manifest, the icon and the bundle of an app, kept at its keepers and opened by the
-chain's client; its server keys' and its access's documents. Specified and being built: files of any size beside the
+chain's client; its server keys' and its access's documents; a server paired by a scan; and a version of an app
+made in its owner's Saltix, proposed from a computer and set by the owner's phone
+([grains §10](grains.md#10-for-developers)). Specified and being built: files of any size beside the
 bundle (the content: segments of 16 MiB coded into 30 fragments, any 10 of which remake one, kept at 30 nodes); the
 Connect profile, the account and the anchors as documents the SDK's commands make; an app's chat on the chain's
-relays; and the signing of all of it in the owner's Saltix.
+relays; and an offer the relays carry, for an app that says more of itself than a QR code holds.

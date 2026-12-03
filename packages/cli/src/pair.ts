@@ -28,7 +28,7 @@ import {
   type Reached, decodeOffer, encodeAddress, encodeOffer, fileAppHolds, fromHex, handleProblem, judgeSlug, keyFingerprint, makeOffer, namedApp,
   offerCodeText, offerLink, offerWordHolds, pairTarget, reachedNetwork, refusedChar, registeredKeyStatus, serverWord, targetOwner, toHex, updateAdvice,
 } from "@saltix/grain-server";
-import { chainWords } from "./app-publish.js";
+import { chainWords } from "./reach.js";
 import { UsageError } from "./args.js";
 import { type DevLog, GRAIN_DIR, grainDir } from "./devlog.js";
 import { Waiting, elapsed } from "./wait.js";

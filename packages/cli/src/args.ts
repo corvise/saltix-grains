@@ -33,7 +33,7 @@ export const FLAGS: Readonly<Record<string, readonly string[]>> = {
   icon: ["out", "fit", "background", "preview", "fix", "monogram", "manifest"],
   sign: ["out", "manifest", "key"],
   bundle: ["sources", "start", "connect", "out", "dir", "manifest"],
-  publish: ["manifest", "key", "relay", "days", "no-buy", "timeout"],
+  publish: ["manifest", "key", "relay", "days", "no-buy", "timeout", "no-wait"],
   fund: ["slug", "days", "manifest", "key", "relay"],
   retire: ["slug", ...KEYED],
   show: ["slug", "manifest", "relay", "json"],

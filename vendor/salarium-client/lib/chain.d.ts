@@ -34,7 +34,7 @@ import { Light } from "./light.js";
 import type { Module } from "./module.js";
 import { Node } from "./node.js";
 import type { Relay } from "./relay.js";
-import type { AccountView, AppHolds, CheckedHeader, DeviceKey, Hex, KeyForm, OpenedApp, Outcome, ReadRecords, Sent, SignerVerdict, Started, ZoneAnswer, ZoneReading } from "./types.js";
+import type { AccountView, AppHolds, BroughtPackage, CheckedHeader, DeviceKey, Hex, KeepersCount, KeyForm, OpenedApp, Outcome, ReadRecords, Sent, SignerVerdict, Started, ZoneAnswer, ZoneReading } from "./types.js";
 export interface ChainOptions {
     module: Module;
     /** The node it reads from. */
@@ -69,6 +69,12 @@ export interface WaitOptions {
 export interface AppOptions {
     holds?: AppHolds;
     kinds?: number[];
+    forMs?: number;
+}
+/** What a bringing brings beside the package's blobs, and for how long: the app's signed documents, each its signed
+ * bytes. */
+export interface BringOptions {
+    documents?: readonly Hex[];
     forMs?: number;
 }
 export declare class Chain {
@@ -116,4 +122,13 @@ export declare class Chain {
      * to its form; the documents of `kinds`, each held to the manifest's key —; a blob's bytes base64 (`fromBase64`). A
      * record naming no app paid for by the day asks nothing more. */
     app(name: string, options?: AppOptions): Promise<OpenedApp>;
+    /** The package `pack` of `name` put where its keepers take it from, and `documents` with it
+     * (specs/58-node-interface.md §5.7): `blobs` whole, the manifest first, as `package` made them — each read by the
+     * client as a keeper will before anything is asked —, the name's record proven to name the package, then each put
+     * at the relay it reads through, asked again where the relay's node is behind or cannot take it yet, within `forMs`.
+     * What was not put by then waits, and is said so: bring again. It does not wait for the keepers (`kept`). */
+    bring(name: string, pack: Hex, blobs: readonly Hex[], options?: BringOptions): Promise<BroughtPackage>;
+    /** How many of the keepers the network gives `pack` hold its core, as the relay it reads through says: one ask,
+     * the relay's word. */
+    kept(name: string, pack: Hex): Promise<KeepersCount>;
 }

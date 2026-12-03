@@ -4,7 +4,9 @@
 > from a registered server key and the Connect profile, 2026-10-16; the icon standard and bundles the network keeps,
 > 2026-10-19), as of corvise/saltix `b9019fdf` (2026-10-19); the pool vocabulary (storage pools among a bundle's
 > keepers) as of corvise/saltix `e6448704` (2026-10-22); a profile's support address and the donations switch
-> (protocol version 9) as of corvise/saltix `6671fabb` (2026-10-28). Section numbers are the specification's.
+> (protocol version 9) as of corvise/saltix `6671fabb` (2026-10-28); §10's publishing from the wallet on the chain
+> of names as of corvise/saltix `c63300319` and the change that builds it (2026-12-03). Section numbers are the
+> specification's.
 
 A **grain** is an app that opens inside a Saltix wallet, from the Apps section, a chat or a link, with the wallet's
 identity, payments, storage and relays at hand and never its keys. Saltix calls grains *mini-apps* in what users read;
@@ -558,8 +560,38 @@ The protocol defines grains; each wallet decides how it lists them. Saltix:
 | Simulator | the wallet's side of the bridge in a desktop browser, framed as a wallet frames a page (§7) |
 | Test network | its faucet (`grain faucet`), its registry |
 
-**Publishing from the wallet.** The owner of a grain is a wallet account; its key signs the manifest and pays the
-deposit without leaving the phone:
+**Publishing from the wallet, on the chain of names** (2026-12-03; [apps](apps.md)). An app its owner made in
+Saltix is the owner's account's, and its page is built on a computer: the tool makes the next package, and the
+owner's phone sets it under the app's name by one transaction.
+
+1. **The tool's offer.** `grain publish` makes the package by the chain's own client and shows a QR code of
+   `salt:grain-publish?o=<offer>`: base64url without padding of the raw DEFLATE (RFC 1951) of the offer's Borsh
+   form, at most 2 048 characters. The offer names the network (its address prefix and the first 8 bytes of its
+   genesis id), the app's name, the package the name's record carries now, the next package's manifest whole, the
+   server key that proposes it and its life (30 minutes at the most), and is **signed by that key** — the one the
+   project was paired with ([app studio §3a](app-studio.md#3a-pairing-a-server-by-qr-code)) — over everything in it,
+   under the network's whole genesis id. The manifest **carries the app's key on**: its `app_key` is the key that
+   signs the app's documents now. No price is in it.
+2. **What the wallet checks**, each with its own word: the offer's form, its network, the clock, the signature, and
+   that the manifest is one the network keeps; then, by the chain's record of the name: that the account owns it and
+   it carries an app (else "create the app first", or "another account's"), that it does not carry this package
+   already ("published already"), that it still carries the package the offer was made over ("the app changed: run
+   `grain publish` again"), that the app's document of server keys names the offer's key ("this computer is not
+   paired with the app"), and that the manifest names the key that signs the app's documents now.
+3. **The sheet** shows what the version changes, which paired server proposes it, and what its keeping and the fee
+   cost; on the owner's confirmation — the PIN, or a signing device's own screen — the wallet sends one `setApp`
+   with the keeping's payment.
+4. **The tool watches the name's record** and, once it carries the package, brings the bytes and the app's documents
+   to their keepers and opens the app back. Where the offer expires unscanned it shows a new one.
+
+An offer and its judgement are the chain's client's to make and read: the SDK and the wallet carry that client and
+hold no reading of their own; `vectors/app-publish-v1.json` are its bytes. A manifest that says more than a QR code
+carries is not offered: `grain publish` says so. On a test network with no phone a key file publishes as before
+(`grain publish --key`), and nothing is scanned.
+
+**Publishing from the wallet, a registry's flow** (for the record: `salt:grain-publish?m=`, which a wallet now reads
+only to say that it is from an older SDK). The owner of a grain is a wallet account; its key signs the manifest and
+pays the deposit without leaving the phone:
 
 1. The tool shows a QR code of `salt:grain-publish?m=<manifest>`, where `<manifest>` is base64url without padding of
    the raw DEFLATE (RFC 1951) of the manifest's Borsh form with `owner` 32 zero bytes and `owner_key` the Ed25519 key

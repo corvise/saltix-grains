@@ -31,6 +31,7 @@
  * of an app's, a check of its bytes (`manifest_hash`, `piece`, `bundle`, `document`, …), `missing`, `unserved`.
  */
 import { Light } from "./light.js";
+import { fromBase64 } from "./relay.js";
 export class Chain {
     light;
     node;
@@ -124,6 +125,27 @@ export class Chain {
             },
         });
     }
+    /** The package `pack` of `name` put where its keepers take it from, and `documents` with it
+     * (specs/58-node-interface.md §5.7): `blobs` whole, the manifest first, as `package` made them — each read by the
+     * client as a keeper will before anything is asked —, the name's record proven to name the package, then each put
+     * at the relay it reads through, asked again where the relay's node is behind or cannot take it yet, within `forMs`.
+     * What was not put by then waits, and is said so: bring again. It does not wait for the keepers (`kept`). */
+    bring(name, pack, blobs, options = {}) {
+        return this.#run({
+            bring: {
+                name,
+                package: pack,
+                blobs: [...blobs],
+                ...(options.documents === undefined ? {} : { documents: [...options.documents] }),
+                ...(options.forMs === undefined ? {} : { for_ms: options.forMs }),
+            },
+        });
+    }
+    /** How many of the keepers the network gives `pack` hold its core, as the relay it reads through says: one ask,
+     * the relay's word. */
+    kept(name, pack) {
+        return this.#run({ kept: { name, package: pack } });
+    }
     /** `task` carried to its end: each request to the node it names, each rest waited, each reply given back. */
     async #run(task) {
         let step = this.light.start(task, this.#now());
@@ -157,7 +179,8 @@ export class Chain {
                 return false;
             }
             try {
-                return await this.#relay.get(ask.request.get);
+                const request = ask.request;
+                return "put" in request ? await this.#relay.put(request.put, fromBase64(request.body)) : await this.#relay.get(request.get);
             }
             catch {
                 return null;

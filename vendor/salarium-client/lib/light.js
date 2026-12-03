@@ -158,6 +158,31 @@ export class Light {
         return this.#call({ op: "document", document, signature });
     }
     /**
+     * An app's next package proposed to its owner's wallet by a server paired with the app (specs/12-grains.md §10),
+     * for this network: what the server's key signs, as it is, and when the offer ends (Unix ms). {@link Refused}
+     * `slug`, `key` or `manifest` where no wallet would take such an offer.
+     */
+    publishOfferMessage(offer) {
+        return this.#call({ op: "publish_offer", offer });
+    }
+    /**
+     * The offer `offer` signed: its bytes and the link a wallet scans. {@link Refused} `signature` where that is not
+     * the server's key's over this offer, `size` where the link would be longer than a QR code carries.
+     */
+    publishOfferSigned(offer, signature) {
+        return this.#call({ op: "publish_offer", offer, signature });
+    }
+    /**
+     * An offer as a wallet takes it: the `link` it scanned, held to its form, this network, the clock `now` (Unix ms)
+     * and its key's signature — all a wallet holds one to before it reads anything of the chain. With `judge` — the
+     * wallet's account and the name as its reads left it (`null`: nobody holds it) —, what the offer is to that
+     * wallet too. {@link Refused} by the rule's name: `not_publishing`, `older_sdk`, `size`, `malformed`, `version`,
+     * `unknown_network`, `key`, `slug`, `manifest`, `life`, `other_network`, `ahead`, `expired`, `signature`.
+     */
+    publishOffered(link, now, judge) {
+        return this.#call(judge === undefined ? { op: "publish_offered", link, now } : { op: "publish_offered", link, now, judge });
+    }
+    /**
      * A member's proof held to all a reader holds it to before it reads anything of an account (specs/24-app-studio.md
      * §2a): for the app `app` and the key `key` its account uses in it, alive at `now` (Unix ms), and signed on this
      * network — by the key it names, or as typed data by the key that makes its account. What is left to judge is

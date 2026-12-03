@@ -323,11 +323,6 @@ test("the fields fall back: the project's app.json, the offer shown, grain.json'
   const none = await chainKeyState(fresh, () => chain.reached);
   assert.equal(none.status, "unpaired");
   assert.match(none.next, /^grain pair --app dice --owner <the owner's address> --genesis 5a5a5a5a5a5a5a5a \(the app is created first — in Saltix, My apps → New app, or by grain publish/);
-  // A page alone has no server: nothing to pair, and the network is not asked.
-  const page = project({ slug: "notes", name: { en: "Notes" }, entry: { sealed: { start: "index.html" } } });
-  const reads = chain.reads;
-  assert.equal((await chainKeyState(page, () => chain.reached)).status, "not_needed");
-  assert.equal(chain.reads, reads);
 });
 
 test("the watch: the offer is renewed when it expires and made anew when the app's key changes, the network's silence is waited out, a deadline ends it, and the chain's refusals stop it", async () => {

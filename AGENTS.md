@@ -27,14 +27,17 @@ file, and the protocol has pages of its own:
 
 ## Quick path: a page-only app
 
-A page that works on its own (a game, a tool, what it keeps per user in `grain.storage`) needs no server, no key to pair
-and no hosting: the network's nodes keep it, and nobody can switch it off. From an empty folder to an app published in
-the network, every command and nothing else:
+A page that works on its own (a game, a tool, what it keeps per user in `grain.storage`) needs no server and no
+hosting: the network's nodes keep it, and nobody can switch it off. **Whose the app is decides how it is published.**
+An app its owner made in Saltix is published by this computer's paired key, each version confirmed on the owner's
+phone: [Start here](#start-here-saltixs-brief-or-the-pairing-command), below. With no phone, on a test network, a key
+file of this computer's own owns the app and nothing is paired: from an empty folder to an app published in the
+network, every command and nothing else:
 
 ```sh
 git clone https://github.com/corvise/saltix-grains.git && cd saltix-grains && npm install && npm run build
 npx grain init ../<slug> --slug <slug> --name "<Name>" && cd ../<slug> && npm install   # --name-ru "<Имя>": its Russian name
-npx grain status                 # not_needed: a page alone has nothing to pair
+npx grain status                 # not_needed: a page a key file publishes has nothing to pair (unpaired: its owner made it in Saltix)
 npx grain dev --check --tap      # write public/, then this; it exits: the Connect sheet, every screen, both themes, each button tapped
 npx grain icon --monogram <L>    # or grain icon <picture> --out icon.png
 npx grain lint && npx grain doctor   # what is left; before the first publish, what it takes: the name, its keeping, the fees
@@ -58,9 +61,11 @@ the project stands and the next command, with the same three statuses
 ([its exit statuses](README.md#grain-doctor-where-a-project-stands-and-its-exit-status)); `grain show` what the chain
 holds of the app. **What is on the network today** is this path, a page with no server; an app's own word on
 who serves it and who may use it: `grain configure` and `grain access`, documents the app's key signs
-([apps §5](docs/protocol/apps.md#5-documents)); and a server of the app's own, paired by a QR code its owner scans
-(`grain pair`). An app's chat, payments, notifications — and signing a publish in the owner's Saltix — are being
-moved onto it:
+([apps §5](docs/protocol/apps.md#5-documents)); a server of the app's own, paired by a QR code its owner scans
+(`grain pair`); and **a version confirmed in its owner's Saltix** — for an app its owner made in Saltix, `grain
+publish` shows a QR code, the owner scans it and confirms, and the command goes on by itself
+([below](#building-an-app-safe-by-default-full-screen-only-with-viewport-fitcover)). An app's chat, payments and
+notifications are being moved onto it:
 [The network today](docs/how-it-works.md#the-network-today) says which, and a command whose
 part has not moved says so when it is run. The rest of this page, and of [docs/agents/app.md](docs/agents/app.md),
 about servers, keys and pairing is for an app with a program.
@@ -91,7 +96,8 @@ for you:
    links the SDK and the `grain` command from the checkout (the SDK is not on npm yet).
 3. **Pair it, every session from `grain status`** (Saltix 24-app-studio
    [§3a](docs/protocol/app-studio.md#3a-pairing-a-server-by-qr-code)). `npx grain status`: `paired`, go on (a page
-   alone says `not_needed`: [the quick path](#quick-path-a-page-only-app)). Anything else: `npx grain pair` with the
+   alone that a key file of this computer's own publishes says `not_needed`:
+   [the quick path](#quick-path-a-page-only-app)). Anything else: `npx grain pair` with the
    fields of the command from the app's page (`--app`, `--owner`, `--genesis`; a project paired once keeps them, and in
    the app's own project its slug alone does: the owner is read from the chain), in the background, or
    `npx grain pair --no-wait` and then `npx grain pair` to wait. **An app is paired once it exists**: while its name
@@ -201,8 +207,19 @@ version: `grain publish` brings them to the new package's keepers.
 Never set up hosting, a CDN, a domain or a certificate for a page, and never ask the user for one.
 **A key file signs only when `--key` names it, or by itself for a name its account holds**
 ([No phone, test network](docs/how-it-works.md#no-phone-test-network)): `--key owner.key` goes on the first
-`grain publish` only, and the commands the tools suggest never name it after. Signing in the owner's Saltix is being
-moved onto the network. **An app's keeping is paid by the day**: `grain show` says the day it is paid through and what
+`grain publish` only, and the commands the tools suggest never name it after.
+**An app its owner made in Saltix is published by a scan, with no key of the account on the computer**
+([Publish from a computer, confirm in Saltix](docs/how-it-works.md#publish-from-a-computer-confirm-in-saltix)): the
+owner makes the app in Saltix (My apps → New app), the project is paired with it once (`grain pair`), and `npx grain
+publish` then proposes each version as a QR code this computer's paired key signs — in the terminal, and
+`.grain/publish.html` for a browser. **Show the user the code and wait**: they scan it with Saltix (0.4.18 or later),
+check what it shows — what the version changes, which server proposes it, what its keeping costs — and confirm; the
+command, watching the name's record, then brings the bytes and the app's documents and opens the app back. It waits
+with no end, a new code every 30 minutes: run it in the background, or with `--no-wait` (it shows the code and exits
+75) and again once the user confirmed. It says so, with what to do, where the app is not made yet, where this
+computer is not paired with it, and where `grain.json` names another `app_key` than the app has (remove the line:
+`grain publish` writes the app's own). **Never ask the user for a key, and never make an `owner.key` for an app its
+owner made in Saltix.** **An app's keeping is paid by the day**: `grain show` says the day it is paid through and what
 30 days more cost, a package past its last paid day is kept a week longer, `grain publish` then pays for 30 days
 more, and **anyone may pay for any app's keeping** — `grain fund` (30 days more of the project's app; `--slug <name>
 --days N` for anyone's), which is why nobody can switch a published app off. Say so to the user rather than promise
@@ -280,7 +297,7 @@ Saltix 0.1.54 pays a registered key's invoice and 0.1.53 and older cannot, so sa
 not open: update Saltix ([docs/payments.md](docs/payments.md)).
 
 **The server's key is paired, never copied** (Saltix 24-app-studio [§3a](docs/protocol/app-studio.md#3a-pairing-a-server-by-qr-code)). Start every session in an app's project
-with `grain status` (a page alone: `not_needed`, nothing to pair); when it is not `paired`, run `grain pair` with the command from the app's page in
+with `grain status` (a page a key file here publishes: `not_needed`, nothing to pair); when it is not `paired`, run `grain pair` with the command from the app's page in
 Saltix (`--app`, `--owner`, `--genesis`: public facts, kept by the project once paired; an app is paired once it exists, in Saltix or by `grain publish`), show the user its QR code (or `.grain/pair.html`) and the
 6-digit code, and wait while they scan it with Saltix, compare the code and confirm: the key is made on this computer and never leaves it,
 and `grain pair`, watching the app's documents, writes `app.key` once they name the key. Never ask the user to paste, type or send a key, nor for an

@@ -2,6 +2,42 @@
 
 ## [Unreleased]
 
+- server, cli: **a version of an app made in Saltix is published from a computer, and confirmed by its owner in
+  Saltix** (Saltix 12-grains §10, *Publishing from the wallet, on the chain of names*;
+  [how it works](docs/how-it-works.md#publish-from-a-computer-confirm-in-saltix)). Saltix confirms from its release
+  0.4.18.
+  - `grain publish` reads whose the name is before it makes anything. **An app its owner made in Saltix** is that
+    account's, and no key of it is on the computer: the project, paired with the app (`grain pair`), makes the
+    package — carrying on the key that signs the app's documents, read of the chain and written into `grain.json`
+    —, and shows a QR code of an offer its paired key signs (the terminal, `.grain/publish.html`, the link). The
+    owner scans it, sees what the version changes and costs, and confirms; the command watches the name's record
+    and, once it carries the package, brings the bytes and the app's documents and opens the app back. It waits
+    with no end, a new code every 30 minutes; `--no-wait` shows the code and exits 75, and a later run goes on from
+    the chain. Nothing is bought, sent or paid from the computer. **A key file** owns an app as before, where
+    `--key` names it or its account holds the name.
+  - No code is shown that the owner's Saltix would not sign for: the app not made yet, this computer not paired
+    with it (or its key named no more), a `grain.json` that names another `app_key` than the app has, and an app
+    that says more of itself than a QR code carries are each said with what to do.
+  - `grain doctor` says which of the two ways a project is published by, and the next step, by the same rule
+    (`signingOf`); it no longer tells the owner of an app made in Saltix to choose another slug.
+  - `grain status` goes by that rule for a page alone: where its owner made the app in Saltix it says `unpaired`
+    and names `grain pair` — the paired key is what proposes each version —, and `not_needed` only where a key file
+    of this computer's own sets the versions or nobody holds the name yet. It said "nothing to pair" of every
+    page, after which an agent built one it could not publish. The chain is asked for a page too.
+  - **An offer is the chain's client's to make and to read** (`Light.publishOfferMessage`, `publishOfferSigned`,
+    `publishOffered` of the carried client): the SDK signs what the client says the paired key signs, and has the
+    client judge the offer as the owner's wallet will (`proposedOffer`). It holds no encoding of an offer and no
+    order of what a name is asked. `vectors/app-publish-v1.json` holds the client to the links it refuses.
+  - `apps.ts`: `publishApp` takes `propose` — the offer shown, the record watched — in the place of an account's
+    own call; `appChain` takes the account that signs as one value (`AccountKey`), or none where the name's owner
+    signs elsewhere, and then asks one record less of the chain. New reasons of `NotPublished`: `not_created`,
+    `unpaired`, `other_key`, `offer_size`, `not_confirmed`, `keeping_ended`; a new step, `confirmed`.
+    `documents.ts`: `NamedApp` says the package a name carries. The command line's reach of the chain
+    (`reachFor`, `keepReached`, `relayWords`, `chainWords`) is a module of its own, `reach.ts`.
+  - Lived against four real members by Saltix's rehearsal: the offer made by the paired key, the owner's phone
+    played by the owner's key — the code read and judged by the client, one `setApp` —, the bytes and the documents
+    brought, the app opened back with its server's key speaking for it still. 31 of 31 mutants of the new step are
+    caught.
 - server, cli: **pairing a server by a scan, on the Salarium chain** (Saltix 24-app-studio §3a, version 3;
   [protocol/app-studio.md §3a](docs/protocol/app-studio.md#3a-pairing-a-server-by-qr-code)). `grain pair` works on
   the release's network: Saltix pairs from its release 0.4.18.

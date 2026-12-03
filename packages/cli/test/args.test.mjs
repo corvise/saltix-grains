@@ -54,9 +54,10 @@ test("a flag a command does not take, a switch given a value and an unknown comm
   for (const call of ["configure", "access", "bind"]) {
     for (const f of ["node", "key", "wallet", "wait", "timeout", "genesis", "fee", "valid-for"]) assert.ok(FLAGS[call].includes(f), `${call} --${f}`);
   }
-  // Publishing is of the chain: its key file, its days and its wait — no node of the developer's, and no flag of a
-  // network to choose, since a release of the SDK is of one.
-  assert.deepEqual([...FLAGS.publish].sort(), ["days", "key", "manifest", "no-buy", "relay", "timeout"]);
+  // Publishing is of the chain: its key file, its days and its waits — for the keepers, and for the owner's Saltix
+  // where it sets the record — no node of the developer's, and no flag of a network to choose, since a release of
+  // the SDK is of one.
+  assert.deepEqual([...FLAGS.publish].sort(), ["days", "key", "manifest", "no-buy", "no-wait", "relay", "timeout"]);
   assert.throws(() => parse(["publish", "--node", "http://127.0.0.1:30334"]), /takes no --node/);
   assert.throws(() => parse(["publish", "--wallet"]), /takes no --wallet/);
   assert.throws(() => parse(["show", "--key", "owner.key"]), /takes no --key/, "show signs nothing");

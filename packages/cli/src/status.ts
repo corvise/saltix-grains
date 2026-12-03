@@ -1,8 +1,9 @@
 // `grain status` and `grain doctor`: where a project's server stands, read from its files and the network, and the
 // exact next step. `status` answers one question, whether the server is paired with its app (Saltix 24-app-studio §3a):
 // `paired`, `waiting` (an offer shown, the app's documents not naming the key yet), `unpaired`, or what became of a key
-// that worked; a page alone has no server, so for it pairing is `not_needed`. On the Salarium chain it is read of the
-// app's documents by the chain's own client (`chainKeyState`); of a registry of one's own (`--node`), of its record
+// that worked; a page alone has no server, so for it pairing is `not_needed` — unless its versions are set by its
+// owner's Saltix, to which this computer proposes them by a paired key (`unpaired` until it is). On the Salarium chain
+// it is read of the app's documents by the chain's own client (`chainKeyState`); of a registry of one's own (`--node`), of its record
 // (`keyState`), where a key is named by `grain configure` and nothing is paired by a scan. `doctor` checks the rest of the path to an app that runs
 // or a page that is published, and stops at the first thing to do: before a page's first publish, what registering it
 // takes (the deposit, and on the test network without a phone the faucet and `--key owner.key`); a transaction a key
@@ -19,7 +20,8 @@ import {
   blobHeld, decodeOffer, encodeManifest, fromHex, grainGet, grainQuote, handleProblem, iconHash, judgeSlug, keyFingerprint, keyPairedHere, minimumFee, nodeCall,
   reachedNetwork, registeredKeyStatus, releaseBehind, targetOwner, toHex, updateAdvice,
 } from "@saltix/grain-server";
-import { chainWords } from "./app-publish.js";
+import { noKeyWords, signingOf } from "./app-publish.js";
+import { chainWords } from "./reach.js";
 import { type Bundle, makeBundle } from "./bundle.js";
 import { CONNECT_FILE, TEMPLATE_NEXT, lintConnect, readConnectFile, stillTemplate, templateTexts } from "./connect.js";
 import { EXIT_WAITING, GRAIN_DIR } from "./devlog.js";
@@ -82,11 +84,36 @@ export interface KeyState {
   grain?: RegisteredGrain | null;
 }
 
-/** A page alone has no server, so no key to pair: its state, told with no network asked. Null for any other project,
- *  and for a page that holds a key (or one being paired), which is checked like a program's. */
+/** A page alone has no server, so no key to pair: its state where a key file sets its versions — under a registry of
+ *  one's own always, told with no network asked; on the Salarium chain where the chain says so (`pageOnChain`). Null
+ *  for any other project, and for a page that holds a key (or one being paired), which is checked like a program's. */
 function pageAlone(dir: string, flags = ""): KeyState | null {
   if (existsSync(join(dir, APP_KEY_FILE)) || existsSync(join(dir, PAIR_KEY_FILE)) || projectKind(dir) !== "page") return null;
   return { status: "not_needed", detail: "a page alone needs no server key: nothing to pair", next: `grain doctor${flags}` };
+}
+
+/**
+ * A page alone on the Salarium chain. It runs no server, but who sets its versions is the chain's to say, by the one
+ * rule `grain publish` goes by (`signingOf`): a key file of this computer's own, or nobody yet — nothing to pair
+ * (`alone`) —; or its owner's Saltix, where the app was made — then this computer proposes each version by a key
+ * the owner paired (Saltix 12-grains §10), and the project holds none: told "nothing to pair", an agent would build
+ * a page it cannot publish.
+ */
+async function pageOnChain(dir: string, reached: Reached, alone: KeyState, flags: string): Promise<KeyState> {
+  const slug = readManifestSlug(dir);
+  if (slug === null || handleProblem({ name: slug }) !== null) return alone;
+  const { signing } = await signingOf({ dir, name: slug }, reached, join(dir, KEY_FILE), false, flags);
+  // A page alone holds no key (`pageAlone`), so what `signingOf` found of one says why, in the words every command
+  // says it by.
+  if (signing.by !== "owner" || !("why" in signing.server)) return alone;
+  if (signing.named.record?.carries !== true) {
+    return {
+      status: "unpaired", slug, owner: signing.owner,
+      detail: `@${slug} is ${signing.owner}'s and carries no app yet: its owner makes it in Saltix first (My apps → New app), and this computer is paired then`,
+      next: `${signing.server.next}, once the app is made`,
+    };
+  }
+  return { status: "unpaired", slug, owner: signing.owner, detail: noKeyWords(slug, signing.owner, signing.server), next: signing.server.next };
 }
 
 /** What became of a key the app's documents named, in words. */
@@ -98,15 +125,16 @@ const UNNAMED: Record<ChatStopReason, string> = {
 /**
  * Where the server of the project in `dir` stands on the Salarium chain `reach` reaches: by its files, and by the
  * app's documents as the chain's own client reads them — proven, a relay's word taken for nothing (`flags`: the words
- * that reach the network again in a command suggested). A page alone is told with no network reached; a network that
- * does not answer — on the way to it, or at a read — is `unknown`, in words without an address.
+ * that reach the network again in a command suggested). A page alone is paired or not by who sets its versions
+ * (`pageOnChain`); a network that does not answer — on the way to it, or at a read — is `unknown`, in words without
+ * an address.
  */
 export async function chainKeyState(dir: string, reach: () => Promise<Reached>, flags = ""): Promise<KeyState> {
   const alone = pageAlone(dir, flags);
-  if (alone !== null) return alone;
   const appKeyPath = join(dir, APP_KEY_FILE);
   try {
     const reached = await reach();
+    if (alone !== null) return await pageOnChain(dir, reached, alone, flags);
     const { name: network, genesis } = reachedNetwork(reached);
     const genesis16 = genesis.slice(0, 16);
     const named = namedReads(dir, reached, genesis);

@@ -42,10 +42,9 @@ import {
   type SentRecord, accessDecided, forgetSent, placeholderHosted, recordOf, recordSent,
 } from "./publish-flow.js";
 import { type Fit, IconError, parseColour, runIcon } from "./icon.js";
-import {
-  accessRun, appNameOf, chainWords, configureRun, doctorRun, faucetRun, fundRun, keepReached, lintApp, publishRun, reachFor, relayWords, showRun,
-} from "./app-publish.js";
+import { accessRun, appNameOf, configureRun, doctorRun, faucetRun, fundRun, lintApp, publishRun, showRun } from "./app-publish.js";
 import { gitignoreOk } from "./pair.js";
+import { chainWords, keepReached, reachFor, relayWords } from "./reach.js";
 
 const HELP = `grain — make, serve, check, sign, register and retire grains (Saltix 12-grains)
 
@@ -105,24 +104,30 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
   grain bundle [--sources URL[,URL]] [--start index.html] [--connect O[,O]] [--out bundle.zip] [--dir .]
                                            seal public/ into one ZIP; grain.json names its hash and size (grain
                                            publish does this itself; --sources only for hosts of your own)
-  grain publish [--key F] [--days N] [--no-buy] [--timeout S]
+  grain publish [--key F] [--days N] [--no-buy] [--timeout S] [--no-wait]
                                            put the app, or its next version, into the Salarium network, with no
                                            server and no hosting: public/ is sealed into a bundle, the package is
                                            made and checked by the chain's own code, and the network keeps it on
                                            its nodes, paid for by the day, so that nobody can switch it off. The
-                                           app's name is grain.json's slug (people open it as @slug): where it is
-                                           free it is bought (10 SALT for 8 characters or more; --no-buy refuses
-                                           to), then the name's record is set to the package with its keeping
-                                           paid, 30 days unless --days says more, what the record already holds
-                                           counted; the bytes are brought to the nodes that keep them, and the app
-                                           is opened back through another relay as a phone opens it. Signed by the
-                                           key file of the account that owns the name: a first publish only when
-                                           --key names it (grain init's owner.key; grain faucet gives it test
-                                           SALT), an update by itself. Run again, it goes on where the chain
+                                           app's name is grain.json's slug (people open it as @slug). The name's
+                                           record is set by the account that holds the name. An app made in its
+                                           owner's Saltix (My apps → New app) is that account's: this computer,
+                                           paired with it (grain pair), proposes the version by a QR code, the
+                                           owner scans it, checks what Saltix shows and confirms, and the command
+                                           goes on once the record carries the package — it waits with no end, a
+                                           new code every 30 minutes (--no-wait: it shows the code and exits 75;
+                                           run it again once confirmed). Or a key file owns the name: a first
+                                           publish only when --key names it (grain init's owner.key; grain faucet
+                                           gives it test SALT), an update by itself; a free name is bought then
+                                           (10 SALT for 8 characters or more; --no-buy refuses to), and the
+                                           keeping paid, 30 days unless --days says more, what the record already
+                                           holds counted. Either way the bytes are then brought to the nodes that
+                                           keep them, with the app's documents, and the app is opened back through
+                                           another relay as a phone opens it. Run again, it goes on where the chain
                                            stands and pays nothing twice; with nothing changed it says so and sends
                                            nothing. It waits for the keepers up to --timeout seconds (240). Exit
-                                           0: published; 1: something to do, said; 75: only the network is waited
-                                           for (run it again, or grain show)
+                                           0: published; 1: something to do, said; 75: only the network, or the
+                                           owner's Saltix, is waited for (run it again, or grain show)
   grain fund [--slug S] [--days N] [--key F]
                                            pay for an app's keeping N days more (30 unless told): the project's
                                            app, or any name's — anyone may pay for any app, which is why nobody
@@ -203,8 +208,9 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            waiting after S seconds (unless told, it waits until the key is named)
   grain status [--json]                    whether this project's server is paired with its app (paired, waiting,
                                            unpaired, revoked, replaced, unregistered, other_network; a page
-                                           alone: not_needed) and the command to run next; exit 0 when paired or
-                                           not_needed. A key made elsewhere and carried into app.key still works,
+                                           alone a key file here publishes: not_needed; one its owner made in
+                                           Saltix: unpaired until this computer is paired) and the command to
+                                           run next; exit 0 when paired or not_needed. A key made elsewhere and carried into app.key still works,
                                            with a warning to pair a server in its place. With --node, of a
                                            registry of your own, by its record
   grain doctor [--json]                    where the project stands on the Salarium network, and the exact next
@@ -648,7 +654,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return publishRun({
         manifestPath, keyPath, keyNamed: flags.has("key"), relays: all("relay"), buyName: flags.get("no-buy") !== true,
         ...(typeof days === "string" ? { days: Number(days) } : {}),
-        timeoutMs: Number(timeout) * 1000, log, print: (line) => console.log(line),
+        timeoutMs: Number(timeout) * 1000, wait: flags.get("no-wait") !== true, out: waitOut(), log, print: (line) => console.log(line),
       });
     }
     case "fund": {

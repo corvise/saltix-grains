@@ -8,7 +8,8 @@ import type { RelayReply } from "./types.js";
 /** How a path reaches a relay: `fetch`, or a host's own — one that holds the relay's certificate to the fingerprint
  * its release pins, which `fetch` cannot. `signal` ends it at the host's time. */
 export type RelayFetcher = (url: string, init: {
-    method: "GET";
+    method: "GET" | "PUT";
+    body?: Uint8Array;
     signal: AbortSignal;
 }) => Promise<{
     status: number;
@@ -28,7 +29,14 @@ export declare class Relay {
     /** `path` asked: the answer's status, its `Retry-After` and `Salarium-Height`, and its body in base64. It throws
      * where no answer came whole within the host's time or within `ANSWER_MAX` — the run takes that for silence. */
     get(path: string): Promise<RelayReply>;
+    /** `body` put at `path` — a blob or a document of a package brought (specs/58-node-interface.md §5.7) —: the
+     * answer as `get` gives one. It throws where no answer came whole within `PUT_MS`: the run takes that for silence,
+     * and a put carried again is the same put. */
+    put(path: string, body: Uint8Array): Promise<RelayReply>;
 }
+/** How long a put may take: a relay writes a blob as it comes and holds it to two minutes whole (specs/54-apps.md
+ * §10.5). */
+export declare const PUT_MS = 120000;
 /** Bytes in base64 (RFC 4648 §4, padded), as the client's interface carries an app's bytes. */
 export declare function base64(bytes: Uint8Array): string;
 /** The bytes of base64 text: a blob an app's task gave back. */

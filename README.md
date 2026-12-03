@@ -34,8 +34,9 @@ npx grain publish --key owner.key    # into the network: the name bought, the re
 The slug is the app's name on the network — people open it as `@my_game_2026` —: `a-z`, `0-9` and `_`, a letter
 first, 8 characters or more to be bought at once (10 SALT). Every next version is `npx grain publish`. **What is on the
 network today is this path**, and an app's own word on who serves it and who may use it — its server keys and its
-access, documents the app's key signs (`grain configure`, `grain access`). An app's chat, its payments and
-notifications, pairing a server by a scan and signing a publish in the owner's Saltix are being moved onto it, and a
+access, documents the app's key signs (`grain configure`, `grain access`) —, a server paired by a scan (`grain
+pair`), and a version of an app made in Saltix confirmed there by its owner (`grain publish` shows a QR code). An
+app's chat, its payments and notifications are being moved onto it, and a
 command whose part has not moved says so when run
 ([The network today](docs/how-it-works.md#the-network-today); the steps without a phone:
 [No phone, test network](docs/how-it-works.md#no-phone-test-network)). Servers, keys and pairing are for an app with a
@@ -310,8 +311,15 @@ npx grain access --slug dice --public --node http://127.0.0.1:30334   # a regist
   is kept in `.grain/published.json`, and `grain.json` is written to say it — the `version` the chain counts and, of
   a sealed page, the bundle's hash and size (`entry.sealed`, as `grain bundle` writes them): commit it, and git says
   what each version was.
-- Who signs is said before anything is signed: the key file of the account that owns, or will own, the name. Signing
-  in the owner's Saltix, after the PIN, is being moved onto the network.
+- Who sets the name's record is read off the chain and said before anything is signed. **An app its owner made in
+  Saltix** is that account's, and no key of it is on the computer: the project, paired with the app (`grain pair`),
+  proposes the version as a QR code — in the terminal, and `.grain/publish.html` — signed by its paired key; the
+  owner scans it with Saltix (0.4.18 or later), sees what the version changes, which server proposes it and what its
+  keeping costs, and confirms; the command waits, with a new code every 30 minutes, and goes on once the record
+  carries the package (`--no-wait`: it shows the code and exits 75; run it again once confirmed). It buys and pays
+  nothing itself. **A key file** owns an app on a test network with no phone: it signs a first publish only when
+  `--key` names it, and every later one by itself. The words a QR code carries are the app's own: one described at
+  length in many languages does not fit a code, and `grain publish` says so before it shows one.
 - **`app_key` in `grain.json` is the key that signs the app's documents** — its server keys, who may use it —, its
   public half: `grain publish` writes the publishing key file's own there at a first publish, and uses whatever the
   file names after. It is part of the package: commit it, so that the project makes the same package wherever it is
@@ -416,7 +424,9 @@ npx grain access --slug dice --public --node http://127.0.0.1:30334   # a regist
   unless told). `--new` pairs a new key — to rotate it — and keeps the old `app.key` in `.grain/`. What its reads of
   the app left it is kept in `.grain/holds.json`: the app's public bytes, so that nothing is fetched twice. No key,
   token or address is ever pasted: the owner scans, compares the code and confirms.
-- `grain status` prints `paired`, `not_needed` (a page alone: nothing to pair), `waiting` (an offer
+- `grain status` prints `paired`, `not_needed` (a page alone that a key file here publishes: nothing to pair; one its
+  owner made in Saltix is `unpaired` until this computer is paired, since it proposes each version by that key),
+  `waiting` (an offer
   shown, the app's documents not naming the key yet), `unpaired`, `revoked`,
   `replaced`, `unregistered`, `other_network`, `invalid` or `unknown`, one line on why (and a warning when
   `app.key` holds a key made elsewhere and carried here: pair a server in its place), and the command to

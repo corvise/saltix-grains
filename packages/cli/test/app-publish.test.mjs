@@ -10,13 +10,15 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ed25519 } from "@noble/curves/ed25519";
-import { keyOf } from "@salarium/client";
-import { CHAIN, DocumentRefused, ROLES, chainModule, madePackage } from "@saltix/grain-server";
+import { keyOf, readAddress } from "@salarium/client";
+import { AppKey, CHAIN, DocumentRefused, ROLES, chainModule, madePackage } from "@saltix/grain-server";
 import { UsageError } from "../dist/args.js";
 import {
-  KEEPING_SOON_DAYS, accessSaid, appNameOf, lintApp, publishedFindings, readAppProject, recordInManifest, saltOfWei, serversSaid, wordsWith,
+  KEEPING_SOON_DAYS, accessSaid, appNameOf, lintApp, publishedFindings, readAppProject, recordInManifest, saltOfWei, serversSaid, signingOf, wordsFor,
+  wordsWith,
 } from "../dist/app-publish.js";
 import { makeBundle } from "../dist/bundle.js";
+import { chainKeyState } from "../dist/status.js";
 import { connectJson } from "../dist/template.js";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
 import { scratch } from "../../../scripts/scratch.mjs";
@@ -259,12 +261,13 @@ test("misuse and what a project lacks are said before any relay is asked", async
     assert.match(r.stderr, pattern, args.join(" "));
   }
   assert.match(readFileSync(join(dir, ".grain", "log.jsonl"), "utf8"), /"reason":"relay_given_form"/);
-  // No key file: who signs is said, and nothing was asked of the network.
+  // A key file named that is not there: said, and nothing was asked of the network. (With none named, who sets
+  // the name's record is read off the chain: the rehearsal against real members lives that.)
   const keyless = project();
   writeFileSync(join(keyless, "owner.key"), "");
   const none = await grain(["publish", "--key", "missing.key"], keyless);
   assert.equal(none.code, 1);
-  assert.match(none.stderr, /missing\.key: no key file\. Publishing is signed by the key of the account that will own the app/);
+  assert.match(none.stderr, /missing\.key: no key file\. --key names the key file of the account that owns the app, or will own it/);
   assert.ok(!existsSync(join(keyless, ".grain", "published.json")));
   // Paying for an app's keeping is signed by the account that pays: no key file, nobody asked.
   const unpaid = await grain(["fund", "--slug", "notes2026", "--key", "missing.key"], keyless);
@@ -461,5 +464,102 @@ test("who may use an app is said whole, its members by addresses the chain's own
     ["nobody:user", /no address of the test network/], [`${other}:user`, /no address of the test network/],
   ]) {
     assert.throws(() => accessSaid(module, "notes2026", open, false, [member]), (e) => e instanceof UsageError && pattern.test(e.message), member);
+  }
+});
+
+test("who sets a name's record is read off the chain: a key file named or the name's own, nobody, or its owner's Saltix through this computer's paired key", async () => {
+  const module = await chainModule();
+  const genesis = CHAIN.genesis;
+  const serverSecret = new Uint8Array(32).fill(0x63);
+  const appKey = "5b".repeat(32);
+  const other = `0x${"cc".repeat(20)}`;
+  /** A chain reached, played: the name's record as `held` says it, and its app as the client's task opens one. */
+  const reachedOf = (held, servers = []) => ({
+    module,
+    light: { status: { chain: { prefix: CHAIN.prefix, genesis: `0x${genesis}` } } },
+    run: (task) => task({
+      records: async (keys) => ({
+        height: 9, header: { height: 9, version: 5, slot: 77, base_fee: "1000" },
+        records: keys.map((key) => (typeof key !== "string" && "name_held" in key ? { record: held, bytes: null } : { record: null, why: "no_app", bytes: null })),
+      }),
+      app: async () => (held === null
+        ? { record: null, app: null, manifest: null, blobs: [], documents: [], said: null }
+        : {
+          record: { owner: held.owner }, app: held.kept, blobs: [], documents: [],
+          manifest: held.kept === null ? null : { bytes: "0x01", app_key: `0x${appKey}`, icon: null, entry: "chat" },
+          said: held.kept === null ? null : { servers: { keys: servers, category: 0 }, access: { owner: held.owner, public: true, members: [] }, silent: [] },
+        }),
+    }),
+  });
+  const kept = { package: `0x${"cd".repeat(32)}`, size: "1", paid: 500, class: 0 };
+  const dir = project();
+  const read = () => readAppProject(join(dir, "grain.json"));
+  const mine = keyOf(module, `0x${"61".repeat(32)}`, CHAIN.prefix);
+  const signing = async (held, keyNamed, servers) => (await signingOf(read(), reachedOf(held, servers), join(dir, "owner.key"), keyNamed, " --relay x")).signing;
+
+  // A key file here: nobody's name is nobody's to set unless --key names the file; a name its account holds is its own.
+  let who = await signing(null, false);
+  assert.deepEqual([who.by, who.account.address], ["nobody", mine.address]);
+  who = await signing(null, true);
+  assert.deepEqual([who.by, who.owns, who.account.hex], ["key_file", false, mine.hex]);
+  who = await signing({ owner: mine.hex.toUpperCase().replace("0X", "0x"), version: 2, kept }, false);
+  assert.deepEqual([who.by, who.owns], ["key_file", true]);
+  // The package such a signer publishes names its own key for the app's documents, unless grain.json names another.
+  assert.equal(wordsFor(read().words, who).app_key, mine.public.slice(2));
+  // --key names a file whose account does not hold the name: the file's still — what is said of it is publish's own.
+  who = await signing({ owner: other, version: 2, kept }, true);
+  assert.deepEqual([who.by, who.owns], ["key_file", false]);
+
+  // Another account's name with no --key: its owner's, in their Saltix. With no key of the app here, said with the
+  // command that pairs this computer — the relays asked the same way.
+  who = await signing({ owner: other, version: 4, kept }, false);
+  assert.equal(who.by, "owner");
+  assert.equal(who.owner, readAddress(module, other, CHAIN.prefix).address);
+  assert.ok(!(who.server instanceof AppKey));
+  assert.match(who.server.why, /this computer holds no key of the app/);
+  assert.equal(who.server.next, "grain pair --app notes2026 --relay x");
+  assert.deepEqual([who.named.appKey, who.named.package], [appKey, "cd".repeat(32)]);
+  // The package proposed carries the app's key on: the one its documents are signed by now.
+  assert.equal(wordsFor(read().words, who).app_key, appKey);
+  // `grain status` says it by the same rule. A page alone runs no server, but where its owner's Saltix sets its
+  // versions this computer proposes them by a paired key: unpaired, with the command that pairs — never "nothing to
+  // pair", after which an agent builds a page it cannot publish. Where a key file of this computer's own sets them,
+  // or nobody yet, there is nothing to pair.
+  const status = (held) => chainKeyState(dir, async () => reachedOf(held), " --relay x");
+  let state = await status({ owner: other, version: 4, kept });
+  assert.deepEqual([state.status, state.slug, state.owner], ["unpaired", "notes2026", who.owner]);
+  // In the words `grain publish` and `grain doctor` say it by, with the command that pairs.
+  assert.equal(state.detail, `@notes2026 is ${who.owner}'s, and ${who.server.why}`);
+  assert.equal(state.next, who.server.next);
+  state = await status({ owner: other, version: 4, kept: null });
+  assert.equal(state.status, "unpaired");
+  assert.match(state.detail, /carries no app yet: its owner makes it in Saltix first \(My apps → New app\), and this computer is paired then$/);
+  assert.equal(state.next, "grain pair --app notes2026 --relay x, once the app is made");
+  for (const held of [null, { owner: mine.hex, version: 2, kept }]) {
+    state = await status(held);
+    assert.deepEqual([state.status, state.next], ["not_needed", "grain doctor --relay x"], JSON.stringify(held));
+  }
+  // The key this computer was paired with: of this app, on this network.
+  const paired = AppKey.of(CHAIN.network, genesis, "notes2026", serverSecret);
+  writeFileSync(join(dir, "app.key"), paired.reveal() + "\n", { mode: 0o600 });
+  who = await signing({ owner: other, version: 4, kept }, false, [`0x${paired.publicKey}`]);
+  assert.ok(who.server instanceof AppKey);
+  assert.deepEqual([who.server.publicKey, who.named.record.servers], [paired.publicKey, [paired.publicKey]]);
+  // No key file at all changes nothing of it: an app made in Saltix needs none here.
+  rmSync(join(dir, "owner.key"));
+  who = await signing({ owner: other, version: 4, kept }, false, [`0x${paired.publicKey}`]);
+  assert.deepEqual([who.by, who.server instanceof AppKey], ["owner", true]);
+  assert.deepEqual([(await signing(null, false)).by, (await signing(null, false)).account], ["nobody", null]);
+  // Another app's key, another network's, and a file that is no key: each said, with the command that pairs anew.
+  for (const [text, why] of [
+    [AppKey.of(CHAIN.network, genesis, "chess2026", serverSecret).reveal(), /app\.key is the server key of @chess2026, and this project is @notes2026/],
+    [AppKey.of(CHAIN.network, "ab".repeat(32), "notes2026", serverSecret).reveal(), /app\.key is for .* abababababababab, and this release of the SDK is of/],
+    ["not a key", /app\.key is not a server key/],
+  ]) {
+    writeFileSync(join(dir, "app.key"), text + "\n", { mode: 0o600 });
+    who = await signing({ owner: other, version: 4, kept }, false);
+    assert.match(who.server.why, why);
+    assert.equal(who.server.next, "grain pair --app notes2026 --relay x --new");
+    assert.ok(!who.server.why.includes(Buffer.from(serverSecret).toString("hex")), "a key's secret is in no word");
   }
 });

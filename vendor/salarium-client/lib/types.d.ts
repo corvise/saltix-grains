@@ -57,13 +57,19 @@ export interface LightStatus {
         theirs: NodeForms.HeaderItem;
     } | null;
 }
-/** A state's key as a client names it. */
+/** A state's key as a client names it — and as a node's view of its state takes it (`state_view`,
+ * specs/58-node-interface.md §5.10): one language of keys, whoever is asked. **Every kind of the state's keys is
+ * named by the state's own name of it** with what it is of, and a kind of one record by its name alone. */
 export type KeyForm = {
     address: string;
 } | {
     name: string;
 } | {
     license: Integer;
+}
+/** A license's work: its tallies of the epochs being reported and paid. */
+ | {
+    work: Integer;
 } | {
     escrow: Hex;
 } | {
@@ -79,6 +85,60 @@ export type KeyForm = {
     removed: Integer;
 } | {
     leaves: string;
+}
+/** The registry's count, and the licenses that stand. */
+ | "licenses" | "standing"
+/** An epoch's own records, by its number: its attendance, what its members earned by the transactions their
+ * batches carried, what its work came to, what its walk pays, the payouts of the days that closed in its blocks,
+ * the paid mebibytes its licenses were counted, its keeping pot, the candidates of the list being built, its
+ * randomness, and the members of concerted doubles judged in it. */
+ | {
+    attendance: Integer;
+} | {
+    earned: Integer;
+} | {
+    totals: Integer;
+} | {
+    pay: Integer;
+} | {
+    accrued: Integer;
+} | {
+    kept_total: Integer;
+} | {
+    keep_pot: Integer;
+} | {
+    candidates: Integer;
+} | {
+    randomness: Integer;
+} | {
+    attacks: Integer;
+}
+/** A height's: the licenses judged at it, the checkpoints a stalled one went on from. */
+ | {
+    doubled: Integer;
+} | {
+    recovered: Integer;
+}
+/** A worker's line's end. */
+ | {
+    line: {
+        epoch: Integer;
+        worker: Integer;
+    };
+}
+/** The keeping's sums, and the sums of the apps whose keeping is paid to a day. */
+ | "keeping" | {
+    keep_end: Integer;
+}
+/** The last block's output, the epoch's randomness being folded, and the lanes' counts the base fee follows from. */
+ | "output" | "accumulator" | "fee"
+/** A key's mark, by its 32 or 48 bytes; a code, by its hash; one of the latest blocks, by its height's last byte. */
+ | {
+    mark: Hex;
+} | {
+    code: Hex;
+} | {
+    recent: number;
 }
 /** A word of a contract's storage. */
  | {
@@ -104,6 +164,13 @@ export type KeyForm = {
  * the open day's record and the record of each form's address; `null` where the host's clock is days off. It is
  * no one key of the state: `keys` refuses it. */
  | "guest_pass_price"
+/** The chain's own accounts without a key: shown as `FundView[]`, read of each fund's address's record. It is no
+ * one key of the state: `keys` refuses it. */
+ | "funds"
+/** SALT's supply: shown as `SupplyView`, read of the calendar's days about the host's clock — the open day's
+ * record among them —; `null` where the host's clock is days off. It is no one key of the state: `keys` refuses
+ * it. */
+ | "supply"
 /** How the network sells a name, by its characters: shown as `NameSaleView`, read of the name's record, the record
  * of the name issuer's contract's address, the name's auction's two words there and the chain's clock. It is no
  * one key of the state: `keys` refuses it. */
@@ -159,6 +226,35 @@ export interface GuestPassPriceView {
     licenses: string;
     contract: Hex | null;
 }
+/** One of the chain's own accounts without a key (specs/49-kernel.md §11.4), as the key `funds` shows each, in the
+ * kernel's order: its name as the kernel names it — `future payments fund`, `ordering`, `penalty fund`, `payouts`,
+ * `work fund`, `insurance fund`, `project fund`, `developer reward treasury`, and what a later version adds —, its
+ * address in both written forms, and its address's record as an address's is shown: `null` where nothing has
+ * entered it. A host holds no table of the funds' addresses. */
+export interface FundView {
+    fund: string;
+    address: AddressForms;
+    record: {
+        account: AccountView;
+        token: unknown;
+    } | null;
+}
+/** SALT's supply (specs/49-kernel.md §11.1, §11.3), each amount in wei: the open day `day` with what it emits,
+ * `today`, and what its close credits to which fund, by the kernel's names of them, the payouts' last; `supply`,
+ * what the genesis gave and the calendar has minted through the last day that closed — what SALT's own face
+ * answers as its total supply —; `genesis`, the part of it the genesis gave; and `cap`, the most there will ever
+ * be. */
+export interface SupplyView {
+    day: string;
+    today: string;
+    credits: {
+        fund: string;
+        amount: string;
+    }[];
+    supply: string;
+    genesis: string;
+    cap: string;
+}
 /** A name's auction (specs/55-issuers.md §5.3): its leader, the leading bid in wei, the chain's clock at its end, the
  * least bid that beats the leader's — a twentieth above it —, the clock from which anyone may lapse it, and where it
  * stands by the clock the read proved: `open` to bids, `ended` and its leader's to settle, or `lapsed`. Clocks are
@@ -210,14 +306,25 @@ export interface AppKeepView {
     paid: number;
 }
 /** A record checked: its kind, the record shown field by field — `null` where the key holds none —, and its bytes;
- * a guest's pass, a pass's price, a name's sale and an app's keeping, which several records make, have no bytes of
- * their own; `why`, where an app's keeping is not priced. */
+ * a guest's pass, a pass's price, a name's sale, an app's keeping, the funds and the supply, which several records
+ * make, have no bytes of their own; `why`, where an app's keeping is not priced. An address asked by the key `address` is said beside its
+ * record: `address`, both forms it is written in, and `own`, what it is the chain's own of — `null` for any other. */
 export interface CheckedRecord {
     kind: string;
     record: unknown;
     bytes: Hex | null;
     why?: string;
+    address?: AddressForms;
+    own?: ChainOwn | null;
 }
+/** What an address is the chain's own of (specs/49-kernel.md §5.4, §11.4), by the kernel's name of it: a module, which
+ * a transaction to it calls — `accounts`, `tokens`, `names`, `registry`, `escrow`, `anchors`, `salt`, `work` —, or a
+ * fund, an account without a key that SALT enters and leaves by the kernel's rules. */
+export type ChainOwn = {
+    module: string;
+} | {
+    fund: string;
+};
 /** An account's record as it is shown: its fields by their names (the kernel's `Account`). */
 export interface AccountView {
     nonce: string;
@@ -259,13 +366,46 @@ export type NodeName = "reader" | "relay" | {
         place: number;
     };
 };
-/** What an app's task asks of the relay the client reads through (specs/58-node-interface.md §5.7): `GET` of `get`, a
- * path of its endpoint's `/_app/`, for `method` — `manifest`, `piece` or `document`. A host gives back its answer as
+/** What a task asks of the relay the client reads through (specs/58-node-interface.md §5.7), a path of its endpoint's
+ * `/_app/`: `GET` of `get` — an app's task's `manifest`, `piece` or `document`, a package's keepers' `kept` —, or
+ * `PUT` at `put` of `body`, base64 — a blob or a document of a package brought. A host gives back its answer as
  * `RelayReply`, `null` where none came, `false` where it holds no relay. */
-export interface RelayRequest {
-    method: "manifest" | "piece" | "document";
+export type RelayRequest = {
+    method: "manifest" | "piece" | "document" | "kept";
     get: string;
+} | {
+    method: "blob_put" | "document_put";
+    put: string;
+    body: string;
+};
+/** What became of a blob or a document of a package brought, within the task's time (specs/58-node-interface.md
+ * §5.7): taken; held there, or by the keepers, already; a document whose time is past; or waiting — not put yet, and
+ * a task begun again goes on from what the relay holds. */
+export type PutState = "taken" | "held" | "lapsed" | "waiting";
+/** What a bringing came to: the height of the header the name's record was read under, whether nothing waits, and
+ * each blob and document in the order it was given. */
+export interface BroughtPackage {
+    height: number;
+    whole: boolean;
+    blobs: Array<{
+        kind: "manifest" | "icon" | "bundle";
+        hash: Hex;
+        state: PutState;
+    }>;
+    documents: Array<{
+        kind: number;
+        count: string;
+        state: PutState;
+    }>;
 }
+/** How many of a package's keepers hold its core, of how many the network gives it, as the relay the client reads
+ * through says — its word, which opening the app then proves or does not —; `unknown` where its node does not say. */
+export type KeepersCount = {
+    keepers: number;
+    of: number;
+} | {
+    unknown: true;
+};
 /** A relay's answer as a host gives it back: its status, the seconds its `Retry-After` names and the height its
  * `Salarium-Height` names where it had them, and its body in base64. */
 export interface RelayReply {
@@ -326,6 +466,19 @@ export type Task = {
         holds?: AppHolds;
         kinds?: number[];
         for_ms?: number;
+    };
+} | {
+    bring: {
+        name: string;
+        package: Hex;
+        blobs: Hex[];
+        documents?: Hex[];
+        for_ms?: number;
+    };
+} | {
+    kept: {
+        name: string;
+        package: Hex;
     };
 };
 /** What a host holds of a name's app already (specs/58-node-interface.md §5.7): the manifest's bytes, blobs by their
@@ -929,6 +1082,55 @@ export interface DocumentForm {
         };
     };
 }
+/** An app's next package as the server that proposes it says it (`Light.publishOfferMessage`; specs/12-grains.md
+ * §10): the app's name, the package the name's record carries now, the next package's manifest (`Package.manifest`),
+ * the server's key, and its host's clock in Unix ms, which the offer's 30 minutes are counted from. */
+export interface PublishOfferForm {
+    name: string;
+    over: Hex;
+    manifest: Hex;
+    key: Hex;
+    created_at: Integer;
+}
+/** An offer made (`Light.publishOfferSigned`): its bytes, the link a wallet scans (at most 2 048 characters: what a
+ * QR code carries), the package it proposes, and when it ends, in Unix ms. */
+export interface PublishOfferMade {
+    offer: Hex;
+    link: string;
+    package: Hex;
+    expires_at: string;
+}
+/** A name as a wallet's reads left it, for an offer's judgement (`Light.publishOffered`): its owner, in either
+ * written form, and the package its record carries, by a proven read (`name_held`); the key that package's manifest
+ * names for the app's documents and the server keys its document names, by a read of the app (the task `app`).
+ * `package` and `app_key` are written always: `null` where the name carries no app, and where its manifest names no
+ * key. */
+export interface PublishRecord {
+    owner: string;
+    package: Hex | null;
+    app_key: Hex | null;
+    servers: Hex[];
+}
+/** What an offer is to a wallet, from the chain's record of its name, in the order they are asked (specs/12-grains.md
+ * §10): `no_app`, nobody holds the name or it carries no app; `another_account`; `published`, the record carries
+ * this package already; `moved`, it carries another than the offer was made over; `unpaired`, the app names no such
+ * server key; `other_key`, the manifest does not carry on the key that signs the app's documents; `next`, the one
+ * verdict a wallet signs for. */
+export type PublishVerdict = "no_app" | "another_account" | "published" | "moved" | "unpaired" | "other_key" | "next";
+/** An offer as a wallet takes it (`Light.publishOffered`): the app's name, the package it replaces, the server's key
+ * and its fingerprint, its life in Unix ms, and the next package's manifest as every keeper reads it; with a
+ * judgement asked, what it is to that wallet and whether it signs — `null` and `false` where none was. */
+export interface PublishOffered {
+    name: string;
+    over: Hex;
+    key: Hex;
+    fingerprint: string;
+    created_at: string;
+    expires_at: string;
+    manifest: ManifestView;
+    verdict: PublishVerdict | null;
+    signs: boolean;
+}
 /** A member's proof as the client read it (`Light.memberProof`; specs/24-app-studio.md §2a): the account it is of,
  * its end in Unix ms, and what is left to judge — `null` where the account's own key signed it, else the account and
  * the key as the task `signer` takes them —; or the rule that refuses it, with nothing of the account. */
@@ -962,7 +1164,11 @@ export declare namespace NodeForms {
             to: number;
         } | null;
         license: number | null;
+        /** The newest final block's time, in milliseconds since the chain began. */
         time: number;
+        /** When the chain began, in milliseconds since 1970: the genesis's, which a block's time, a slot and the
+         * chain's clock count from. No field from a node of a release before it. */
+        genesis_time?: number;
         root: Hex;
         /**
          * The protocol version the node's next height is of, and the next one its release schedules with the epoch it
@@ -974,6 +1180,12 @@ export declare namespace NodeForms {
         ahead?: {
             version: number;
             epoch: number;
+        };
+        /** The epoch the newest final block is in, and the heights an epoch has. No field from a node of a release
+         * before it. */
+        epoch?: {
+            number: number;
+            heights: number;
         };
         stopped: boolean;
         waiting: number;
