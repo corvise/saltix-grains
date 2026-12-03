@@ -14,7 +14,7 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
 | | On the network now | Being moved onto it |
 |---|---|---|
 | A page that works on its own | made, tried, published and kept, with no server: `grain init`, `grain dev`, `grain lint`, `grain icon`, `grain publish`, `grain show`, `grain doctor`, its keeping paid for by anyone with `grain fund`, and test SALT from `grain faucet` | signing a publish in the owner's Saltix (today a key file signs, on the test network); opening the app in Saltix's Apps tab, which arrives with the Saltix release that follows |
-| An app's program | who serves it and who may use it, as documents the app's key signs: its **server keys**, each named by its own word (`grain configure`), and its **access** — anyone, or its owner and members with their roles (`grain access`); a server reads both, proven, and checks a team's sign-in by them (`NamedView`, `Members`) | its chat, payments it delivers on, notifications, pairing a server by a scan in the owner's Saltix, a team's sign-in from Saltix (its next release): the sections below say how they work, and their commands say plainly when their part has not moved |
+| An app's program | who serves it and who may use it, as documents the app's key signs: its **server keys**, each named by its own word (`grain configure`), and its **access** — anyone, or its owner and members with their roles (`grain access`); a server reads both, proven, and checks a team's sign-in by them (`NamedView`, `Members`); **its server, paired by a scan**: `grain pair` shows a QR code, the owner's Saltix (0.4.18 or later) scans it and names the server's key in the app's documents, `grain status` says where that stands | its chat, payments it delivers on, notifications, a team's sign-in from Saltix: the sections below say how they work, and their commands say plainly when their part has not moved |
 | What the network keeps of an app | its manifest, icon and bundle (a page of up to 16 MiB) at 8 nodes, and with them its documents — its server keys, its access — as its key signed them | files of any size beside the bundle, kept as fragments at 30 nodes; the Connect profile as a document the app signs |
 
 ## The pieces
@@ -114,7 +114,8 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
 (`grain.signIn({ url })`, `fetch`). That endpoint is an HTTPS origin you run, named in the manifest's `connect` (a
 sealed page reaches nothing else). A program that only answers the chat never needs one. A page-only app needs nothing
 at all: `grain publish` puts its files into the network ([Publish](#publish-a-page) below). The rows that say **Yes**
-are an app's program, whose part of the network is being moved ([The network today](#the-network-today)).
+are an app's program: its server is paired today, and its chat's part of the network is being moved
+([The network today](#the-network-today)).
 
 ## The lifecycle, as one checklist
 
@@ -129,15 +130,18 @@ are an app's program, whose part of the network is being moved ([The network tod
      `npm install` in the project, which links the SDK and the `grain` command from the checkout.
    - Then the key, by **pairing** (Saltix 24-app-studio [§3a](protocol/app-studio.md#3a-pairing-a-server-by-qr-code)),
      every session from `npx grain status`. Not `paired`: `npx grain pair` with the command from the app's page in
-     Saltix (`--app`, `--owner`, `--genesis`; a project paired once keeps them, and an app the registry holds needs its
-     slug alone) makes the program's server key on your computer (`.grain/pair.key`, owner-only, never printed, logged
-     or sent), signs its proof for the app and the owner, and shows a QR code (also `.grain/pair.html`), a link and a
-     6-digit code. The owner scans it with Saltix (the phone's camera, or **My apps → Pair a server**), checks that
-     Saltix shows the same code, keeps **Add this server** and confirms with the PIN; `grain pair` watches the registry
-     and writes `app.key` and `app.json` once it names the key (the offer renews itself while nobody scans). No key is
-     copied at all, and nothing is asked of the owner but the scan. `npx grain doctor` names what is left.
-   - **While an app's program is being moved onto the network** there is nothing to pair: `npx grain status` says
-     `not_moved`, `grain pair` says so and makes no key, and the program is built and tested on your computer.
+     Saltix (`--app`, `--owner`, `--genesis`; a project paired once keeps them, and in the app's own project its slug
+     alone does: the owner is read from the chain) makes the program's server key on your computer
+     (`.grain/pair.key`, owner-only, never printed, logged or sent), signs its word for the app, and shows a QR code
+     (also `.grain/pair.html`), a link and a 6-digit code. The owner scans it with Saltix (0.4.18 or later: the
+     phone's camera, or **My apps → Pair a server**), checks that Saltix shows the same code, keeps **Add this
+     server** and confirms; `grain pair` watches the app's documents and writes `app.key` and `app.json` once they
+     name the key (the offer renews itself while nobody scans). No key is copied at all, and nothing is asked of the
+     owner but the scan. `npx grain doctor` names what is left.
+   - **An app is paired once it exists**: while its name carries none, `grain pair` says so and makes no key. The app
+     is created in Saltix (My apps → New app), or by `npx grain publish` from its project.
+   - **An app's chat is being moved onto the network**: until it has, a paired server answers nobody there, and the
+     chat is built and tested on your computer.
    - **A developer key made in Saltix** is retired: Saltix makes no new ones; one made before keeps working until the
      owner pairs a server in its place, and the server warns at start. (`grain app-key make` is not that key: on a test
      network with no phone it writes `app.key` for a server key file of this computer's own:

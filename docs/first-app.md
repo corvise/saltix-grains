@@ -12,60 +12,62 @@ needs none): [How a mini-app works](how-it-works.md). Building it with a coding 
 [Building with a coding agent](#building-with-a-coding-agent).
 
 > **What is on the network today.** A page is published with no server, and kept by the network's nodes: [Publish a
-> page](#publish-a-page-straight-into-the-network), below, works as written. **An app's program — this page's first
-> steps: an app made in Saltix, a server paired with it, its chat — is being moved onto the Salarium chain**
-> ([the network today](how-it-works.md#the-network-today)). Until it has, `grain status` says `not_moved` and `grain
-> pair` says so and makes nothing; the chat is built and tested on your computer meanwhile ([step 3](#3-add-a-command-3-minutes):
-> `npm test` runs it end to end with no network), and steps 1 and 2 describe pairing as it works at a node of the
-> registry's kind and will work once moved.
+> page](#publish-a-page-straight-into-the-network), below, works as written. A server is paired with its app by a
+> scan, as steps 1 and 2 say. **An app's chat is being moved onto the Salarium chain**
+> ([the network today](how-it-works.md#the-network-today)): until it has, a paired server answers nobody there, and
+> the chat is built and tested on your computer meanwhile ([step 3](#3-add-a-command-3-minutes): `npm test` runs it
+> end to end with no network).
 
 ## 1. A project, paired with its app (3 minutes)
 
-In Saltix, **Apps → My apps → New app**: name it, pick the slug `your-app` and go to the last step, which shows the
-**pairing command** for the computer that will run the program — the app, your address and the network, nothing
-secret — and **Copy**. For an app you have, the manage page's **Servers** shows the same command. Then:
+**An app is paired once it exists**, so the app comes first. In Saltix 0.4.18 or later, **Apps → My apps → New
+app**: name it and pick its name on the network, `your_app` (1 to 32 of `a-z`, `0-9` and `_`, a letter first; 8
+characters or more are bought at once, for 10 SALT); Saltix buys the name, makes the app — private, its keeping paid
+by the day — and its page's **Servers** shows the **pairing command** for the computer that will run the program:
+the app, your address and the network, nothing secret — and **Copy**. (No phone, on the test network: `npx grain
+publish --key owner.key` makes the app from the project below, and `npx grain pair` there reads its owner from the
+chain.) Then:
 
 ```sh
 git clone https://github.com/corvise/saltix-grains.git && cd saltix-grains
 npm install && npm run build                         # the SDK and the grain command line
-npx grain init ../your-app --chat --slug your-app   # chat.json, connect.json, chat.mjs, server.mjs, test/, package.json…
-cd ../your-app && npm install                        # the SDK, from the checkout (it is not on npm yet)
-npx grain status                                     # status: unpaired; next: grain pair --app your-app --owner … --genesis …
-npx grain pair --app your-app --owner dsalt1q… --genesis 7e70a4e3c2b04efe   # the command from the app's page
+npx grain init ../your_app --chat --slug your_app   # chat.json, connect.json, chat.mjs, server.mjs, test/, package.json…
+cd ../your_app && npm install                        # the SDK, from the checkout (it is not on npm yet)
+npx grain status                                     # status: unpaired; next: grain pair --app your_app --owner … --genesis …
+npx grain pair --app your_app --owner tsalt1q… --genesis 7e70a4e3c2b04efe   # the command from the app's page
 ```
 
-`grain pair` makes the server's key in `.grain/pair.key` (owner-only, never printed), signs the key's proof for your
-app and your account, and shows a QR code, a link, `.grain/pair.html` (the same QR code for a browser) and a code:
+`grain pair` reads the app of the chain — whose it is, and the key that signs its documents —, makes the server's key
+in `.grain/pair.key` (owner-only, never printed), signs the key's word for your app, and shows a QR code, a link,
+`.grain/pair.html` (the same QR code for a browser) and a code:
 
 ```text
-Pair this server with Saltix: scan the QR code with the app owner's Saltix (the phone's camera, or My apps → Pair a server), compare the code, confirm with the PIN.
-  app          your-app (a new app: Saltix registers it when the owner confirms)
-  owner        dsalt1q…
+Pair this server with Saltix (0.4.18 or later): scan the QR code with the app owner's Saltix (the phone's camera, or My apps → Pair a server), compare the code, confirm.
+  app          @your_app
+  owner        tsalt1q…
   server       macbook-anna · key 1476ff04 (its secret stays in .grain/pair.key on this computer)
-  network      devnet 7e70a4e3c2b04efe
+  network      testnet 7e70a4e3c2b04efe
   code         482 913   (Saltix shows it too: pair only if it is the same)
 ```
 
 In Saltix, scan it (the phone's camera opens Saltix, or **Apps → My apps → Pair a server**). Saltix checks everything by
-itself — its network, that the app is yours or free, that the proof verifies — and shows one sheet:
+itself — its network, that the app is yours, that the key's word is for it — and shows one sheet:
 
 1. The same **code**, large: pair only if it matches your screen.
-2. **The app.** You have no `your-app` yet, so Saltix makes it on the spot: private, with the deposit for the slug's
-   length (100 SALT for 3–5 characters, 30 for 6–7, 10 for 8 or more; it comes back 30 days after you retire the app).
-   For an app you have, it pairs that one.
+2. **The app**, and the server's name with its key's fingerprint.
 3. **Add this server** (the default): your app's chat goes to this computer. **Replace the other servers** removes
    every other key.
-4. **Pair**: the PIN, and the transaction's four steps. Nothing goes to your computer: it reads the registry.
+4. **Pair**: the phone's unlock, and Saltix signs the app's word that names the key — no transaction, nothing paid.
+   Nothing goes to your computer: it reads the app's documents.
 
-The terminal ends with `Paired: key 1476ff04 is named for your-app (owner dsalt1q…) on devnet.`: it wrote `app.key`
+The terminal ends with `Paired: key 1476ff04 is named for @your_app (owner tsalt1q…) on testnet.`: it wrote `app.key`
 (owner-only) and `app.json` (the app, its owner, the network, the key's public half), and `.gitignore` keeps `app.key`,
 every `*.key` and `.grain/` out of git. `npx grain status` now says `paired`, and the project keeps the command's
 fields: `npx grain pair` there needs no arguments again.
 
 - Nobody scanned in time? The offer lives 30 minutes; `grain pair` shows a new one (the same key) by itself and keeps
   waiting, so a terminal left open needs no second command. Stopped it? `npx grain pair` again shows the offer.
-- A managed account's call may wait its delay: `grain pair` keeps waiting, or `npx grain pair` again finishes once the
-  registry names the key.
+- No app of that name yet? `grain pair` says so and makes no key: create the app in Saltix, then run the command again.
 - A coding agent that cannot leave a command running while it shows you the QR code runs `npx grain pair --no-wait`
   first, then `npx grain pair` to wait.
 - **To rotate the key**, or replace one that stopped working (a reset network, a key removed): `npx grain pair --new`,
@@ -78,7 +80,7 @@ your app → Servers**).
 Keep the app **private** while you develop it: only you and the members you add can use it (My apps → your app). It goes
 public when it is ready (step 4).
 
-**Developer keys, retired.** A Saltix from before pairing made a **developer key**, `salarium-app:1:dsalt:7e70a4e3…:your-app:…`,
+**Developer keys, retired.** A Saltix from before pairing made a **developer key**, `salarium-app:1:dsalt:7e70a4e3…:your_app:…`,
 shown once, to copy to the server: a secret that travels, which whoever holds speaks for your app with. Saltix makes no
 new ones (Saltix [24-app-studio §3](protocol/app-studio.md#3-the-developer-key)): a host where no command runs is where
 the program's own first start runs `grain pair` once, its console showing the QR code as any terminal does. A key made
@@ -92,7 +94,7 @@ npm start
 ```
 
 ```text
-{"at":"…","level":"info","event":"ready","slug":"your-app","address":"dsalt1q…","network":"devnet","spec":4}
+{"at":"…","level":"info","event":"ready","slug":"your_app","address":"dsalt1q…","network":"devnet","spec":4}
 ```
 
 `server.mjs` reads `app.key` (or `SALTIX_APP_KEY`), finds the network's relays by itself, checks that the registry names
@@ -103,7 +105,7 @@ its `version`.
 
 In Saltix, tap your app in **My apps**: it opens the app's **home**, Saltix's own screen drawn from your chat spec, with
 its commands as buttons and the answers as cards (long-press manages the app instead). Its chat, a secondary way in, is
-your app's **console**. Pick **Say hello**: the answer is a card marked "from your-app, verified", because the registry
+your app's **console**. Pick **Say hello**: the answer is a card marked "from your_app, verified", because the registry
 names the key that signed it.
 
 The example in the checkout is an app of its own: in Saltix pick **New app** (never your app: one app, one program),
@@ -126,7 +128,7 @@ the wallet draws the form and checks it before anything leaves the phone ([docs/
 
 ```json
 {
-  "slug": "your-app",
+  "slug": "your_app",
   "version": 5,
   "intro": { "en": "Rolls dice for you." },
   "commands": [
@@ -206,7 +208,7 @@ one grant and, where more are needed, says when to run it again):
 grain faucet --wait                                                # test SALT for owner.key's account: the grants a first publish takes
 grain access --private --member tsalt1q…:user                      # its owner and members only: a document the app's key signs
 grain access --public                                              # anyone
-grain bind --handle @your_app --slug your-app                      # a username you hold opens its chat
+grain bind --handle @your_app --slug your_app                      # a username you hold opens its chat
 grain profile                                                      # the Connect profile from connect.json
 grain status                                                       # the server's key: paired? what next?
 grain doctor                                                       # everything else, and the exact next step
@@ -347,7 +349,7 @@ token or an address you did not give it, and never runs the SDK's example with y
 one program.
 
 **The first test.** In Saltix, tap the app in My apps: its home shows the project's command, **Say hello**, with a
-**Your name** field. Type a name: the answer comes as a card marked "from your-app, verified", saying "Hello, {name}!",
+**Your name** field. Type a name: the answer comes as a card marked "from your_app, verified", saying "Hello, {name}!",
 and the console notes that the program answered for the first time. A first change worth making is that answer: edit
 it, raise `chat.json`'s `version`, start the program again and see the new card arrive. An app with a page starts with
 `grain init` (without `--chat`) and `npx grain dev`, which shows the page as Saltix frames it; publishing it is
@@ -475,7 +477,7 @@ coding agent follows them too.
 | `this server's key is not paired with an app yet` | `npx grain pair` again: it shows the offer and waits until the registry names the key |
 | `warning: this server runs on a developer key made in Saltix…` | It runs. Pair a server in its place: `npx grain pair --new`, scan, then remove the old key on the app's page in Saltix |
 | `app.key: readable by others` | `chmod 600 app.key` |
-| `the registry does not name this server key for your-app: the owner replaced this server key` (or `names no server key`) | `npx grain pair --new` and pair the new key, or run the server that holds the new one |
+| `the registry does not name this server key for your_app: the owner replaced this server key` (or `names no server key`) | `npx grain pair --new` and pair the new key, or run the server that holds the new one |
 | `…: the grain is retired` | A retired slug is never used again: make a new app in Saltix and run the command from its page here (`npx grain pair --new --app …`) |
 | `…: the registry has no such grain` | Just made? Wait until Saltix shows the app live in My apps, then start again |
 | `the developer key is for devnet 7e70a4e3…, but the network answering is …: was the network reset?` | The test network was reset: `npx grain pair --new` |

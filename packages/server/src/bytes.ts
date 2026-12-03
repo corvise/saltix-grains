@@ -132,7 +132,13 @@ export class Writer {
 
 export class Reader {
   private at = 0;
-  constructor(private readonly data: Uint8Array) {}
+  private readonly data: Uint8Array;
+  /** `data` is read through a plain view of its bytes: a Node `Buffer` is a `Uint8Array` whose `slice` shares its
+   *  memory — a pool's, for a small one — where a `Uint8Array`'s copies, and a number read through such a slice's
+   *  buffer was read from the pool's start. */
+  constructor(data: Uint8Array) {
+    this.data = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  }
   private take(n: number): Uint8Array {
     if (this.at + n > this.data.length) throw new TypeError("borsh: short input");
     return this.data.slice(this.at, (this.at += n));

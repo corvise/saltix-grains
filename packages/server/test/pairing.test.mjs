@@ -1,6 +1,7 @@
-// Pairing a server by QR code (Saltix 24-app-studio §3a, version 2) as the reference makes it, byte for byte: the
-// command from the app's page, the offers with their links, codes and the proof, how the slug is judged, the owner's
-// ConfigureGrain, and every refusal of vectors/server-pairing-v2.json; and where a server finds its key, refusing to
+// Pairing a server by QR code on the Salarium chain (Saltix 24-app-studio §3a, version 3) as the reference makes it,
+// byte for byte: the command from the app's page, the server key's word over the message the chain's client gives,
+// the offers with their links and codes, an offer for what is no name of the network, how the name is judged from the
+// chain's record, and every refusal of vectors/server-pairing-v3.json; and where a server finds its key, refusing to
 // start without one and warning of a developer key made elsewhere.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -9,20 +10,21 @@ import { join } from "node:path";
 import { ed25519 } from "@noble/curves/ed25519";
 import {
   AppKey, AppKeyError, ChatSetupError, DEVELOPER_KEY_WARNING, EXIT_CONFIG, MAX_PAIR_NAME, PAIR_OFFER_LIFE_MS, PAIR_OFFER_VERSION, PAIR_SKEW_MS,
-  PairingError, SERVER_KEY_DOMAIN, SLUG_VERDICTS, accountId, appKeyFromEnvironment, decodeOffer, encodeAddress, encodeOffer, fromHex, judgeSlug,
-  keyFingerprint, keyPairedHere, makeOffer, offerAddress, offerCode, offerCodeText, offerLink, offerProblem, offerProof, pairCommand, pairTarget,
-  parseOfferLink, parsePairCommand, serverKeyProofPayload, setupCannotWork, signGrainTx, signServerKeyProof, slugRecordOf, targetIsFor,
-  targetNetwork, targetOwner, toHex, verdictPairs, verifyServerKeyProof, versionMessage,
+  PairingError, SLUG_VERDICTS, accountId, appKeyFromEnvironment, decodeOffer, encodeAddress, encodeOffer, fromHex, judgeSlug,
+  keyFingerprint, keyPairedHere, makeOffer, offerAddress, offerCode, offerCodeText, offerLink, offerProblem, offerServerKey, offerWordHolds, pairCommand,
+  pairTarget, parseOfferLink, parsePairCommand, setupCannotWork, targetIsFor, targetNetwork, targetOwner, toHex, verdictPairs, versionMessage,
 } from "../dist/index.js";
 import { scratch } from "../../../scripts/scratch.mjs";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
 
-const v = goldenVectors("server-pairing-v2.json");
-const chain = { network: v.chain.network, genesis: v.chain.genesis_hash_hex };
+const v = goldenVectors("server-pairing-v3.json");
+const chain = { network: v.chain.network, genesis: v.chain.genesis_hex };
 const now = Number(v.now_ms);
 const secret = fromHex(v.keys.server.secret_hex, 32);
 const owner = v.keys.owner.account_hex;
 const target = { slug: v.command.slug, owner: v.command.owner_address, genesis: v.command.genesis_hex };
+// The server key's word as the computer makes it: its own signature of the message the chain's client gives.
+const word = { key: v.keys.server.public_hex, proof: toHex(ed25519.sign(fromHex(v.word.message_hex, 32), secret)) };
 const problemOf = (fn) => {
   try {
     fn();
@@ -34,13 +36,13 @@ const problemOf = (fn) => {
 };
 
 test("the constants are the reference's", () => {
-  assert.equal(v.version, 2);
+  assert.equal(v.version, 3);
   assert.equal(v.offer_version, PAIR_OFFER_VERSION);
   assert.equal(Number(v.offer_life_ms), PAIR_OFFER_LIFE_MS);
   assert.equal(Number(v.skew_ms), PAIR_SKEW_MS);
   assert.equal(v.max_name, MAX_PAIR_NAME);
-  assert.equal(v.proof.domain, SERVER_KEY_DOMAIN);
-  assert.deepEqual([...SLUG_VERDICTS], ["free", "own", "paired_already", "another_account", "retired"]);
+  assert.equal(v.chain.hrp, "dsalt");
+  assert.deepEqual([...SLUG_VERDICTS], ["no_app", "own", "paired_already", "another_account"]);
   assert.equal(toHex(ed25519.getPublicKey(secret)), v.keys.server.public_hex);
   assert.equal(toHex(accountId(ed25519.getPublicKey(fromHex(v.keys.owner.secret_hex, 32)))), owner);
   assert.equal(encodeAddress("devnet", fromHex(owner, 20)), v.keys.owner.address);
@@ -59,19 +61,40 @@ test("the command from the app's page: its text, its parse in any order, and the
   assert.ok(targetIsFor(target, "devnet", chain.genesis) && targetIsFor(target, "devnet", target.genesis));
   assert.ok(!targetIsFor(target, "testnet", chain.genesis));
   assert.ok(!targetIsFor(target, "devnet", "5b" + chain.genesis.slice(2)));
-  // A target is of one chain: an address of another network, a slug out of form.
+  // A target is of one network: an address of another network, a name that cannot be written.
   const testnet = encodeAddress("testnet", fromHex(owner, 20));
   assert.equal(problemOf(() => pairTarget("devnet", chain.genesis, "access", testnet)), "other_network");
-  assert.equal(problemOf(() => pairTarget("devnet", chain.genesis, "Access", target.owner)), "slug");
+  for (const unwritten of ["", "a".repeat(33), "ab\0cd", "я".repeat(17)]) {
+    assert.equal(problemOf(() => pairTarget("devnet", chain.genesis, unwritten, target.owner)), "slug", JSON.stringify(unwritten));
+  }
   assert.equal(problemOf(() => pairTarget("devnet", chain.genesis, "access", "not an address")), "malformed");
   assert.equal(problemOf(() => pairTarget("devnet", chain.genesis, "access", "xsalt1" + target.owner.slice(6))), "unknown_network");
-  // A managed owner's address names its account as any other: the address says nothing of the kind.
-  const managed = encodeAddress("devnet", fromHex("55".repeat(20), 20));
-  assert.equal(targetOwner({ ...target, owner: managed }), "55".repeat(20));
-  assert.deepEqual(parsePairCommand(pairCommand({ ...target, owner: managed })), { ...target, owner: managed });
+  // Whether what is written is a name of the network is the chain's to say: the form holds no copy of its rule.
+  for (const written of ["Access", "access_", "9lives", "a".repeat(32), "я".repeat(16)]) {
+    assert.equal(pairTarget("devnet", chain.genesis, written, target.owner).slug, written);
+  }
+  // An account that is no key's own is named by its address as any other: the address says nothing of the kind.
+  const person = encodeAddress("devnet", fromHex("55".repeat(20), 20));
+  assert.equal(targetOwner({ ...target, owner: person }), "55".repeat(20));
+  assert.deepEqual(parsePairCommand(pairCommand({ ...target, owner: person })), { ...target, owner: person });
 });
 
-test("the offers read from their links with the reference's Borsh, code, address and fingerprint, and are made again from the fixed key", () => {
+test("the server key's word is its signature of the message the chain's client gives, and an offer carries it as it is", () => {
+  assert.equal(v.word.key_hex, v.keys.server.public_hex);
+  assert.equal(v.word.app_key_hex, v.keys.app.public_hex);
+  assert.equal(word.proof, v.word.proof_hex, "Ed25519 is deterministic: the computer's word is the reference's");
+  // The name as the chain writes it: its characters from the left, the rest zero.
+  assert.equal(v.word.name_hex, toHex(new TextEncoder().encode(v.command.slug)).padEnd(64, "0"));
+  const offer = parseOfferLink(v.offers[0].link);
+  assert.deepEqual(offerServerKey(offer), word);
+  assert.ok(offerWordHolds(offer, v.word.message_hex));
+  assert.ok(offerWordHolds(offer, `0x${v.word.message_hex}`), "as the chain's client writes it");
+  assert.ok(!offerWordHolds({ ...offer, key: v.keys.other_server.public_hex }, v.word.message_hex), "another key");
+  assert.ok(!offerWordHolds(offer, "00" + v.word.message_hex.slice(2)), "another message");
+  assert.ok(!offerWordHolds(offer, v.word.message_hex.slice(2)), "no message");
+});
+
+test("the offers read from their links with the reference's Borsh, code, address and fingerprint, and are made again from the key's word", () => {
   assert.deepEqual(v.offers.map((o) => o.case), ["english", "russian", "unnamed"]);
   for (const f of v.offers) {
     const offer = parseOfferLink(f.link);
@@ -81,6 +104,11 @@ test("the offers read from their links with the reference's Borsh, code, address
     }, f.case);
     assert.equal(toHex(encodeOffer(offer)), f.borsh_hex, f.case);
     assert.deepEqual(decodeOffer(fromHex(f.borsh_hex)), offer);
+    // Read the same from a Node Buffer, which for bytes this few is a view into a pool shared with every other:
+    // what a file or a hex string gives a program that reads an offer.
+    const pooled = Buffer.from(f.borsh_hex, "hex");
+    assert.notEqual(pooled.byteOffset + pooled.buffer.byteLength, pooled.byteLength, "a view into a larger buffer");
+    assert.deepEqual(decodeOffer(pooled), offer, `${f.case}: from a Buffer`);
     assert.equal(offerLink(offer), f.link);
     assert.equal(parseOfferLink(`  ${f.link}\n`).nonce, offer.nonce, "white space around a link");
     assert.equal(offerCode(offer), f.code, f.case);
@@ -88,95 +116,93 @@ test("the offers read from their links with the reference's Borsh, code, address
     assert.equal(offerAddress(offer), f.server_address);
     assert.equal(keyFingerprint(offer.key), f.fingerprint);
     assert.equal(offerProblem(offer, chain.network, chain.genesis, owner, now), null, f.case);
-    assert.deepEqual(offerProof(offer), { key: f.key_hex, proof: f.proof_hex });
-    // The computer makes the same bytes from the key's secret and the command's fields: the proof is deterministic.
-    const made = makeOffer({ network: chain.network, genesis: chain.genesis, secret, target, nonce: f.nonce_hex, name: f.name, createdAt: Number(f.created_at_ms) });
+    assert.equal(offerProblem(offer, chain.network, chain.genesis, v.keys.stranger.account_hex, now), "other_owner", f.case);
+    assert.ok(offerWordHolds(offer, v.word.message_hex), f.case);
+    // The computer makes the same bytes from the key's word and the command's fields.
+    const made = makeOffer({ network: chain.network, genesis: chain.genesis, word, target, nonce: f.nonce_hex, name: f.name, createdAt: Number(f.created_at_ms) });
     assert.equal(offerLink(made), f.link, f.case);
     assert.equal(made.expiresAt, made.createdAt + PAIR_OFFER_LIFE_MS);
   }
   assert.equal(fromHex(v.offers[0].borsh_hex).length, 192, "about 200 bytes (§3a)");
-  // The code changes with everything in the offer, the proof and the owner included.
+  // The code changes with everything in the offer, the word and the owner included.
   const [english] = v.offers;
   const offer = parseOfferLink(english.link);
   for (const change of [{ nonce: "a2".repeat(16) }, { name: "Other" }, { proof: "00" + offer.proof.slice(2) }, { owner: v.keys.stranger.account_hex }]) {
-    assert.notEqual(offerCode({ ...offer, ...change }), offer.code, JSON.stringify(change));
+    assert.notEqual(offerCode({ ...offer, ...change }), english.code, JSON.stringify(change));
   }
-  // makeOffer refuses a target of another chain (the proof needs the full genesis hash), and an offer out of form.
-  const make = (over) => makeOffer({ network: chain.network, genesis: chain.genesis, secret, target, nonce: "a1".repeat(16), name: "", createdAt: now, ...over });
+  // makeOffer refuses a target of another network, an offer out of form, and a word that is no key and signature;
+  // the word as the chain's client writes it, with 0x, is taken.
+  const make = (over) => makeOffer({ network: chain.network, genesis: chain.genesis, word, target, nonce: "a1".repeat(16), name: "", createdAt: now, ...over });
   assert.equal(problemOf(() => make({ network: "testnet" })), "other_network");
   assert.equal(problemOf(() => make({ genesis: "5b" + chain.genesis.slice(2) })), "other_network");
   assert.equal(problemOf(() => make({ target: { ...target, owner: encodeAddress("testnet", fromHex(owner, 20)) } })), "other_network");
   assert.equal(problemOf(() => make({ name: "x".repeat(MAX_PAIR_NAME + 1) })), "name");
   assert.equal(problemOf(() => make({ name: "Keys\n" })), "name");
   assert.equal(make({ name: "я".repeat(MAX_PAIR_NAME) }).name.length, MAX_PAIR_NAME);
-  assert.throws(() => make({ secret: secret.slice(0, 31) }), TypeError);
+  assert.deepEqual(make({ word: { key: `0x${word.key}`, proof: `0x${word.proof}` } }), make({}));
+  assert.throws(() => make({ word: { key: word.key, proof: word.proof.slice(2) } }), TypeError);
+  assert.throws(() => make({ word: { key: word.key.slice(2), proof: word.proof } }), TypeError);
   assert.throws(() => make({ nonce: "a1" }), TypeError);
 });
 
-test("the proof is the server key's over the reference's message, and the owner's ConfigureGrain carries it as it is", () => {
-  assert.equal(v.proof.key_hex, v.keys.server.public_hex);
-  assert.equal(toHex(serverKeyProofPayload(chain.genesis, "access", owner)), v.proof.signed_payload_hex);
-  assert.equal(signServerKeyProof(secret, chain.genesis, "access", owner), v.proof.proof_hex);
-  assert.ok(verifyServerKeyProof(v.proof.key_hex, v.proof.proof_hex, chain.genesis, "access", owner));
-  assert.ok(!verifyServerKeyProof(v.proof.key_hex, v.proof.proof_hex, chain.genesis, "access", v.keys.stranger.account_hex), "another owner");
-  assert.ok(!verifyServerKeyProof(v.proof.key_hex, v.proof.proof_hex, chain.genesis, "chess", owner), "another app");
-  assert.ok(!verifyServerKeyProof(v.keys.other_server.public_hex, v.proof.proof_hex, chain.genesis, "access", owner), "another key");
-  assert.ok(!verifyServerKeyProof(v.proof.key_hex, v.proof.proof_hex, "5b" + chain.genesis.slice(2), "access", owner), "another genesis");
-  // What the phone sends once it took the offer: ConfigureGrain (tag 39) with the offer's proof, signed by the owner.
-  const c = v.configure_grain;
-  assert.equal(c.call.tag, 39);
-  assert.equal(c.call.call, "configure_grain");
-  assert.equal(c.sender_hex, v.keys.owner.public_hex);
-  assert.deepEqual(c.call.servers, [{ key_hex: v.offers[0].key_hex, proof_hex: v.offers[0].proof_hex }], "the proof as the offer carried it");
-  const call = { configureProven: { slug: c.call.slug, servers: c.call.servers.map((s) => ({ key: s.key_hex, proof: s.proof_hex })), category: c.call.category } };
-  const { hex, id } = signGrainTx(fromHex(v.keys.owner.secret_hex, 32), { nonce: c.nonce, fee: BigInt(c.fee), validUntilSlot: c.valid_until_slot }, call, chain.genesis);
-  assert.equal(hex, c.signed_hex);
-  assert.equal(id, c.id_hex);
-  assert.ok(c.signed_hex.startsWith(c.transaction_hex), "the signed form is the transaction and its proof");
+test("what is written and is no name of the network reads as an offer, and the chain holds no app under it", () => {
+  const f = v.unissued.offer;
+  const offer = parseOfferLink(f.link);
+  assert.equal(toHex(encodeOffer(offer)), f.borsh_hex);
+  assert.equal(offer.slug, f.slug);
+  assert.match(offer.slug, /[A-Z]/, "no name of the network's");
+  assert.equal(offerProblem(offer, chain.network, chain.genesis, owner, now), null);
+  assert.equal(judgeSlug(offer, null), v.unissued.verdict);
+  assert.equal(v.unissued.verdict, "no_app");
 });
 
-test("the slug is judged from the registry's record in the reference's order", () => {
+test("the name is judged from the chain's record in the reference's order", () => {
   const offer = { key: v.keys.server.public_hex, owner };
   for (const verdict of SLUG_VERDICTS) assert.ok(v.slugs.some((s) => s.verdict === verdict), verdict);
   for (const s of v.slugs) {
-    const record = s.record ? { owner: s.record.owner_hex, retired: s.record.retired, servers: s.record.servers_hex } : null;
+    const record = s.record ? { owner: s.record.owner_hex, carries: s.record.carries, servers: s.record.servers_hex } : null;
     assert.equal(judgeSlug(offer, record), s.verdict, s.why);
     assert.equal(verdictPairs(s.verdict), s.pairs, s.why);
   }
-  // The record as grain_get serves it: retired is a slot or null, servers may be absent on an older node.
-  assert.equal(slugRecordOf(null), null);
-  assert.deepEqual(slugRecordOf({ owner, retired: null, servers: ["aa".repeat(32)] }), { owner, retired: false, servers: ["aa".repeat(32)] });
-  assert.deepEqual(slugRecordOf({ owner, retired: 1234 }), { owner, retired: true, servers: [] });
-  assert.equal(judgeSlug(offer, slugRecordOf({ owner, retired: null, servers: [offer.key] })), "paired_already");
-  // The registry's answers to the phone's call, for the record: the computer sends no call, and reads the record alone.
-  assert.deepEqual(v.registry.cases.map((c) => c.expected), ["ok", "server_key_taken", "server_key_taken", "not_owner", "grain_retired", "unknown_grain"]);
+  // The word names no owner: an offer rewritten for a stranger is refused by the chain's record of the name.
+  const rewritten = { key: offer.key, owner: v.keys.stranger.account_hex };
+  assert.equal(judgeSlug(rewritten, { owner, carries: true, servers: [] }), "another_account");
 });
 
 test("every refusal of the reference is refused for the same reason, and an offer of another version says who updates", () => {
-  for (const what of ["link", "offer", "check", "command"]) assert.ok(v.refused.some((r) => r.what === what), what);
-  assert.equal(v.refused.length, 42);
+  for (const what of ["link", "offer", "check", "word", "command"]) assert.ok(v.refused.some((r) => r.what === what), what);
+  assert.equal(v.refused.length, 45);
   for (const r of v.refused) {
     const got = {
       link: () => problemOf(() => parseOfferLink(r.text)),
       offer: () => problemOf(() => decodeOffer(fromHex(r.borsh_hex))),
-      check: () => offerProblem(decodeOffer(fromHex(r.offer_borsh_hex)), r.chain.network, r.chain.genesis_hash_hex, r.account_hex, Number(r.now_ms)),
+      check: () => offerProblem(decodeOffer(fromHex(r.offer_borsh_hex)), r.chain.network, r.chain.genesis_hex, r.account_hex, Number(r.now_ms)),
+      // A word's refusal: an offer its wallet's first check took, whose word does not hold against the message the
+      // chain's client gives for the reader's network and the app's key.
+      word: () => {
+        const offer = decodeOffer(fromHex(r.offer_borsh_hex));
+        assert.equal(offerProblem(offer, r.chain.network, r.chain.genesis_hex, offer.owner, now), null, r.why);
+        return offerWordHolds(offer, r.message_hex) ? null : "proof";
+      },
       command: () => problemOf(() => parsePairCommand(r.text)),
     }[r.what]();
     assert.equal(got, r.error, `${r.what}: ${r.why}`);
   }
-  // Version 1 (the SDK of 2026-10-19) is read for its version only: update the SDK; above 2: update Saltix.
-  const older = v.refused.find((r) => r.what === "offer" && /older SDK/.test(r.why));
-  assert.throws(() => decodeOffer(fromHex(older.borsh_hex)), (e) => e instanceof PairingError && e.problem === "version" && e.version === 1 && /older SDK.*grain pair/.test(e.message));
+  // Versions 1 and 2 (a registry's) are read for their version only: update the SDK; above 3: update Saltix.
+  for (const version of [1, 2]) {
+    const older = v.refused.find((r) => r.what === "offer" && r.error === "version" && fromHex(r.borsh_hex)[0] === version);
+    assert.throws(() => decodeOffer(fromHex(older.borsh_hex)), (e) => e instanceof PairingError && e.problem === "version" && e.version === version && /older SDK.*grain pair/.test(e.message));
+  }
   const newer = v.refused.find((r) => r.what === "offer" && /newer SDK/.test(r.why));
-  assert.throws(() => decodeOffer(fromHex(newer.borsh_hex)), (e) => e instanceof PairingError && e.problem === "version" && e.version === 3 && /update Saltix/.test(e.message));
-  assert.match(versionMessage(1), /older SDK/);
-  assert.match(versionMessage(3), /update Saltix/);
-  // The checks come in the order §3a names: the network before the clock, the clock before the owner, the owner before the proof.
+  assert.throws(() => decodeOffer(fromHex(newer.borsh_hex)), (e) => e instanceof PairingError && e.problem === "version" && e.version === 4 && /update Saltix/.test(e.message));
+  assert.match(versionMessage(2), /older SDK/);
+  assert.match(versionMessage(4), /update Saltix/);
+  // The checks come in the order §3a names: the network before the clock, the clock before the owner.
   const offer = parseOfferLink(v.offers[0].link);
   const ahead = { ...offer, createdAt: now + PAIR_SKEW_MS + 1, expiresAt: now + PAIR_SKEW_MS + 1 + PAIR_OFFER_LIFE_MS };
   assert.equal(offerProblem(ahead, "testnet", chain.genesis, v.keys.stranger.account_hex, now), "other_network");
   assert.equal(offerProblem(ahead, chain.network, chain.genesis, v.keys.stranger.account_hex, now), "ahead");
-  // Just within the skew: taken; the proof covers no time, so the offer's times may be rewritten without touching it.
+  // Just within the skew: taken; the word covers no time, so the offer's times may be rewritten without touching it.
   assert.equal(offerProblem({ ...offer, createdAt: now + PAIR_SKEW_MS, expiresAt: now + PAIR_SKEW_MS + PAIR_OFFER_LIFE_MS }, chain.network, chain.genesis, owner, now), null);
   assert.equal(offerProblem(offer, chain.network, chain.genesis, owner, offer.expiresAt - 1), null);
   assert.equal(offerProblem(offer, chain.network, chain.genesis, owner, offer.expiresAt), "expired");

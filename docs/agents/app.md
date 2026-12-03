@@ -21,32 +21,32 @@ one in a chat when pairing can be done. **Never ask the person for a key, a toke
 you**: the app's page in Saltix shows the whole pairing command, and Saltix's brief carries its three facts.
 
 1. **`npx grain status`, at the start of every session.** `paired`: go on. `not_needed`: a page alone, nothing to pair
-   (it names `grain doctor` next). **`not_moved`: an app's program — its chat, pairing its server — is being moved
-   onto the network, and there is nothing to pair yet**: build the program and test it on this computer (`npm test`),
-   say so to the person, and do not work around it (`grain pair` says the same, and makes no key). `waiting`,
-   `unpaired`, `revoked`, `replaced`, `retired`, `unregistered`, `other_network`: it prints the command to run next
-   (`grain pair` with the fields it knows, or `grain pair --new` for a key that stopped working). `--json` gives the
-   same for a program. Exit 0 when paired, not needed or not moved.
+   (it names `grain doctor` next). `waiting`, `unpaired`, `revoked`, `replaced`, `unregistered`, `other_network`: it
+   prints the command to run next (`grain pair` with the fields it knows, or `grain pair --new` for a key that stopped
+   working). `--json` gives the same for a program. Exit 0 when paired or not needed. **An app's chat is being moved
+   onto the network**: until it has, a paired server answers nobody there — build the chat and test it on this
+   computer (`npm test`), say so to the person, and do not work around it.
 2. **`npx grain pair --app <slug> --owner <address> --genesis <16 hex>`**: the command from the app's page in Saltix
-   (the manage page's **Servers**, or New app's last step), three public facts the registry holds for every app. The
-   person pastes it to you, or the brief holds them; a project paired once keeps them, so `npx grain pair` alone does
-   there, and for an app the registry holds the owner is read from its record. It reads the registry's record first
-   (another account's, or retired: refused before anything is shown, saying so), makes the key, signs its proof for that
-   app and owner, and prints a QR code (a terminal's, with the colours set; off a terminal, plain half blocks drawn for
-   a dark background), writes it to `.grain/pair.html` (open it in a browser when the terminal's will not scan), and
-   prints the link and a **6-digit code**. Show the QR code to the user and tell them: scan it with Saltix (the phone's
-   camera, or My apps → Pair a server), check that Saltix shows the same code, and confirm with the PIN. A slug the
-   registry does not hold is a new app: Saltix registers it when the owner confirms. When a field is missing, say which
-   and where it is (the app's page in Saltix); never guess an address.
-3. **It waits for the registry**: no relay session, no message from the phone; it reads the app's record through the
-   network's relays, with a short backoff, until the record names the key, renewing the offer when it expires
-   with nobody having scanned it (a line says so: no second command). Then it writes `app.key` (owner-only) and
-   `app.json` (the app, its owner, the network, the key's public half; nothing secret), and adds `app.key`, `*.key` and
-   `.grain/` to `.gitignore`. A command you cannot leave running while you talk to the user: `npx grain pair --no-wait`
-   prints the offer and returns at once; show it, then run `npx grain pair` to wait (the same offer while it lives, 30
-   minutes). Or run `grain pair` in the background and read its output; `--timeout S` stops it after S seconds.
-   The registry names a key for one live app only: a key paired with another app before, or one that serves another app
-   already, is told `npx grain pair --new` (a new key for this app).
+   (the manage page's **Servers**), three public facts of the app. The person pastes it to you, or the brief holds
+   them; a project paired once keeps them, so `npx grain pair` alone does there, and in the app's own project the
+   owner is read from the chain. It reads the name's record and the app's documents first, proven (nobody's name,
+   another account's, or one with no app under it: refused before a key is made or anything is shown, saying so),
+   makes the key, signs its word for the app, and prints a QR code (a terminal's, with the colours set; off a
+   terminal, plain half blocks drawn for a dark background), writes it to `.grain/pair.html` (open it in a browser
+   when the terminal's will not scan), and prints the link and a **6-digit code**. Show the QR code to the user and
+   tell them: scan it with Saltix (the phone's camera, or My apps → Pair a server), check that Saltix shows the same
+   code, and confirm. **An app is paired once it exists**: a name that carries none is created first — by the person
+   in Saltix (My apps → New app), or by `npx grain publish` from its project. When a field is missing, say which and
+   where it is (the app's page in Saltix); never guess an address.
+3. **It waits for the app's documents**: no relay session, no message from the phone; it reads them by the chain's
+   own client through the network's relays, with a short backoff, until the document of server keys names the key,
+   renewing the offer when it expires with nobody having scanned it (a line says so: no second command). Then it
+   writes `app.key` (owner-only) and `app.json` (the app, its owner, the network, the key's public half; nothing
+   secret), and adds `app.key`, `*.key` and `.grain/` to `.gitignore`. A command you cannot leave running while you
+   talk to the user: `npx grain pair --no-wait` prints the offer and returns at once; show it, then run
+   `npx grain pair` to wait (the same offer while it lives, 30 minutes). Or run `grain pair` in the background and
+   read its output; `--timeout S` stops it after S seconds. `app.key` serves one app: another app's server is a
+   project of its own.
 4. **`npx grain doctor`** checks the rest (the key, `.gitignore`, `chat.json`'s version, `npm install`, the bundle, what
    the registry holds, the Connect profile) and names the exact next step. It exits 0 when nothing is left, 1 when
    something is to do, and 75 while it only waits for the network (a transaction on its way: ask again in a minute)

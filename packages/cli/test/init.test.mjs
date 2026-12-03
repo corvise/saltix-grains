@@ -256,7 +256,7 @@ test("a chat-only grain's server starts from its developer key alone and answers
   for (const f of ["grain.json", "chat.json", "server.mjs", "chat.mjs", "test/chat.test.mjs", "package.json", "README.md", ".gitignore", "owner.key"]) {
     assert.ok(existsSync(join(dir, f)), f);
   }
-  assert.match(made.stdout, /^next: npm install, then npm test: the chat runs under test on this computer \(testChat\)\. An app's program — its chat, pairing its server — is being moved onto the network/m);
+  assert.match(made.stdout, /^next: npm install, then npm test: the chat runs under test on this computer \(testChat\)\. An app's chat is being moved onto the network: grain doctor says where that stands\. Its server is paired by a scan once the app exists: grain status, then grain pair$/m);
   // Its .gitignore keeps every key and grain pair's state out of git.
   for (const entry of ["app.key", "*.key", ".grain/"]) assert.ok(readFileSync(join(dir, ".gitignore"), "utf8").split("\n").includes(entry), entry);
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));

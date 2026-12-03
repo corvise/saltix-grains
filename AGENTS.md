@@ -56,10 +56,11 @@ something is to do (said in one line, with nothing sent that could not be carrie
 waited for — then run it again: it goes on where the chain stands and pays nothing twice. `grain doctor` says where
 the project stands and the next command, with the same three statuses
 ([its exit statuses](README.md#grain-doctor-where-a-project-stands-and-its-exit-status)); `grain show` what the chain
-holds of the app. **What is on the network today** is this path, a page with no server, and an app's own word on
+holds of the app. **What is on the network today** is this path, a page with no server; an app's own word on
 who serves it and who may use it: `grain configure` and `grain access`, documents the app's key signs
-([apps §5](docs/protocol/apps.md#5-documents)). An app's chat, payments, notifications, pairing a server by a scan —
-and signing a publish in the owner's Saltix — are being moved onto it:
+([apps §5](docs/protocol/apps.md#5-documents)); and a server of the app's own, paired by a QR code its owner scans
+(`grain pair`). An app's chat, payments, notifications — and signing a publish in the owner's Saltix — are being
+moved onto it:
 [The network today](docs/how-it-works.md#the-network-today) says which, and a command whose
 part has not moved says so when it is run. The rest of this page, and of [docs/agents/app.md](docs/agents/app.md),
 about servers, keys and pairing is for an app with a program.
@@ -90,18 +91,19 @@ for you:
    links the SDK and the `grain` command from the checkout (the SDK is not on npm yet).
 3. **Pair it, every session from `grain status`** (Saltix 24-app-studio
    [§3a](docs/protocol/app-studio.md#3a-pairing-a-server-by-qr-code)). `npx grain status`: `paired`, go on (a page
-   alone says `not_needed`: [the quick path](#quick-path-a-page-only-app)). **`not_moved`: an app's program is being
-   moved onto the network, and there is nothing to pair yet** — build the program and test it on this computer
-   (`npm test`), tell the person so, and never work around it; `grain pair` says the same and makes no key.
-   Anything else: `npx grain pair` with the
-   fields of the command from the app's page (`--app`, `--owner`, `--genesis`; a project paired once keeps them, and an
-   app the registry holds needs its slug alone: the owner is read from its record), in the background, or
-   `npx grain pair --no-wait` and then `npx grain pair` to wait. **Show the person its QR code (the terminal's, or
+   alone says `not_needed`: [the quick path](#quick-path-a-page-only-app)). Anything else: `npx grain pair` with the
+   fields of the command from the app's page (`--app`, `--owner`, `--genesis`; a project paired once keeps them, and in
+   the app's own project its slug alone does: the owner is read from the chain), in the background, or
+   `npx grain pair --no-wait` and then `npx grain pair` to wait. **An app is paired once it exists**: while its name
+   carries none, `grain pair` says so and makes no key — the person creates the app in Saltix (My apps → New app), or
+   `npx grain publish` does from its project. **Show the person its QR code (the terminal's, or
    `.grain/pair.html`) and the 6-digit code, and wait**: they scan it with Saltix (the phone's camera, or My apps → Pair
-   a server), check that Saltix shows the same code, keep **Add this server** and confirm with the PIN. `grain pair`
-   watches the registry and writes `app.key` and `app.json` once it names the key, renewing the offer while nobody
-   scans (no second command); the key is made on this computer and never leaves it. Then `npx grain doctor` names what
-   is left. **Never ask the person to paste, type or send a key.** **Never ask the person for a key, a token or an
+   a server), check that Saltix shows the same code, keep **Add this server** and confirm. `grain pair`
+   watches the app's documents and writes `app.key` and `app.json` once they name the key, renewing the offer while
+   nobody scans (no second command); the key is made on this computer and never leaves it. Then `npx grain doctor`
+   names what is left. **An app's chat is being moved onto the network**: until it has, build the chat and test it on
+   this computer (`npm test`), tell the person that a paired server answers nobody there yet, and never work around
+   it. **Never ask the person to paste, type or send a key.** **Never ask the person for a key, a token or an
    address they did not give you**: the command on the app's page holds everything the computer needs; when a field is
    missing, say which and where it is.
 4. **A developer key made in Saltix is retired.** Saltix makes no new ones (24-app-studio §3, 2026-10-28): a host
@@ -278,10 +280,10 @@ Saltix 0.1.54 pays a registered key's invoice and 0.1.53 and older cannot, so sa
 not open: update Saltix ([docs/payments.md](docs/payments.md)).
 
 **The server's key is paired, never copied** (Saltix 24-app-studio [§3a](docs/protocol/app-studio.md#3a-pairing-a-server-by-qr-code)). Start every session in an app's project
-with `grain status` (a page alone: `not_needed`, nothing to pair; `not_moved` while an app's program is being moved onto the network: nothing to pair yet); when it is not `paired`, run `grain pair` with the command from the app's page in
-Saltix (`--app`, `--owner`, `--genesis`: public facts, kept by the project once paired), show the user its QR code (or `.grain/pair.html`) and the
+with `grain status` (a page alone: `not_needed`, nothing to pair); when it is not `paired`, run `grain pair` with the command from the app's page in
+Saltix (`--app`, `--owner`, `--genesis`: public facts, kept by the project once paired; an app is paired once it exists, in Saltix or by `grain publish`), show the user its QR code (or `.grain/pair.html`) and the
 6-digit code, and wait while they scan it with Saltix, compare the code and confirm: the key is made on this computer and never leaves it,
-and `grain pair`, watching the registry, writes `app.key` once it names the key. Never ask the user to paste, type or send a key, nor for an
+and `grain pair`, watching the app's documents, writes `app.key` once they name the key. Never ask the user to paste, type or send a key, nor for an
 address they did not give you; developer keys made in Saltix are retired (one made before keeps working, with a warning to pair a
 server in its place; `grain app-key make`, on a test network with no phone, writes `app.key` for a server key file of this computer's own).
 `grain doctor` names the next step. Every command logs its steps to `.grain/log.jsonl`, codes and timings only.

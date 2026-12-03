@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ed25519 } from "@noble/curves/ed25519";
@@ -112,24 +112,35 @@ test("refusals of the command line come before the network: exit 2, and 78 for a
   const dir = project();
   writeFileSync(join(dir, "grain.json"), JSON.stringify({ slug: "x", entry: { chat: {} } }));
   for (const [args, pattern] of [
-    [["status", "--network", "mainnet"], /no relay is known for mainnet/],
-    [["status", "--node", "http://127.0.0.1:1", "--network", "devnet"], /one of them/],
+    [["profile", "--network", "mainnet"], /no relay is known for mainnet/],
+    [["profile", "--node", "http://127.0.0.1:1", "--network", "devnet"], /one of them/],
+    // A server's pairing and its status are of the Salarium chain, the release's own network: neither takes a
+    // network's name, and nothing is paired by a scan with a registry of one's own.
+    [["status", "--network", "mainnet"], /--network/],
+    [["pair", "--node", "http://127.0.0.1:1"], /--node/],
   ]) {
     const r = await grain(args, dir);
     assert.equal(r.code, 2, `${args.join(" ")}: ${r.stderr}`);
     assert.match(r.stderr, pattern);
   }
-  const relay = await grain(["status", "--relay", "wss://10.0.0.1:30335/"], dir);
+  const relay = await grain(["profile", "--relay", "wss://10.0.0.1:30335/"], dir);
   assert.equal(relay.code, 78, relay.stderr);
   assert.match(relay.stderr, /relay 1 given: neither a relay ticket .*SHA-256 of its certificate/);
   assert.match(readFileSync(join(dir, ".grain", "log.jsonl"), "utf8"), /"reason":"relay_given_form"/);
+  // The chain's commands take a relay pinned by its certificate alone, and refuse any other the same way: before
+  // the network is asked, and before a key is made.
+  for (const command of [["status"], ["pair", "--app", "chess"]]) {
+    const pinned = await grain([...command, "--relay", "wss://10.0.0.1:30335/"], dir);
+    assert.equal(pinned.code, 78, `${command[0]}: ${pinned.stderr}`);
+    assert.match(pinned.stderr, /relay 1 given: not wss:\/\/host:port\/#<the SHA-256 of its certificate, 64 hex>/);
+  }
+  assert.ok(!existsSync(join(dir, ".grain", "pair.key")), "no key made");
 });
 
 test("a command of the registry on the release's network says at once what has not moved to the chain yet: it asks nobody, and makes or signs nothing", async () => {
   const dir = project();
   writeFileSync(join(dir, "grain.json"), JSON.stringify({ slug: "chess", entry: { chat: {} } }));
   for (const args of [
-    ["pair", "--app", "chess", "--no-wait"],
     ["profile"], ["bind", "--handle", "@chess", "--slug", "chess"], ["app-key", "make", "--slug", "chess"], ["sponsor"],
     // Said before a key file is asked for, a flag missed or a file read: nobody makes a key for a call that cannot be sent.
     ["retire", "--slug", "chess", "--key", "no-such.key"], ["rate", "--slug", "chess", "--score", "5", "--key", "no-such.key"],
@@ -137,32 +148,17 @@ test("a command of the registry on the release's network says at once what has n
     const r = await grain(args, dir);
     assert.equal(r.code, 1, `${args.join(" ")}: ${r.stdout}${r.stderr}`);
     assert.match(r.stderr, new RegExp(`^error: grain ${args[0]} asks the registry .* has not moved to the Salarium chain yet: it is coming`), args.join(" "));
-    assert.match(r.stderr, /grain publish \(an app's page\), grain configure and grain access \(its server keys, who may use it\), grain fund, grain show, grain faucet, grain doctor/);
-    assert.equal(r.stdout, "", `${args.join(" ")} says nothing else: no note of a release behind, no offer shown`);
+    assert.match(r.stderr, /grain publish \(an app's page\), grain pair and grain status \(its server, paired by a scan in the owner's Saltix\), grain configure and grain access \(its server keys, who may use it\), grain fund, grain show, grain faucet, grain doctor/);
+    assert.equal(r.stdout, "", `${args.join(" ")} says nothing else: no note of a release behind`);
   }
-  // A pairing that cannot be made left no key behind, and nothing of the project changed but its steps' log.
+  // A call that cannot be sent made no key, and nothing of the project changed but its steps' log.
   assert.deepEqual(readdirSync(join(dir, ".grain")), ["log.jsonl"]);
   assert.deepEqual(readdirSync(dir).sort(), [".grain", "grain.json", "owner.key"]);
   // What works on this computer still does: a contact that needs no network, a key made for later.
   writeFileSync(join(dir, "connect.json"), JSON.stringify({ version: 1, subject: { grain: { slug: "chess" } }, texts: {}, website: null, support: null, terms: null }));
   const support = await grain(["support", "mailto:help@chess.app"], dir);
   assert.equal(support.code, 0, support.stderr);
-  // A project with a program: its status is that pairing has not moved — nothing to pair, and what to do meanwhile.
-  const status = await grain(["status"], dir);
-  assert.equal(status.code, 0, status.stderr);
-  assert.match(status.stdout, /^status: not_moved$/m);
-  assert.match(status.stdout, /has not moved onto the Salarium chain yet: it is coming\. Nothing to pair here until it has/);
-  assert.match(status.stdout, /^next: grain doctor \(where the project stands on the network\)$/m);
-  assert.doesNotMatch(status.stdout, /did not answer|--relay|--node/);
-  writeFileSync(join(dir, "chat.json"), "{}");
-  const asked = JSON.parse((await grain(["status", "--json"], dir)).stdout);
-  assert.deepEqual([asked.status, asked.next], ["not_moved", "npm test (the chat under test on this computer); grain doctor says where the project stands on the network"]);
-  // A key here changes nothing of it: no network is asked what became of it.
-  writeFileSync(join(dir, "app.key"), "not read");
-  assert.match((await grain(["status"], dir)).stdout, /^status: not_moved$/m);
-  rmSync(join(dir, "app.key"));
-  rmSync(join(dir, "chat.json"));
-  // A page alone asks the registry nothing: its status is this computer's to say, as on any network.
+  // A page alone asks the network nothing: its status is this computer's to say.
   writeFileSync(join(dir, "grain.json"), JSON.stringify({ slug: "chess", entry: { sealed: { bundle: "00".repeat(32), size: 1, sources: [], start: "index.html", connect: [] } } }));
   const page = await grain(["status"], dir);
   assert.equal(page.code, 0, page.stderr);

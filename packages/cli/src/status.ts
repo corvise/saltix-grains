@@ -1,7 +1,9 @@
-// `grain status` and `grain doctor`: where a project's server stands, read from its files and the registry, and the
+// `grain status` and `grain doctor`: where a project's server stands, read from its files and the network, and the
 // exact next step. `status` answers one question, whether the server is paired with its app (Saltix 24-app-studio §3a):
-// `paired`, `waiting` (an offer shown, the registry not naming the key yet), `unpaired`, or what became of a key that
-// worked; a page alone has no server, so for it pairing is `not_needed`. `doctor` checks the rest of the path to an app that runs
+// `paired`, `waiting` (an offer shown, the app's documents not naming the key yet), `unpaired`, or what became of a key
+// that worked; a page alone has no server, so for it pairing is `not_needed`. On the Salarium chain it is read of the
+// app's documents by the chain's own client (`chainKeyState`); of a registry of one's own (`--node`), of its record
+// (`keyState`), where a key is named by `grain configure` and nothing is paired by a scan. `doctor` checks the rest of the path to an app that runs
 // or a page that is published, and stops at the first thing to do: before a page's first publish, what registering it
 // takes (the deposit, and on the test network without a phone the faucet and `--key owner.key`); a transaction a key
 // file here sent, until it landed; and an outcome its exit status tells: nothing to do (0), something to do (1), or
@@ -10,19 +12,21 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ed25519 } from "@noble/curves/ed25519";
+import { NodeError, Refused } from "@salarium/client";
 import {
-  AppKey, APP_KEY_FILE, type Manifest, type NetworkName, type NodeLike, type RegisteredGrain, type RelayReport, NO_ICON, NoRelayAnswered, RelayGateways,
-  TICKET_ADVICE, TICKET_PREFIX, UNOWNED,
-  blobHeld, decodeOffer, encodeManifest, fromHex, grainGet, grainQuote, iconHash, judgeSlug, keyFingerprint, keyPairedHere, minimumFee, nodeCall,
-  registeredKeyStatus, releaseBehind, slugRecordOf, targetOwner, toHex, updateAdvice,
+  AppKey, APP_KEY_FILE, type ChatStopReason, type Manifest, type NodeLike, type Reached, type RegisteredGrain, type RelayReport, NO_ICON, NoRelayAnswered,
+  RelayGateways, TICKET_ADVICE, TICKET_PREFIX, UNOWNED,
+  blobHeld, decodeOffer, encodeManifest, fromHex, grainGet, grainQuote, handleProblem, iconHash, judgeSlug, keyFingerprint, keyPairedHere, minimumFee, nodeCall,
+  reachedNetwork, registeredKeyStatus, releaseBehind, targetOwner, toHex, updateAdvice,
 } from "@saltix/grain-server";
+import { chainWords } from "./app-publish.js";
 import { type Bundle, makeBundle } from "./bundle.js";
 import { CONNECT_FILE, TEMPLATE_NEXT, lintConnect, readConnectFile, stillTemplate, templateTexts } from "./connect.js";
 import { EXIT_WAITING, GRAIN_DIR } from "./devlog.js";
 import { FEES_MARGIN, GRANTS_MAX, grantsNeeded, grantsWords, saltOf, spanWords } from "./faucet.js";
 import { ICON_FILES, checkIcon } from "./icon.js";
 import { accountOf, addressOf } from "./owner.js";
-import { PAIR_KEY_FILE, gitignoreOk, pendingKey, readManifestSlug, readPairState } from "./pair.js";
+import { PAIR_KEY_FILE, gitignoreOk, namedReads, namedServers, pendingKey, readManifestSlug, readPairState } from "./pair.js";
 import { KEY_FILE, readKey } from "./project.js";
 import {
   type PublishState, type SentRecord, STALE_MS, isPublishCall, landedIn, nextVersion, publicChanged, readPublishState, sameContent, sealedAsSent,
@@ -35,17 +39,15 @@ import { privateCall } from "./studio.js";
 import { LANDS_IN } from "./wait.js";
 
 /** Where a project's server stands with its app: `paired`; `not_needed` for a page alone, which has no server;
- *  `not_moved`, a program's project on a network that holds no pairing yet (the Salarium chain, until programs move
- *  there); `waiting`, a key made by `grain pair` whose offer the registry has not answered yet; `unpaired`, no key at
+ *  `waiting`, a key made by `grain pair` whose offer the app's documents have not answered yet; `unpaired`, no key at
  *  all; what became of `app.key` (`revoked`, `replaced`, `retired`, `unregistered`, `other_network`, `invalid`);
  *  `unknown`, the network did not answer. */
 export type PairStatus =
-  | "paired" | "not_needed" | "not_moved" | "waiting" | "unpaired" | "revoked" | "replaced" | "retired" | "unregistered" | "other_network"
+  | "paired" | "not_needed" | "waiting" | "unpaired" | "revoked" | "replaced" | "retired" | "unregistered" | "other_network"
   | "invalid" | "unknown";
 
-/** The states `grain status` exits 0 for: nothing to pair — a server paired, a page that has none, a network that pairs
- *  none yet. */
-export const settled = (status: PairStatus): boolean => status === "paired" || status === "not_needed" || status === "not_moved";
+/** The states `grain status` exits 0 for: nothing to pair — a server paired, a page that has none. */
+export const settled = (status: PairStatus): boolean => status === "paired" || status === "not_needed";
 
 /** What the project in `dir` is: a page alone (its manifest names a page, and there is no `chat.json`), an app with a
  *  chat (`chat.json`, or a chat-only manifest), or no app's project. */
@@ -87,18 +89,117 @@ function pageAlone(dir: string, flags = ""): KeyState | null {
   return { status: "not_needed", detail: "a page alone needs no server key: nothing to pair", next: `grain doctor${flags}` };
 }
 
-/** Where the project in `dir` stands on a network that pairs no server yet — the Salarium chain, until an app's
- *  program moves there: a page alone as on any network; a program's project, that its part has not moved, with what
- *  is to do meanwhile. No network is asked, and no key here is read. */
-export function unmovedState(dir: string): KeyState {
-  return pageAlone(dir) ?? {
-    status: "not_moved",
-    detail: "an app's program — its chat, its payments and notifications, pairing its server — has not moved onto the Salarium chain yet: it is " +
-      "coming. Nothing to pair here until it has; what the project holds is built and tested on this computer meanwhile",
-    next: existsSync(join(dir, "chat.json"))
-      ? "npm test (the chat under test on this computer); grain doctor says where the project stands on the network"
-      : "grain doctor (where the project stands on the network)",
-  };
+/** What became of a key the app's documents named, in words. */
+const UNNAMED: Record<ChatStopReason, string> = {
+  revoked: "the app names no server key now", replaced: "the app names other server keys now, and not this one",
+  retired: "the app is retired", unregistered: "its name carries no app now",
+};
+
+/**
+ * Where the server of the project in `dir` stands on the Salarium chain `reach` reaches: by its files, and by the
+ * app's documents as the chain's own client reads them — proven, a relay's word taken for nothing (`flags`: the words
+ * that reach the network again in a command suggested). A page alone is told with no network reached; a network that
+ * does not answer — on the way to it, or at a read — is `unknown`, in words without an address.
+ */
+export async function chainKeyState(dir: string, reach: () => Promise<Reached>, flags = ""): Promise<KeyState> {
+  const alone = pageAlone(dir, flags);
+  if (alone !== null) return alone;
+  const appKeyPath = join(dir, APP_KEY_FILE);
+  try {
+    const reached = await reach();
+    const { name: network, genesis } = reachedNetwork(reached);
+    const genesis16 = genesis.slice(0, 16);
+    const named = namedReads(dir, reached, genesis);
+    if (existsSync(appKeyPath)) {
+      let key: AppKey;
+      try {
+        key = AppKey.parse(readFileSync(appKeyPath, "utf8"));
+      } catch (e) {
+        return { status: "invalid", detail: `app.key is not a server key (${(e as Error).message})`, next: `grain pair --new${flags}` };
+      }
+      const base = { slug: key.slug, network: key.network, fingerprint: keyFingerprint(key.publicKey) };
+      if (!key.isFor(network, genesis)) {
+        return {
+          ...base, status: "other_network",
+          detail: `app.key is for ${key.network} ${key.genesis}, and this release of the SDK is of ${network} ${genesis16} (a test network begins again under a new genesis)`,
+          next: `grain pair --new${flags}`,
+        };
+      }
+      const servers = namedServers(await named(key.slug));
+      const why = registeredKeyStatus(servers, key.publicKey);
+      if (why !== null) return { ...base, status: why, detail: `app.key: ${UNNAMED[why]}`, next: `grain pair --new${flags}` };
+      // A key paired here has app.json beside it naming its public half; any other was made elsewhere and carried
+      // here: it keeps working, and a server paired in its place is the way.
+      const warning = keyPairedHere(dir, key) ? {} : {
+        warning: "app.key holds a key made elsewhere and carried here, not one paired here: it keeps working; pair a server in its place " +
+          `(grain pair --new${flags}, then remove the old key on the app's page in Saltix)`,
+      };
+      const first = servers!.servers[0] === key.publicKey;
+      return {
+        ...base, status: "paired",
+        detail: `paired with @${key.slug} on ${key.network} (key ${base.fingerprint}${first ? ", the first the app names" : ", not the first key the app names"})`,
+        next: null, ...warning,
+      };
+    }
+    const secret = existsSync(join(dir, PAIR_KEY_FILE)) ? pendingKey(dir) : null;
+    if (secret !== null) {
+      const key = toHex(ed25519.getPublicKey(secret));
+      const base = { status: "waiting" as const, fingerprint: keyFingerprint(key) };
+      const state = readPairState(dir);
+      if (!state || state.network !== network || state.genesis !== genesis) {
+        return { ...base, detail: `a key made by grain pair (${base.fingerprint}) is not paired yet: no offer shown for this network`, next: `grain pair${flags}` };
+      }
+      const target = state.target;
+      let offer = "its offer expired";
+      try {
+        const shown = decodeOffer(fromHex(state.offer));
+        if (Date.now() < shown.expiresAt) offer = `an offer valid until ${new Date(shown.expiresAt).toISOString()}`;
+      } catch {
+        offer = "an unreadable offer";
+      }
+      // The chain's word on the pending key, for the app and the owner it was offered for.
+      let owner = "";
+      try {
+        owner = targetOwner(target);
+      } catch {
+        // An unreadable owner address in the state: the record is judged as another account's below.
+      }
+      const verdict = judgeSlug({ key, owner }, (await named(target.slug)).record);
+      const offered = { ...base, slug: target.slug, owner: target.owner };
+      if (verdict === "paired_already") {
+        return { ...offered, detail: `the app's documents name the pending key ${base.fingerprint} for @${target.slug}: grain pair writes app.key`, next: `grain pair${flags}` };
+      }
+      if (verdict === "another_account") {
+        return {
+          ...offered, detail: `@${target.slug} belongs to another account, not ${target.owner}: the offer shown pairs nothing`,
+          next: `grain pair --app ${target.slug} --owner <the owner's address> --genesis ${target.genesis}${flags} (copy the command from the app's page in Saltix)`,
+        };
+      }
+      if (verdict === "no_app") {
+        return {
+          ...offered, detail: `@${target.slug} carries no app: the offer shown pairs nothing until it does`,
+          next: `create the app — in Saltix (My apps → New app), or grain publish —, then grain pair${flags}`,
+        };
+      }
+      return {
+        ...offered, detail: `a key made by grain pair (${base.fingerprint}) is not paired yet: ${offer} for @${target.slug} (owner ${target.owner})`,
+        next: `grain pair${flags} (it shows the offer again and waits for the app's documents)`,
+      };
+    }
+    const env = process.env.SALTIX_APP_KEY?.trim() ? " (SALTIX_APP_KEY is set in this shell: the server would use it, this command does not read it)" : "";
+    // No key at all: the command's fields come from the chain for an app it holds (grain.json's slug), else from the
+    // app's page in Saltix.
+    const slug = readManifestSlug(dir);
+    const held = slug === null || handleProblem({ name: slug }) !== null ? null : (await named(slug)).record;
+    const next = held?.carries
+      ? `grain pair${flags} (the app's owner is read from the chain)`
+      : `grain pair --app ${slug ?? "<name>"} --owner <the owner's address> --genesis ${genesis16}${flags} (the app is created first — in Saltix, My apps → New app, ` +
+        "or by grain publish —, and its page in Saltix shows the command)";
+    return { status: "unpaired", detail: `no app.key and no key waiting in ${GRAIN_DIR}/${env}`, next };
+  } catch (e) {
+    if (!(e instanceof Refused || e instanceof NodeError)) throw e;
+    return { status: "unknown", detail: `the network did not answer (${chainWords(e).message})`, next: `grain status${flags} again once the network answers` };
+  }
 }
 
 /** Where the server of the project in `dir` stands, by its files and the registry `node` answers for (`flags`: the words
@@ -161,60 +262,13 @@ export async function keyState(dir: string, node: NodeLike, flags = ""): Promise
     } as const;
     return { ...base, status: why, grain, detail: `app.key: ${words[why]}`, next: `grain pair --new${flags}` };
   }
-  const secret = existsSync(join(dir, PAIR_KEY_FILE)) ? pendingKey(dir) : null;
-  if (secret !== null) {
-    const key = toHex(ed25519.getPublicKey(secret));
-    const base = { status: "waiting" as const, fingerprint: keyFingerprint(key) };
-    const state = readPairState(dir);
-    if (!state || state.network !== (status.network as NetworkName) || state.genesis !== status.genesis) {
-      return { ...base, detail: `a key made by grain pair (${base.fingerprint}) is not paired yet: no offer shown for this network`, next: `grain pair${flags}` };
-    }
-    const target = state.target;
-    let offer = "its offer expired";
-    try {
-      const shown = decodeOffer(fromHex(state.offer));
-      if (Date.now() < shown.expiresAt) offer = `an offer valid until ${new Date(shown.expiresAt).toISOString()}`;
-    } catch {
-      offer = "an unreadable offer";
-    }
-    // The registry's word on the pending key, for the app and the owner it was offered for.
-    let owner = "";
-    try {
-      owner = targetOwner(target);
-    } catch {
-      // An unreadable owner address in the state: the record is judged as another account's below.
-    }
-    const verdict = judgeSlug({ key, owner }, slugRecordOf(await grainGet(node, target.slug)));
-    const named = { ...base, slug: target.slug, owner: target.owner };
-    if (verdict === "paired_already") {
-      return { ...named, detail: `the registry names the pending key ${base.fingerprint} for ${target.slug}: grain pair writes app.key`, next: `grain pair${flags}` };
-    }
-    if (verdict === "another_account") {
-      return {
-        ...named, detail: `${target.slug} belongs to another account, not ${target.owner}: the offer shown pairs nothing`,
-        next: `grain pair --app ${target.slug} --owner <the owner's address> --genesis ${target.genesis}${flags} (copy the command from the app's page in Saltix)`,
-      };
-    }
-    if (verdict === "retired") {
-      return {
-        ...named, detail: `${target.slug} is retired, and a retired slug is never used again: the offer shown pairs nothing`,
-        next: `grain pair --app <a new app's slug> --owner <its owner's address> --genesis ${target.genesis}${flags} (make the app in Saltix; its page shows the command)`,
-      };
-    }
-    return {
-      ...named, detail: `a key made by grain pair (${base.fingerprint}) is not paired yet: ${offer} for ${target.slug} (owner ${target.owner})`,
-      next: `grain pair${flags} (it shows the offer again and waits for the registry)`,
-    };
-  }
   const env = process.env.SALTIX_APP_KEY?.trim() ? " (SALTIX_APP_KEY is set in this shell: the server would use it, this command does not read it)" : "";
-  // No key at all: the command's fields come from the registry for an app it holds (grain.json's slug), else from the
-  // app's page in Saltix.
+  // A registry of one's own pairs nothing by a scan — that is of the Salarium chain —: its owner names a server key
+  // file's key with grain configure.
   const slug = readManifestSlug(dir);
-  const held = slug === null ? null : await grainGet(node, slug).catch(() => null);
-  const next = held
-    ? `grain pair${flags} (the app's owner is read from the registry)`
-    : `grain pair --app ${slug ?? "<slug>"} --owner <the owner's address> --genesis ${genesis16}${flags} (copy the command from the app's page in Saltix)`;
-  return { status: "unpaired", detail: `no app.key and no key waiting in ${GRAIN_DIR}/${env}`, next };
+  const next = `grain app-key make --slug ${slug ?? "<slug>"}${flags}, the registry naming its key by grain configure --server (pairing by a scan is of the ` +
+    "Salarium chain: grain pair without --node)";
+  return { status: "unpaired", detail: `no app.key${env}`, next };
 }
 
 /** One of `doctor`'s findings: ok; something to do, which `next` says; or nothing to do but wait for the network. */

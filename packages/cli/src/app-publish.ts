@@ -154,6 +154,13 @@ export async function reachFor(dir: string, relays: readonly string[], log: DevL
   return reached;
 }
 
+/** What the client holds kept for the project's next command: the chain's public facts, nothing of an account. */
+export const keepReached = (dir: string, reached: Reached): void => keepChain(join(dir, CHAIN_FILE), reached);
+
+/** The words that reach the same relays again in a command a tool suggests: ` --relay …` for each one given, none
+ *  where the release's own are asked. */
+export const relayWords = (relays: readonly string[]): string => relays.map((relay) => ` --relay ${relay}`).join("");
+
 /** A failure on the way to the chain in a person's words; anything else as it is. */
 export function chainWords(e: unknown): Error {
   return e instanceof Refused || e instanceof NodeError ? new Error(chainFailure(e)) : e instanceof Error ? e : new Error(String(e));
@@ -645,8 +652,8 @@ export interface Doctored {
 /**
  * `grain doctor`: where the project in `dir` stands on the Salarium network, and the exact next step — the project
  * and what it makes on this computer first, then what the chain holds of its name, each fact proven. `gitOk` says
- * whether the project keeps its keys out of git; `program`, whether it has a chat or a server, whose part of the
- * network has not moved yet.
+ * whether the project keeps its keys out of git; `program`, whether it has a chat or a server, whose chat's part of
+ * the network has not moved yet.
  */
 export async function doctorRun(
   dir: string, keyPath: string, relays: readonly string[], log: DevLog, checks: { gitOk: boolean; program: boolean },
@@ -667,8 +674,9 @@ export async function doctorRun(
     const page = project !== null && !("chat" in project.words.entry);
     findings.push({
       ok: true, what: "program",
-      detail: "the app's program — its chat, its payments and notifications, pairing a server — is not on this network yet: it is coming; " +
-        (page ? "its page is published now" : "its name and its record are published now, and its chat answers once the program is there"),
+      detail: "the app's chat, its payments and its notifications are not on this network yet: they are coming. Its server is paired by a scan " +
+        "in the owner's Saltix now (grain status says how it stands), and " +
+        (page ? "its page is published now" : "its name and its record are published now — its chat answers once that part is there"),
     });
   }
   if (project !== null) {

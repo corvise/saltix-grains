@@ -160,8 +160,9 @@ export interface ChatServerOptions {
  *  left; `replaced`: other keys), retired the grain, or has no such grain. */
 export type ChatStopReason = "revoked" | "replaced" | "retired" | "unregistered";
 
-/** Whether the registry's `grain` names `key` (hex) as a live grain's server key: null, or why not. */
-export function registeredKeyStatus(grain: RegisteredGrain | null, key: string): ChatStopReason | null {
+/** Whether the app's record `grain` names `key` (hex) as a live app's server key: null, or why not. The one rule of
+ *  it, whoever holds the record: a registry, or the Salarium chain's documents as a reader has them. */
+export function registeredKeyStatus(grain: Pick<RegisteredGrain, "retired" | "servers"> | null, key: string): ChatStopReason | null {
   if (grain === null) return "unregistered";
   if (grain.retired !== null) return "retired";
   const servers = grain.servers ?? [];

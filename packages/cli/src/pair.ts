@@ -1,29 +1,35 @@
 // `grain pair`: the computer that runs an app's program pairs its own server key with the owner's Saltix by a QR code
-// (Saltix 24-app-studio §3a, version 2). The key is made here and never leaves this computer: it waits in
-// `.grain/pair.key` (owner-only) until the registry names it, then becomes `app.key` (owner-only, which the server
-// reads) beside `app.json` (the app, its owner, the network and the key's public half: nothing secret).
+// (Saltix 24-app-studio §3a, version 3), on the Salarium chain. The key is made here and never leaves this computer:
+// it waits in `.grain/pair.key` (owner-only) until the app's document of server keys names it, then becomes `app.key`
+// (owner-only, which the server reads) beside `app.json` (the app, its owner, the network and the key's public half:
+// nothing secret).
 //
-// 1. The three fields of the command the app's page shows — the app, its owner, the network — from the command line,
-//    else from the project (`app.json`, `.grain/pair.json`, `grain.json`'s slug), else, for an app the registry holds,
-//    the owner from its record; the genesis is the network's own. A new app needs `--app` and `--owner`.
-// 2. The registry's record of the slug, read first: another account's or retired, it refuses before it shows anything;
-//    naming the key already, it finishes.
-// 3. A key (the one an earlier offer made, if it was never paired) and an offer of it with the key's proof for the app
-//    and the owner: a QR code in the terminal, the link, `.grain/pair.html` and the offer's code.
-// 4. It watches the registry (`grain_get` through the network's relays' wallet interface, polled with a short
-//    backoff: no relay session, no mailbox, no message from the phone) until the record names the key, renewing the
-//    offer when it expires with nobody having scanned it, then writes `app.key` and `app.json`.
+// 1. The three fields of the command the app's page shows — the app's name, its owner, the network — from the command
+//    line, else from the project (`app.json`, `.grain/pair.json`, `grain.json`'s slug), else the owner from the name's
+//    record; the genesis is the network's own.
+// 2. The name's record, read first and proven: nobody's, another account's or with no app under it, it refuses before
+//    it shows anything and says what to do; its app naming the key already, it finishes.
+// 3. A key (the one an earlier offer made, if it was never paired) and an offer of it with the key's word for the app
+//    — its own signature of what the chain's client says a server key signs under the key that signs the app's
+//    documents —: a QR code in the terminal, the link, `.grain/pair.html` and the offer's code.
+// 4. It watches the app's documents (the chain's own client through the network's relays, polled with a short
+//    backoff: no relay session, no mailbox, no message from the phone) until the document of server keys names the
+//    key, renewing the offer when it expires with nobody having scanned it — and when the app's key changes, since
+//    the word is of one app key —, then writes `app.key` and `app.json`.
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { ed25519 } from "@noble/curves/ed25519";
 import QRCode from "qrcode";
+import type { AppHolds } from "@salarium/client";
 import {
-  APP_JSON_FILE, APP_KEY_FILE, AppKey, MAX_PAIR_NAME, type NetworkName, type NodeLike, type PairTarget, type PairingOffer, PairingError, type RegisteredGrain,
-  ID_BYTES, type SlugRecord, decodeOffer, encodeAddress, encodeOffer, fromHex, grainGet, judgeSlug, keyFingerprint, makeOffer, nodeCall,
-  SLUG_FORM, offerCodeText, offerLink, pairTarget, refusedChar, registeredKeyStatus, slugOk, slugRecordOf, targetOwner, toHex, updateAdvice,
+  APP_JSON_FILE, APP_KEY_FILE, AppKey, ID_BYTES, MAX_PAIR_NAME, type NamedApp, type NetworkName, type PairTarget, type PairingOffer, PairingError,
+  type Reached, decodeOffer, encodeAddress, encodeOffer, fileAppHolds, fromHex, handleProblem, judgeSlug, keyFingerprint, makeOffer, namedApp,
+  offerCodeText, offerLink, offerWordHolds, pairTarget, reachedNetwork, refusedChar, registeredKeyStatus, serverWord, targetOwner, toHex, updateAdvice,
 } from "@saltix/grain-server";
+import { chainWords } from "./app-publish.js";
+import { UsageError } from "./args.js";
 import { type DevLog, GRAIN_DIR, grainDir } from "./devlog.js";
 import { Waiting, elapsed } from "./wait.js";
 
@@ -33,21 +39,24 @@ export const PAIR_KEY_FILE = join(GRAIN_DIR, "pair.key");
 export const PAIR_STATE_FILE = join(GRAIN_DIR, "pair.json");
 /** A page with the offer's QR code: nothing secret. */
 export const PAIR_PAGE_FILE = join(GRAIN_DIR, "pair.html");
+/** What the project's reads of its app left it, kept between its commands (`fileAppHolds`): the app's public bytes
+ *  as the chain's client gave them, so that a next read fetches nothing twice and is handed no older document. */
+export const HOLDS_FILE = join(GRAIN_DIR, "holds.json");
 export { APP_JSON_FILE };
 /** What `.gitignore` keeps out of git, whatever else it holds. */
 export const IGNORED = ["app.key", "*.key", ".grain/"];
-/** The registry is read this often at first while waiting, ms, then less and less often, down to once in `POLL_MAX_MS`. */
+/** The app's documents are read this often at first while waiting, ms, then less and less often, down to once in
+ *  `POLL_MAX_MS`. */
 const POLL_MS = 2_000;
 const POLL_MAX_MS = 15_000;
 /** An offer shown again keeps at least this long to live; a shorter one is made anew. */
 const REUSE_MIN_MS = 10 * 60_000;
-/** The kind symbol of a managed account's address (Saltix 13-accounts): what an owner that is no plain key's account has. */
 
 /** What `.grain/pair.json` holds. */
 export interface PairState {
-  version: 2;
+  version: 3;
   network: NetworkName;
-  /** The genesis hash, hex. */
+  /** The genesis id, hex. */
   genesis: string;
   /** The command's fields the offer was made for. */
   target: PairTarget;
@@ -93,14 +102,14 @@ export function makePendingKey(dir: string): Uint8Array {
   return secret;
 }
 
-/** The state of version 2, or null: an unreadable one, or version 1's (which kept answers to the phone), counts for
+/** The state of version 3, or null: an unreadable one, or an earlier version's (a registry's offer), counts for
  *  nothing. */
 export function readPairState(dir: string): PairState | null {
   const path = join(dir, PAIR_STATE_FILE);
   if (!existsSync(path)) return null;
   try {
     const state = JSON.parse(readFileSync(path, "utf8")) as Partial<PairState>;
-    if (state.version !== 2 || typeof state.offer !== "string" || typeof state.target?.slug !== "string") return null;
+    if (state.version !== 3 || typeof state.offer !== "string" || typeof state.target?.slug !== "string") return null;
     return state as PairState;
   } catch {
     return null;
@@ -145,12 +154,6 @@ export function gitignoreOk(dir: string): boolean {
 /** A server's name for an offer: the text without characters an offer refuses, at most 32 characters. */
 export function nameForOffer(text: string): string {
   return [...text].filter((c) => !refusedChar(c.codePointAt(0)!)).slice(0, MAX_PAIR_NAME).join("").trim();
-}
-
-/** The owner's address of a registry record: the record's `owner`, the id pairing binds, whatever kind of account it is
- *  (an address names no kind). */
-export function ownerAddressOf(network: NetworkName, grain: RegisteredGrain): string {
-  return encodeAddress(network, fromHex(grain.owner, ID_BYTES));
 }
 
 /**
@@ -204,7 +207,7 @@ export async function pairPage(offer: PairingOffer, target: PairTarget): Promise
 <main>
   <h1>Pair this server with Saltix</h1>
   <p>Scan with the app owner's Saltix (the phone's camera, or My apps → Pair a server) to pair this computer with the app
-  <b>${escapeHtml(target.slug)}</b> of <code>${escapeHtml(target.owner)}</code>.</p>
+  <b>@${escapeHtml(target.slug)}</b> of <code>${escapeHtml(target.owner)}</code>.</p>
   <div class="qr">${svg}</div>
   <div class="code">${offerCodeText(offer)}</div>
   <p>Saltix shows this code too: pair only if it is the same.</p>
@@ -259,22 +262,35 @@ export function readManifestSlug(dir: string): string | null {
 }
 
 /** The command the app's page shows, as the tool says it when a field is missing. */
-export const PAIR_COMMAND_FORM = "grain pair --app <slug> --owner <address> --genesis <16 hex>";
+export const PAIR_COMMAND_FORM = "grain pair --app <name> --owner <address> --genesis <16 hex>";
 
-/** The slug the project's files name, in the order `grain pair` takes them: `app.json` (an app paired here on this
- *  network), the offer being shown, `grain.json`. */
-export function projectSlug(dir: string, network: NetworkName, genesis: string): string | null {
-  const app = readAppJson(dir);
-  if (app && app.network === network && app.genesis === genesis.slice(0, 16)) return app.slug;
-  const state = readPairState(dir);
-  if (state && state.network === network && state.genesis === genesis) return state.target.slug;
-  return readManifestSlug(dir);
+/** A name's record as a server key's standing is read off it (`registeredKeyStatus`: the one rule of whether a key
+ *  is named, why not where it is not): none where nobody holds the name or it carries no app. */
+export const namedServers = (read: NamedApp): { retired: null; servers: string[] } | null =>
+  read.record === null || !read.record.carries ? null : { retired: null, servers: read.record.servers };
+
+/**
+ * The project's reads of an app's name, each handed what the read before left — in this run, or in an earlier
+ * command's (`HOLDS_FILE`) —, so that the app's bytes are fetched once and a relay hands this computer no older
+ * document than it took.
+ */
+export function namedReads(dir: string, reached: Reached, genesis: string): (slug: string) => Promise<NamedApp> {
+  const store = fileAppHolds(join(dir, HOLDS_FILE), genesis);
+  const held = new Map<string, AppHolds>();
+  return async (slug) => {
+    const before = held.get(slug) ?? store.load(slug) ?? {};
+    const read = await namedApp(reached, slug, before);
+    if (JSON.stringify(read.holds) !== JSON.stringify(before)) store.save(slug, read.holds);
+    held.set(slug, read.holds);
+    return read;
+  };
 }
 
 export interface PairOptions {
   dir: string;
-  node: NodeLike;
-  /** The words that reach the same network in a command the tool suggests (` --network …`). */
+  /** The chain reached: the release's network through its relays, or the relays `--relay` named. */
+  reached: Reached;
+  /** The words that reach the same network in a command the tool suggests (` --relay …`). */
   flags: string;
   /** `--app`, `--owner`, `--genesis`: the command's fields from the app's page in Saltix. */
   app?: string;
@@ -282,14 +298,11 @@ export interface PairOptions {
   genesis?: string;
   /** `--name`: what to call this server on the owner's screen; the computer's host name unless told. */
   name?: string;
-  /** The genesis hash of the network this release of the SDK was made for, when the command goes by the relays the
-   *  release finds (`releaseGenesis`); absent with relays of one's own or a node, and where the release knows none. */
-  release?: string;
   /** Pair a new key even though `app.key` (or a key waiting) is still named. */
   fresh: boolean;
-  /** Show the offer and return: a later `grain pair` waits for the registry. */
+  /** Show the offer and return: a later `grain pair` waits for the app's documents. */
   wait: boolean;
-  /** Stop waiting after this long, ms; unless told, it waits until the registry names the key. */
+  /** Stop waiting after this long, ms; unless told, it waits until the app's documents name the key. */
   timeoutMs?: number;
   tty: boolean;
   log: DevLog;
@@ -297,21 +310,19 @@ export interface PairOptions {
   /** A terminal's line rewritten in place while waiting (`rewriteLine`). */
   progress?: (line: string) => void;
   now?: () => number;
-  /** Tests: how often the registry is read (ms), with no backoff. */
+  /** Tests: how often the app's documents are read (ms), with no backoff. */
   pollMs?: number;
 }
 
 /**
- * What `grain pair` says first when the command from the app's page names another network (`--genesis`, 16 hex) than
- * the one this release of the SDK was made for (`release`, its genesis hash): a test network begins again under a new
- * genesis with new relays, so one of the two is behind it — known here, before any relay is asked, where the relays'
- * own failure could only guess. Null when they agree, or when either is not known.
+ * What `grain pair` says when the command from the app's page names another network (`--genesis`, 16 hex) than the
+ * one that answers (`genesis`, its id): a test network begins again under a new genesis with new relays, so the SDK
+ * or the Saltix the command came from is behind it.
  */
-export function releaseNote(genesis16: string | undefined, release: string | undefined): string | null {
-  if (genesis16 === undefined || release === undefined || !/^[0-9a-f]{16}$/.test(genesis16) || release.startsWith(genesis16)) return null;
-  return `note: the command names the network ${genesis16}, and this release of the SDK was made for ${release.slice(0, 16)}. A test network ` +
-    `begins again under a new genesis, with new relays, so one of the two is behind it: ${updateAdvice()}; or, where the command came ` +
-    `from a Saltix not updated since, update Saltix. Asking the relays this release finds all the same`;
+export function otherNetworkWords(asked: string, network: NetworkName, genesis: string): string {
+  return `this computer is set up for another network: the command names the network ${asked}, and this release of the SDK is of ${network} ` +
+    `${genesis.slice(0, 16)}. A test network begins again under a new genesis, with new relays, so one of the two is behind it: ${updateAdvice()}; ` +
+    "or, where the command came from a Saltix not updated since, update Saltix";
 }
 
 /** The whole of `grain pair`: its exit status. */
@@ -319,33 +330,25 @@ export async function pair(o: PairOptions): Promise<number> {
   const out = o.out ?? ((line: string) => console.log(line));
   const now = o.now ?? Date.now;
   const dir = resolve(o.dir);
-  const behind = releaseNote(o.genesis, o.release);
-  if (behind !== null) {
-    o.log.step("release", "refused", "other_genesis");
-    out(behind);
-  }
-  const status = await nodeCall<{ network: string; genesis: string }>(o.node, "node_status");
-  if (!["mainnet", "testnet", "devnet"].includes(status.network)) throw new Error(`the node answers for ${status.network}, a network the SDK does not know`);
-  const network = status.network as NetworkName;
-  const genesis = status.genesis;
+  const { name: network, genesis } = reachedNetwork(o.reached);
   const genesis16 = genesis.slice(0, 16);
-  o.log.onNetwork(network);
-  grainDir(dir);
-  ensureGitignore(dir);
+  const where = `${network} ${genesis16}`;
 
   // --genesis names the network the command is for: the one answering, or the command is for another.
   if (o.genesis !== undefined) {
     if (!/^[0-9a-f]{16}$/.test(o.genesis)) {
-      throw new Error(`--genesis ${o.genesis}: the first 8 bytes of the genesis hash, 16 lower-case hex digits, as the app's page shows it`);
+      throw new UsageError(`--genesis ${o.genesis}: the first 8 bytes of the network's genesis id, 16 lower-case hex digits, as the app's page shows it`);
     }
     if (o.genesis !== genesis16) {
       o.log.step("fields", "refused", "other_network");
-      throw new Error(`this computer is set up for another network: the command names the genesis ${o.genesis}, but the network answering is ` +
-        `${network} ${genesis16}. Pass --network, --relay or --node for the network the app is on.`);
+      throw new Error(otherNetworkWords(o.genesis, network, genesis));
     }
   }
+  grainDir(dir);
+  ensureGitignore(dir);
+  const named = namedReads(dir, o.reached, genesis);
 
-  // A key the registry still names stays: pairing another one is asked for (--new).
+  // A key the app's documents still name stays: pairing another one is asked for (--new).
   const appKeyPath = join(dir, APP_KEY_FILE);
   const appJson = readAppJson(dir);
   const pairedHere = appJson && appJson.network === network && appJson.genesis === genesis16 ? appJson : null;
@@ -353,64 +356,84 @@ export async function pair(o: PairOptions): Promise<number> {
   if (existsSync(appKeyPath)) {
     ownerOnly(appKeyPath);
     const current = AppKey.parse(readFileSync(appKeyPath, "utf8"));
-    const grain = current.isFor(network, genesis) ? await grainGet(o.node, current.slug) : null;
-    const why = current.isFor(network, genesis) ? registeredKeyStatus(grain, current.publicKey) : "other_network";
+    const why = current.isFor(network, genesis) ? registeredKeyStatus(namedServers(await named(current.slug)), current.publicKey) : "other_network";
     if (why === null && !o.fresh) {
       if (o.app === undefined || o.app === current.slug) {
-        out(`This server is paired with ${current.slug} on ${network} (key ${keyFingerprint(current.publicKey)}): nothing to do.`);
-        out(`To pair a new key (to rotate it, or for another app): grain pair --new${o.flags}`);
+        out(`This server is paired with @${current.slug} on ${where} (key ${keyFingerprint(current.publicKey)}): nothing to do.`);
+        out(`To pair a new key (to rotate it): grain pair --new${o.flags}`);
         o.log.step("paired_already", "ok");
         return 0;
       }
-      // The registry names a key for one live app only (ServerKeyTaken): another app takes a key of its own.
-      out(`This server's key is paired with ${current.slug} (key ${keyFingerprint(current.publicKey)}), and the registry names a key for one live app only. ` +
-        `To pair this computer with ${o.app}: grain pair --new --app ${o.app}${o.flags} (a new key; the old one serves ${current.slug} until the owner removes it).`);
-      o.log.step("paired_already", "refused", "server_key_taken");
+      // app.key is one app's: another app's server is a project of its own, or a new key in this one.
+      out(`This server's key is paired with @${current.slug} (key ${keyFingerprint(current.publicKey)}), and app.key serves one app. ` +
+        `To pair this computer with @${o.app}: run the command in a project of its own, or grain pair --new --app ${o.app}${o.flags} here ` +
+        `(a new key; app.key moves to ${GRAIN_DIR}/, and it serves @${current.slug} no more).`);
+      o.log.step("paired_already", "refused", "another_app");
       return 1;
     }
     if (why !== null) out(`app.key no longer works (${why}): pairing a new key; app.key moves to ${GRAIN_DIR}/ once it is done.`);
-    // The same app again, with its owner, unless it is retired: a retired slug is never used again.
-    rotating = why === "retired" ? null : { slug: current.slug, owner: pairedHere && pairedHere.slug === current.slug ? pairedHere.owner ?? null : grain ? ownerAddressOf(network, grain) : null };
+    rotating = { slug: current.slug, owner: pairedHere && pairedHere.slug === current.slug ? pairedHere.owner ?? null : null };
     o.log.step("rotate", "ok", why ?? "asked");
   }
 
   // The app: from the command line, else the project's files, else nothing to pair.
   const state0 = readPairState(dir);
   const kept = state0 && state0.network === network && state0.genesis === genesis ? state0 : null;
-  // A retired app's app.json names the retired slug: it counts for nothing.
-  const retiredHere = rotating === null && existsSync(appKeyPath);
-  const slug = o.app ?? rotating?.slug ?? (retiredHere ? null : pairedHere?.slug ?? null) ?? kept?.target.slug ?? readManifestSlug(dir);
+  const slug = o.app ?? rotating?.slug ?? pairedHere?.slug ?? kept?.target.slug ?? readManifestSlug(dir);
   if (slug === null) {
     o.log.step("fields", "refused", "no_app");
-    throw new Error(`which app? ${PAIR_COMMAND_FORM}${o.flags}: copy the command from the app's page in Saltix (My apps → the app → Servers, or New app's last step). ` +
+    throw new Error(`which app? ${PAIR_COMMAND_FORM}${o.flags}: copy the command from the app's page in Saltix (My apps → the app → Servers). ` +
       "A project paired once keeps the fields.");
   }
-  if (!slugOk(slug)) throw new Error(`--app ${slug}: a slug is ${SLUG_FORM}`);
-
-  // The registry's record of the slug, read before anything is shown; and the owner: from the command line, else the
-  // project's files, else the record's.
-  const grain = await grainGet(o.node, slug);
-  const record = slugRecordOf(grain);
-  const ownerGiven: string | null = o.owner ?? (rotating && rotating.slug === slug ? rotating.owner : null) ?? (pairedHere && pairedHere.slug === slug ? pairedHere.owner ?? null : null)
-    ?? (kept && kept.target.slug === slug ? kept.target.owner : null) ?? (grain ? ownerAddressOf(network, grain) : null);
-  if (ownerGiven === null) {
-    o.log.step("fields", "refused", "no_owner");
-    throw new Error(`${slug} is not in the registry yet (a new app), so its owner is not known here: grain pair --app ${slug} --owner <the owner's address> ` +
-      `--genesis ${genesis16}${o.flags}. The whole command is on the app's page in Saltix (New app's last step shows it for a new app).`);
+  if (handleProblem({ name: slug }) !== null) {
+    throw new UsageError(`--app ${slug}: no name of the network (1 to 32 of a-z, 0-9 and _, a letter first): copy the command from the app's page in Saltix`);
   }
+
+  // The name's record, read before anything is shown; and the owner: from the command line, else the project's
+  // files, else the record's.
+  const read = await named(slug);
+  const record = read.record;
+  if (record === null) {
+    out(`@${slug} is nobody's on ${where}: there is no app to pair a server with yet. Create it first — in Saltix 0.4.18 or later (My apps → New app), ` +
+      "or grain publish from its project — and then run the command from the app's page.");
+    o.log.step("record", "refused", "no_name");
+    return 1;
+  }
+  const holder = encodeAddress(network, fromHex(record.owner, ID_BYTES));
+  const ownerGiven: string = o.owner ?? (rotating && rotating.slug === slug ? rotating.owner : null) ?? (pairedHere && pairedHere.slug === slug ? pairedHere.owner ?? null : null)
+    ?? (kept && kept.target.slug === slug ? kept.target.owner : null) ?? holder;
   let target: PairTarget;
   try {
     target = pairTarget(network, genesis, slug, ownerGiven);
   } catch (e) {
     o.log.step("fields", "refused", e instanceof PairingError ? `owner_${e.problem}` : "owner");
     if (e instanceof PairingError && e.problem === "other_network") {
-      throw new Error(`the owner's address ${ownerGiven} is of another network, but the network answering is ${network} ${genesis16}: ` +
-        "pass --network, --relay or --node for the network the app is on");
+      throw new Error(`the owner's address ${ownerGiven} is of another network, and this release of the SDK is of ${where}: copy the command from the app's page in a Saltix of this network`);
     }
-    throw new Error(`--owner ${ownerGiven}: not an address of this network (its prefix: ${network === "mainnet" ? "salt1" : network === "testnet" ? "tsalt1" : "dsalt1"}…): ` +
+    throw new UsageError(`--owner ${ownerGiven}: not an address of this network (its prefix: ${network === "mainnet" ? "salt1" : network === "testnet" ? "tsalt1" : "dsalt1"}…): ` +
       "copy it from the app's page in Saltix");
   }
   const ownerId = targetOwner(target);
+
+  // What the name is to this owner, before a key is made or anything is shown: a refusal makes no key.
+  const before = judgeSlug({ key: "", owner: ownerId }, record);
+  if (before === "another_account") {
+    out(`@${slug} belongs to another account (${holder}), not ${target.owner}: check the command on the app's page in Saltix (--app, --owner).`);
+    o.log.step("record", "refused", "another_account");
+    return 1;
+  }
+  if (before === "no_app") {
+    out(`@${slug} is ${target.owner}'s and carries no app yet: a server is paired with an app once it exists. Create it first — in Saltix 0.4.18 or later ` +
+      "(My apps → New app), or grain publish from its project — and then run this again.");
+    o.log.step("record", "refused", "no_app");
+    return 1;
+  }
+  if (read.appKey === null) {
+    out(`@${slug}'s package names no key for its documents, so nothing can name a server for it: its owner publishes it again — Saltix names its own key, ` +
+      "grain publish the key file's — and then this is run again.");
+    o.log.step("record", "refused", "no_key");
+    return 1;
+  }
 
   // The key: the one an earlier offer made, never paired, or a new one (--new: a new one even then).
   if (o.fresh) rmSync(join(dir, PAIR_KEY_FILE), { force: true });
@@ -422,38 +445,12 @@ export async function pair(o: PairOptions): Promise<number> {
     o.log.step("key_reused", "ok");
   }
   const key = toHex(ed25519.getPublicKey(secret));
+  // Named already (a wait cut short): nothing to show.
+  if (judgeSlug({ key, owner: ownerId }, record) === "paired_already") return finished(o, dir, network, genesis, target, secret, out);
 
-  // What the slug is to this owner, before anything is shown.
-  const verdict = judgeSlug({ key, owner: ownerId }, record);
-  if (verdict === "another_account") {
-    const named = record!.servers.includes(key);
-    out(`${slug} belongs to another account (${ownerAddressOf(network, grain!)}), not ${target.owner}` +
-      (named ? ", and names this server's key already: grain pair --new makes a key of its own." : ": check the command on the app's page in Saltix (--app, --owner)."));
-    o.log.step("record", "refused", named ? "server_key_taken" : "another_account");
-    return 1;
-  }
-  if (verdict === "retired") {
-    out(`${slug} is retired, and a retired slug is never used again: make a new app in Saltix and run the command from its page here.`);
-    o.log.step("record", "refused", "retired");
-    return 1;
-  }
-  if (verdict === "paired_already") {
-    // Named already (a wait cut short, a managed owner's delay that passed): nothing to show.
-    return finished(o, dir, network, genesis, target, secret, out);
-  }
-  // The key offered before for another app, and paired there meanwhile: the registry would refuse it for this one too
-  // (ServerKeyTaken), so a key of its own is the way.
-  if (kept && kept.target.slug !== slug && !o.fresh) {
-    const before = slugRecordOf(await grainGet(o.node, kept.target.slug));
-    if (before && before.servers.includes(key)) {
-      out(`This server's key is paired with ${kept.target.slug} already (the registry names it), and the registry names a key for one live app only: ` +
-        `to pair ${slug}, grain pair --new --app ${slug}${o.flags} makes a key of its own.`);
-      o.log.step("record", "refused", "server_key_taken");
-      return 1;
-    }
-  }
-
-  // The offer: shown again while it has time to live and says the same, else a new one.
+  // The offer: shown again while it has time to live, says the same and its word is of the key that signs the app's
+  // documents now; else a new one.
+  let appKey = read.appKey;
   let keptOffer: PairingOffer | null = null;
   if (kept) {
     try {
@@ -463,9 +460,12 @@ export async function pair(o: PairOptions): Promise<number> {
     }
   }
   const name = nameForOffer(o.name ?? keptOffer?.name ?? hostname());
-  const fresh = (): PairingOffer => makeOffer({ network, genesis, secret: secret!, target, nonce: randomBytes(16).toString("hex"), name, createdAt: now() });
+  const fresh = (): PairingOffer => makeOffer({
+    network, genesis, word: serverWord(o.reached, slug, appKey, secret!), target, nonce: randomBytes(16).toString("hex"), name, createdAt: now(),
+  });
   let offer: PairingOffer;
-  if (keptOffer && keptOffer.key === key && keptOffer.slug === slug && keptOffer.owner === ownerId && keptOffer.name === name && keptOffer.expiresAt - now() >= REUSE_MIN_MS) {
+  if (keptOffer && keptOffer.key === key && keptOffer.slug === slug && keptOffer.owner === ownerId && keptOffer.name === name
+    && keptOffer.expiresAt - now() >= REUSE_MIN_MS && offerWordHolds(keptOffer, o.reached.light.serverWord(slug, `0x${appKey}`))) {
     offer = keptOffer;
     o.log.step("offer_shown_again", "ok");
   } else {
@@ -473,34 +473,38 @@ export async function pair(o: PairOptions): Promise<number> {
     o.log.step("offer_made", "ok");
   }
   const keep = async (shown: PairingOffer): Promise<void> => {
-    writePairState(dir, { version: 2, network, genesis, target, offer: toHex(encodeOffer(shown)) });
+    writePairState(dir, { version: 3, network, genesis, target, offer: toHex(encodeOffer(shown)) });
     writeFileSync(join(dir, PAIR_PAGE_FILE), await pairPage(shown, target));
   };
-  const show = async (shown: PairingOffer, renewed: boolean): Promise<void> => {
+  const SAID = {
+    first: "Pair this server with Saltix (0.4.18 or later): scan the QR code with the app owner's Saltix (the phone's camera, or My apps → Pair a server), compare the code, confirm.",
+    renewed: "The offer expired with nobody having scanned it: a new one, the same key. Scan it with the app owner's Saltix, compare the code, confirm.",
+    rekeyed: "The key that signs the app's documents changed — its owner published it from another device —, and a server's word is of one such key: " +
+      "a new offer, the same server key. Scan it with the app owner's Saltix, compare the code, confirm.",
+  } as const;
+  const show = async (shown: PairingOffer, why: keyof typeof SAID): Promise<void> => {
     out(await terminalQr(offerLink(shown), o.tty));
-    out(renewed
-      ? "The offer expired with nobody having scanned it: a new one, the same key. Scan it with the app owner's Saltix, compare the code, confirm with the PIN."
-      : "Pair this server with Saltix: scan the QR code with the app owner's Saltix (the phone's camera, or My apps → Pair a server), compare the code, confirm with the PIN.");
-    out(`  app          ${slug}${record === null ? " (a new app: Saltix registers it when the owner confirms)" : ""}`);
+    out(SAID[why]);
+    out(`  app          @${slug}`);
     out(`  owner        ${target.owner}`);
     out(`  server       ${shown.name === "" ? "(unnamed)" : shown.name} · key ${keyFingerprint(key)} (its secret stays in ${PAIR_KEY_FILE} on this computer)`);
-    out(`  network      ${network} ${genesis16}`);
+    out(`  network      ${where}`);
     out(`  code         ${offerCodeText(shown)}   (Saltix shows it too: pair only if it is the same)`);
     out(`  valid until  ${new Date(shown.expiresAt).toISOString()}`);
     out(`  page         ${join(dir, PAIR_PAGE_FILE)} (the QR code for a browser)`);
     out(`  link         ${offerLink(shown)}`);
   };
   await keep(offer);
-  await show(offer, false);
+  await show(offer, "first");
   if (!o.wait) {
-    out(`Run grain pair${o.flags} to wait: it watches the registry and writes app.key once the record names the key.`);
+    out(`Run grain pair${o.flags} to wait: it watches the app's documents and writes app.key once they name the key.`);
     o.log.step("offer", "waiting", "no_wait");
     return 0;
   }
 
-  // Watch the registry: the record of the slug, until it names the key. No relay session, no mailbox: the owner's
-  // transaction is the only word, read through the wallet interface.
-  out("Waiting for the owner's Saltix to name the key in the registry… (Ctrl-C stops; grain pair again shows the same offer while it lives)");
+  // Watch the app's documents until the one of server keys names the key. No relay session, no mailbox: the owner's
+  // signed document is the only word, read by the chain's own client.
+  out("Waiting for the owner's Saltix to name the key in the app's documents… (Ctrl-C stops; grain pair again shows the same offer while it lives)");
   const waiting = new Waiting({ tty: o.tty, print: out, now, ...(o.progress ? { progress: o.progress } : {}) }, "waiting", o.timeoutMs);
   const started = now();
   const max = o.pollMs ?? POLL_MAX_MS;
@@ -509,57 +513,58 @@ export async function pair(o: PairOptions): Promise<number> {
   for (;;) {
     await new Promise((r) => setTimeout(r, delay));
     delay = Math.min(Math.round(delay * 1.5), max);
-    let current: RegisteredGrain | null;
+    let current: NamedApp;
     try {
-      current = await grainGet(o.node, slug);
+      current = await named(slug);
       silent = 0;
     } catch (e) {
-      // The network not answering is waited out, said once in a while: the registry's word comes when it comes.
+      // The network not answering is waited out, said once in a while: the documents' word comes when it comes.
       if (++silent % 5 === 1) {
         waiting.done();
-        out(`the network did not answer (${(e as Error).message}): still waiting`);
-        o.log.step("registry", "waiting", "network_unreachable");
+        out(`the network did not answer (${chainWords(e).message}): still waiting`);
+        o.log.step("documents", "waiting", "network_unreachable");
       }
       continue;
     }
     const now_ = now();
-    const record_: SlugRecord | null = slugRecordOf(current);
-    const verdict_ = judgeSlug({ key, owner: ownerId }, record_);
+    const verdict_ = judgeSlug({ key, owner: ownerId }, current.record);
     if (verdict_ === "paired_already") {
       waiting.done();
       return finished(o, dir, network, genesis, target, secret, out);
     }
-    if (verdict_ === "another_account" || verdict_ === "retired") {
+    if (verdict_ === "another_account" || verdict_ === "no_app" || current.appKey === null) {
       waiting.done();
-      out(verdict_ === "retired"
-        ? `${slug} was retired meanwhile: nothing is written. Make a new app in Saltix and run the command from its page here.`
-        : `${slug} belongs to another account now (${ownerAddressOf(network, current!)}): nothing is written. Check the command on the app's page in Saltix.`);
-      o.log.step("registry", "refused", verdict_);
+      out(verdict_ === "another_account" ? `@${slug} belongs to another account now: nothing is written. Check the command on the app's page in Saltix.`
+        : verdict_ === "no_app" ? `@${slug} carries no app now — it was removed, or its name let go —: nothing is written.`
+          : `@${slug}'s package names no key for its documents now: nothing is written. Its owner publishes it again, and then this is run again.`);
+      o.log.step("documents", "refused", verdict_ === "own" ? "no_key" : verdict_);
       return 1;
     }
     if (o.timeoutMs !== undefined && now_ - started >= o.timeoutMs) {
       waiting.done();
-      o.log.step("registry", "timeout", "not_named");
-      out(`The registry does not name the key yet after ${elapsed(now_ - started)} (a managed account's call may wait its delay). ` +
+      o.log.step("documents", "timeout", "not_named");
+      out(`The app's documents do not name the key yet after ${elapsed(now_ - started)}. ` +
         `grain pair${o.flags} again shows the offer (the same key) and waits; grain status says where it stands.`);
       return 1;
     }
-    if (now_ >= offer.expiresAt) {
+    const rekeyed = current.appKey !== appKey;
+    if (rekeyed || now_ >= offer.expiresAt) {
+      appKey = current.appKey;
       offer = fresh();
       await keep(offer);
-      o.log.step("offer_renewed", "ok");
+      o.log.step(rekeyed ? "offer_rekeyed" : "offer_renewed", "ok");
       waiting.done();
-      await show(offer, true);
+      await show(offer, rekeyed ? "rekeyed" : "renewed");
     }
-    waiting.at("the registry does not name the key yet (the owner scans the QR code, compares the code and confirms with the PIN)");
+    waiting.at("the app's documents do not name the key yet (the owner scans the QR code, compares the code and confirms)");
   }
 }
 
 function finished(o: PairOptions, dir: string, network: NetworkName, genesis: string, target: PairTarget, secret: Uint8Array, out: (line: string) => void): number {
   const app = finishPairing(dir, network, genesis, target, secret);
   o.log.step("paired", "ok");
-  out(`Paired: key ${app.fingerprint} is named for ${target.slug} (owner ${target.owner}) on ${network}.`);
+  out(`Paired: key ${app.fingerprint} is named for @${target.slug} (owner ${target.owner}) on ${network}.`);
   out(`app.key (owner-only) and app.json are written; .gitignore keeps the keys and ${GRAIN_DIR}/ out of git.`);
-  out("Next: npm start (a chat-only app), or grain doctor for what is left.");
+  out("Next: grain doctor says what is left.");
   return 0;
 }

@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+- server, cli: **pairing a server by a scan, on the Salarium chain** (Saltix 24-app-studio §3a, version 3;
+  [protocol/app-studio.md §3a](docs/protocol/app-studio.md#3a-pairing-a-server-by-qr-code)). `grain pair` works on
+  the release's network: Saltix pairs from its release 0.4.18.
+  - `grain pair` reads the app's name and its documents by the chain's own client — who holds the name, whether it
+    carries an app, the key that signs the app's documents, the server keys they name —, makes the server's key
+    here, signs its word for the app and shows the offer; it watches the app's documents until they name the key,
+    then writes `app.key` and `app.json`. **An app is paired once it exists**: for nobody's name, another account's
+    or one with no app under it, it refuses before a key is made and says where an app comes from (Saltix's My apps →
+    New app, or `grain publish`). The offer is made anew when it expires and when the app's key changes.
+  - `grain status` says where a project's server stands by the app's documents (`paired`, `waiting`, `unpaired`,
+    `revoked`, `replaced`, `unregistered`, `other_network`, `invalid`, `unknown`); the state `not_moved` is gone. What
+    has not moved is an app's chat: `grain doctor` and every guide say so. `--node` reads a registry of one's own,
+    where nothing is paired by a scan.
+  - **A pairing offer is of version 3** (`vectors/server-pairing-v3.json`): version 2's fields in version 2's
+    order, the app a name of the network, the owner an account's twenty bytes, the proof the server key's word for
+    the app — what the app's document of server keys names a key by. `pairing.ts` signs nothing and holds no rule
+    of the chain: `makeOffer` takes the word signed over the chain's client's message (`serverWord`), the wallet's
+    first check is `offerProblem`, its word's `offerWordHolds`, the name's `judgeSlug` over a `NameRecord`
+    (`no_app`, `own`, `paired_already`, `another_account`). `documents.ts`: `namedApp`, the one proven read a
+    pairing asks. Gone with version 2: `offerProof` (now `offerServerKey`), `slugRecordOf`, the verdicts `free` and
+    `retired`, `networkOfHrp` and `hrpOf` (`networkOf`, `prefixOf`). A registry's own server key proof
+    (`signServerKeyProof`, `verifyServerKeyProof`) is `registry.ts`'s.
+  - `grain pair` and `grain status` take `--relay` in its pinned form alone, as the chain's other commands do;
+    `grain pair` no longer takes `--node` or `--network`, nor `grain status` `--network`.
+- server: **a Borsh reader reads a Node `Buffer` as it reads any bytes** (`Reader`, bytes.ts). A `Buffer`'s `slice`
+  shares its memory — a pool's, for a small one —, and the reader read each number through a slice's buffer: an
+  offer, a manifest or a profile decoded from `Buffer.from(hex, "hex")` was refused as malformed, or read wrong.
+  It reads through a plain view of its bytes now. Found by the rehearsal against real members.
 - server: **a sealed app's origin for a name with `_`** — `sealedOrigin(name)` writes each `_` as `-`, as Saltix
   does when it serves the page (`https://space-game.grain.invalid` for `@space_game`: a host's name takes no `_`,
   and a name no `-`, so every name has its own; [protocol/apps.md §1](docs/protocol/apps.md#1-an-app-is-a-package-and-a-record)).
@@ -104,12 +132,10 @@
     set-chain-pins script, never a relay's address in the clear —, in an order drawn anew each run, the first
     reading and the others witnessing (the client package's `Turns`); `apps.ts` holds the order of publishing and
     nothing of the rules, over a seam (`AppChain`) its tests play a chain through.
-  - **The registry's commands say at once what has not moved**: `pair`, `configure`, `access`, `profile`, `bind`,
-    `rate`, `retire`, `sponsor`, `app-key` ask a part of the network that is being moved onto the chain — server
-    keys, access lists, profiles, pairing. On the release's network each says so before it reads, makes or signs
-    anything (`grain pair` used to make a key and print a note of a release behind first), and `grain status` in a
-    project with a program says `not_moved` (exit 0: nothing to pair yet) where it said that the network did not
-    answer. With `--node`, of a network of one's own, they work as before.
+  - **The registry's commands say at once what has not moved**: `profile`, `bind`, `rate`, `retire`, `sponsor`,
+    `app-key` ask a part of the network that is being moved onto the chain — profiles, usernames, ratings. On the
+    release's network each says so before it reads, makes or signs anything. With `--node`, of a network of one's
+    own, they work as before.
   - The pages a developer and a coding agent start from say what is on the network today and what is being moved:
     `docs/how-it-works.md` (*The network today*, *Publish a page*, *Where the bundle goes*, *No phone, test
     network*), `AGENTS.md`'s quick path, `README.md`, `docs/first-app.md`, `docs/agents/app.md`, the new

@@ -94,8 +94,8 @@ the registry transactions of [12-grains](docs/protocol/grains.md) and [24-app-st
 chats, member proofs, reported numbers, hellos and welcomes and file references of `vectors/grain-chats-v1.json`, the usernames bound to
 apps of `vectors/handles-v1.json`, Saltix Connect's offers, grants and key event logs of `vectors/connect-v1.json`, the
 Connect profiles, their link and `SetGrainProfile`, and support addresses with their consent (format 2), of
-`vectors/connect-profiles-v1.json`, the pairing command, offers, proof and slug
-verdicts of `vectors/server-pairing-v2.json` and the named blobs of `vectors/images-v1.json` (the image and bundle
+`vectors/connect-profiles-v1.json`, the pairing command, offers, the server key's word and the name's
+verdicts of `vectors/server-pairing-v3.json` and the named blobs of `vectors/images-v1.json` (the image and bundle
 checks, a bundle as `grain bundle` writes it, the server key's statement for an upload, the frames) byte for byte,
 refusals included. The vectors are the protocol's golden bytes ([vectors/README.md](vectors/README.md)), the
 project's own `vectors/`, where the blockchain's crates write them.
@@ -148,10 +148,12 @@ and `git pull && npm install && npm run build` in its checkout brings it up.
   app's package names, and bring it through the relay they read through to the nodes that keep the app
   ([apps §5](docs/protocol/apps.md#5-documents)). `--node URL` sends either to a registry behind a node of your own
   instead — a development registry's.
-- **The commands of the registry** — `profile`, `pair`, `bind`, `rate`, `retire`, `sponsor`,
-  `app-key`, and `status` for an app with a program — ask the registry of the network before, whose part is being
-  moved onto the chain: on the release's network they say so, ask nobody, and make or sign nothing (`grain status`
-  says `not_moved`). `--relay` and `--node` still take them
+- **A server is paired there too**: `grain pair` reads the app's name and its documents by the same client, shows its
+  offer for the owner's Saltix to scan, and watches the app's documents until they name the server's key; `grain
+  status` says where that stands ([app studio §3a](docs/protocol/app-studio.md#3a-pairing-a-server-by-qr-code)).
+- **The commands of the registry** — `profile`, `bind`, `rate`, `retire`, `sponsor` and `app-key` — ask the registry
+  of the network before, whose part is being moved onto the chain: on the release's network they say so, ask nobody,
+  and make or sign nothing. `--relay` and `--node` still take them
   to a node of that kind of your own, with relays found by tickets as before
   ([41-transport §18](docs/protocol/relays.md#finding-relays-relay-tickets)).
 
@@ -392,31 +394,35 @@ npx grain access --slug dice --public --node http://127.0.0.1:30334   # a regist
   proven, so from version 2 it is refused, and the owner's Saltix names a computer's key only by pairing it (`grain
   pair`), whose offer carries the proof.
 - `grain pair` (Saltix [24-app-studio §3a](docs/protocol/app-studio.md#3a-pairing-a-server-by-qr-code)) takes the three
-  public fields of the command the app's page in Saltix shows (`--app <slug> --owner <address> --genesis <16 hex>`; a
-  project paired once keeps them in `app.json` and `.grain/pair.json`, and for an app the registry holds `grain pair`
-  alone reads the owner from its record; a new app needs `--app` and `--owner`), reads the registry's record of the slug
-  first (another account's, or retired: refused before anything is shown), makes the server's Ed25519 key on this
-  computer, in `.grain/pair.key` (owner-only, never printed), signs its proof for the app and the owner — the very proof
-  a `ConfigureGrain` of tag 39 carries — and shows its offer: a QR code (with colours on a terminal; plain half blocks
-  elsewhere, drawn for a dark background), `.grain/pair.html`, the link `salt:grain-pair?o=…` and a 6-digit code that
-  Saltix shows too. Nothing in the offer is secret, and nothing is signed but the proof. The owner's Saltix scans it,
-  checks it by itself (its network, the clock, the owner is this account, the proof, the slug its own or free) and
-  names the key; this computer watches the registry (`grain_get` through the network's relays, polled with a short backoff:
-  no relay session, no mailbox) until the record names its key, renewing the offer when it expires with nobody having
-  scanned it, then writes `app.key` (owner-only) and `app.json` (the app, its owner, the network, the key's public
-  half), and keeps `app.key`, `*.key` and `.grain/` out of git. It waits until then (`--timeout S` stops it after S
-  seconds; `--no-wait` shows the offer and returns); run again, it shows the same offer while it lives (30 minutes) and
-  finishes once Saltix's transaction landed (a managed account's may wait its delay). `--name` names this server on the
-  owner's screen (the host name unless told). `--new` pairs a new key — to rotate it, or for another app, since the
-  registry names a key for one live app only — and keeps the old `app.key` in `.grain/`. No key, token or address is
-  ever pasted: the owner scans, compares the code and confirms with the PIN.
-- `grain status` prints `paired`, `not_needed` (a page alone: nothing to pair), `not_moved` (a project with a
-  program on the release's network: pairing is being moved onto the chain, nothing to pair yet), `waiting` (an offer
-  shown, the registry not naming the key yet), `unpaired`, `revoked`,
-  `replaced`, `retired`, `unregistered`, `other_network`, `invalid` or `unknown`, one line on why (and a warning when
-  `app.key` holds a developer key made in Saltix: pair a server in its place), and the command to
+  public fields of the command the app's page in Saltix shows (`--app <name> --owner <address> --genesis <16 hex>`; a
+  project paired once keeps them in `app.json` and `.grain/pair.json`, and in the app's own project `grain pair`
+  alone reads the owner from the name's record), reads the name's record and the app's documents first, proven by the
+  chain's own client (nobody's name, another account's, or one that carries no app: refused before a key is made or
+  anything is shown — an app is paired once it exists, in Saltix or by `grain publish`), makes the server's Ed25519
+  key on this computer, in `.grain/pair.key` (owner-only, never printed), signs its word for the app — its own
+  signature of what the chain's client says a server key signs under the key that signs the app's documents, the very
+  word the app's document of server keys names a key by — and shows its offer: a QR code (with colours on a
+  terminal; plain half blocks elsewhere, drawn for a dark background), `.grain/pair.html`, the link
+  `salt:grain-pair?o=…` and a 6-digit code that Saltix shows too. Nothing in the offer is secret, and nothing is
+  signed but the word. The owner's Saltix scans it, checks it by itself (its network, the clock, the owner is this
+  account, the name its own app's, the word) and signs the app's document that names the key — no transaction; this
+  computer watches the app's documents (the chain's client through the network's relays, polled with a short backoff:
+  no relay session, no mailbox) until they name its key, renewing the offer when it expires with nobody having
+  scanned it — and when the key that signs the app's documents changes, since the word is of one such key —, then
+  writes `app.key` (owner-only) and `app.json` (the app, its owner, the network, the key's public half), and keeps
+  `app.key`, `*.key` and `.grain/` out of git. It waits until then (`--timeout S` stops it after S seconds;
+  `--no-wait` shows the offer and returns); run again, it shows the same offer while it lives (30 minutes) and
+  finishes once the app's documents name the key. `--name` names this server on the owner's screen (the host name
+  unless told). `--new` pairs a new key — to rotate it — and keeps the old `app.key` in `.grain/`. What its reads of
+  the app left it is kept in `.grain/holds.json`: the app's public bytes, so that nothing is fetched twice. No key,
+  token or address is ever pasted: the owner scans, compares the code and confirms.
+- `grain status` prints `paired`, `not_needed` (a page alone: nothing to pair), `waiting` (an offer
+  shown, the app's documents not naming the key yet), `unpaired`, `revoked`,
+  `replaced`, `unregistered`, `other_network`, `invalid` or `unknown`, one line on why (and a warning when
+  `app.key` holds a key made elsewhere and carried here: pair a server in its place), and the command to
   run next (`--json` for a program, `next` in the same words, `nothing: …` once paired, never null; exit 0 when
-  paired, not needed or not moved).
+  paired or not needed). With `--node`, of a registry of your own, it reads that registry's record, where a key is
+  named by `grain configure` and nothing is paired by a scan.
   `grain doctor` says where the project stands on the network and the exact next step
   ([below](#grain-doctor-where-a-project-stands-and-its-exit-status)). Both only read.
 - Every command run in an app's project appends its steps to `.grain/log.jsonl` ([docs/devex.md](docs/devex.md#the-steps-log)):

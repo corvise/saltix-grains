@@ -7,6 +7,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 import { Refused, type AppHolds, type AppSaid, type DocumentForm, type Hex, type OpenedApp } from "@salarium/client";
 import { toHex } from "./bytes.js";
 import type { Reached } from "./chain.js";
+import type { NameRecord } from "./pairing.js";
 
 /** The two kinds every host of an app's program reads (54-apps §6.1). */
 export const SERVER_KEYS = 1;
@@ -94,6 +95,49 @@ export async function standingOf(
     said: opened.said,
     holds: heldOf(opened, holds),
   };
+}
+
+/** A name as whoever pairs a server with its app reads it: its record — who holds it, whether it carries an app, the
+ *  server keys the app's document names; null where nobody holds the name —, the key that signs the app's documents
+ *  (null where the name carries no app, or its package names none), and what the read left its reader to hand its
+ *  next one. */
+export interface NamedApp {
+  record: NameRecord | null;
+  appKey: string | null;
+  holds: AppHolds;
+}
+
+/**
+ * What the chain says of `name` to whoever pairs a server with its app (Saltix 24-app-studio §3a, *Version 3*), by
+ * one proven read: unlike `standingOf`, a name that carries no app is an answer — nobody's, or its holder's with
+ * none under it —, since a server's offer is refused by which of the two it is. The server keys are what the app's
+ * document of them says by the client's one reading: none where none speaks.
+ */
+export async function namedApp(reached: Reached, name: string, holds: AppHolds = {}): Promise<NamedApp> {
+  const { opened, before } = await openedHolding(reached, name, holds);
+  const held = opened.record as { owner: string } | null;
+  const carries = opened.app !== null && opened.manifest !== null;
+  return {
+    record: held === null ? null : { owner: bare(held.owner), carries, servers: carries ? (opened.said?.servers?.keys ?? []).map(bare) : [] },
+    appKey: !carries || opened.manifest!.app_key === null ? null : bare(opened.manifest!.app_key),
+    holds: heldOf(opened, before),
+  };
+}
+
+/**
+ * The app `name` names as the client's task reads it, both kinds every host reads asked, by a reader that kept
+ * `holds` of it between its runs: what the client will not take of what was kept — a file changed under its reader
+ * — is let go, and the app is read whole. A reader never stands on what it kept; `before` is what the read was
+ * handed in the end, for `heldOf`.
+ */
+export async function openedHolding(reached: Reached, name: string, holds: AppHolds): Promise<{ opened: OpenedApp; before: AppHolds }> {
+  const read = (held: AppHolds) => reached.run((chain) => chain.app(name, { kinds: [SERVER_KEYS, ACCESS], holds: held }));
+  try {
+    return { opened: await read(holds), before: holds };
+  } catch (error) {
+    if (!(error instanceof Refused && error.refusal === "holds") || Object.keys(holds).length === 0) throw error;
+    return { opened: await read({}), before: {} };
+  }
 }
 
 /** The count a new document of `kind` takes: one above the count its kind stands at, the first where none does. */

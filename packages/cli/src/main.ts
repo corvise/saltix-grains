@@ -37,12 +37,14 @@ import { CERT_FILE, CHAT_DOCUMENT_FILE, CHAT_SPEC_FILE, SERVER_KEY_FILE, issueCe
 import { UsageError, helpFor, parse } from "./args.js";
 import { DevLog, endOnSignals, reasonOf } from "./devlog.js";
 import { pair } from "./pair.js";
-import { DOCTOR_EXIT, doctor, keyState, projectKind, settled, unmovedState, type KeyState } from "./status.js";
+import { DOCTOR_EXIT, chainKeyState, doctor, keyState, projectKind, settled, type KeyState } from "./status.js";
 import {
   type SentRecord, accessDecided, forgetSent, placeholderHosted, recordOf, recordSent,
 } from "./publish-flow.js";
 import { type Fit, IconError, parseColour, runIcon } from "./icon.js";
-import { accessRun, appNameOf, configureRun, doctorRun, faucetRun, fundRun, lintApp, publishRun, showRun } from "./app-publish.js";
+import {
+  accessRun, appNameOf, chainWords, configureRun, doctorRun, faucetRun, fundRun, keepReached, lintApp, publishRun, reachFor, relayWords, showRun,
+} from "./app-publish.js";
 import { gitignoreOk } from "./pair.js";
 
 const HELP = `grain — make, serve, check, sign, register and retire grains (Saltix 12-grains)
@@ -184,26 +186,27 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            pair this computer's server with its app in the owner's Saltix by a QR
                                            code: the key is made here and never leaves it (.grain/pair.key, then
                                            app.key, owner-only, and app.json). The app's page in Saltix shows the
-                                           command with its three public fields: the app, the owner's address and
-                                           the network's genesis (its first 8 bytes); a project paired once keeps
-                                           them, and for an app the registry holds the owner is read from its
-                                           record, so grain pair alone does there. It signs the key's proof for
-                                           that app and owner, shows the offer (a QR code, .grain/pair.html, the
-                                           link, a 6-digit code to compare) and watches the registry until the
-                                           owner's Saltix names the key, renewing the offer when it expires; then
-                                           it writes app.key and app.json. No key, token or address is ever
-                                           pasted: the owner scans, compares the code and confirms with the PIN.
-                                           --name names this server on the owner's screen (the host name unless
-                                           told); --new pairs a new key (to rotate it, or for another app);
-                                           --no-wait shows the offer and returns; --timeout stops waiting after S
-                                           seconds (unless told, it waits until the key is named)
+                                           command with its three public fields: the app's name, the owner's
+                                           address and the network's genesis (its first 8 bytes); a project paired
+                                           once keeps them, and the owner is read from the name's record, so
+                                           grain pair alone does in the app's project. An app is paired once it
+                                           exists: a name that carries none says to create it first (in Saltix,
+                                           or grain publish). It signs the key's word for the app — what the
+                                           chain's own client says a server key signs —, shows the offer (a QR
+                                           code, .grain/pair.html, the link, a 6-digit code to compare) and
+                                           watches the app's documents until the owner's Saltix names the key,
+                                           renewing the offer when it expires; then it writes app.key and
+                                           app.json. No key, token or address is ever pasted: the owner scans,
+                                           compares the code and confirms. --name names this server on the
+                                           owner's screen (the host name unless told); --new pairs a new key (to
+                                           rotate it); --no-wait shows the offer and returns; --timeout stops
+                                           waiting after S seconds (unless told, it waits until the key is named)
   grain status [--json]                    whether this project's server is paired with its app (paired, waiting,
-                                           unpaired, revoked, replaced, retired, unregistered, other_network; a
-                                           page alone: not_needed; a program's project while an app's program is
-                                           being moved onto the network: not_moved) and the command to run next;
-                                           exit 0 when paired, not_needed or not_moved. A developer key made in
-                                           Saltix in app.key still works, with a warning to pair a server in its
-                                           place
+                                           unpaired, revoked, replaced, unregistered, other_network; a page
+                                           alone: not_needed) and the command to run next; exit 0 when paired or
+                                           not_needed. A key made elsewhere and carried into app.key still works,
+                                           with a warning to pair a server in its place. With --node, of a
+                                           registry of your own, by its record
   grain doctor [--json]                    where the project stands on the Salarium network, and the exact next
                                            step: the project and .gitignore, the package as the chain's own code
                                            makes and checks it, the key file and its account, then what the chain
@@ -222,10 +225,10 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            and whether its network's registry names it; never the secret
   grain app-key make --slug S [--server server.key] [--out app.key]
                                            a developer key for a server key file, written owner-only (test networks)
-  The registry's commands (pair, configure, access, profile, bind, rate, retire, app-key, sponsor, and support for
-    a username or an address) ask a part of the network that is being moved onto the Salarium chain: server keys,
-    access lists, profiles, pairing. On the release's network each says so, and makes or signs nothing; with
-    --node, of a network of your own, they do what is said here.
+  The registry's commands (profile, bind, rate, retire, app-key, sponsor, and support for a username or an
+    address) ask a part of the network that is being moved onto the Salarium chain: profiles, usernames,
+    ratings. On the release's network each says so, and makes or signs nothing; with --node, of a network of
+    your own, they do what is said here.
   The owner's calls (profile, configure, access, bind) are signed in the owner's Saltix by default: a QR
     code, or the tool says what to do in Saltix (My apps) and waits for the registry (--timeout seconds, 600). A key
     file signs only when --key names it, or for an app (a username) whose owner the registry names as that key file's
@@ -296,9 +299,10 @@ async function ownerSigner(what: string, owner: string | null, keyPath: string, 
 /** A command of the registry asked on the release's network, the Salarium chain, which holds none. */
 class NotMovedYet extends Error {
   constructor(command: string) {
-    super(`grain ${command} asks the registry of profiles, usernames, ratings and pairing, and that part of the network has not moved to the Salarium ` +
-      "chain yet: it is coming. What the network does today: grain publish (an app's page), grain configure and grain access (its server keys, who " +
-      "may use it), grain fund, grain show, grain faucet, grain doctor — and everything on this computer: init, dev, lint, icon, bundle");
+    super(`grain ${command} asks the registry of profiles, usernames and ratings, and that part of the network has not moved to the Salarium ` +
+      "chain yet: it is coming. What the network does today: grain publish (an app's page), grain pair and grain status (its server, paired by a scan in " +
+      "the owner's Saltix), grain configure and grain access (its server keys, who may use it), grain fund, grain show, grain faucet, grain doctor — and " +
+      "everything on this computer: init, dev, lint, icon, bundle");
     this.name = "NotMovedYet";
   }
 }
@@ -502,8 +506,8 @@ async function main(argv: string[], log: DevLog): Promise<number> {
         console.log(`a chat-only grain "${slug}" in ${dir}; owner public key ${ownerKey}: its secret is in ${KEY_FILE} (keep it secret)`);
         if (names.note) console.log(`note: ${names.note}`);
         if (short) console.log(short);
-        console.log(`next: npm install, then npm test: the chat runs under test on this computer (testChat). An app's program — its chat, ` +
-          `pairing its server — is being moved onto the network: grain doctor says where that stands, and grain pair says so until it has`);
+        console.log(`next: npm install, then npm test: the chat runs under test on this computer (testChat). An app's chat is being moved onto ` +
+          `the network: grain doctor says where that stands. Its server is paired by a scan once the app exists: grain status, then grain pair`);
         log.step("init", "ok", "chat");
         return 0;
       }
@@ -830,7 +834,6 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return described.registered === false ? 1 : 0;
     }
     case "pair": {
-      const r = reach();
       const given = flags.get("timeout");
       if (given === true || (typeof given === "string" && !/^\d+$/.test(given))) throw new UsageError("--timeout S: seconds to wait at most");
       const field = (name: string): string | undefined => {
@@ -839,27 +842,40 @@ async function main(argv: string[], log: DevLog): Promise<number> {
         return typeof value === "string" ? value : undefined;
       };
       const tty = process.stdout.isTTY === true;
-      return pair({
-        dir: process.cwd(), node: r.node, flags: r.flags, log,
-        ...(field("app") !== undefined ? { app: field("app")! } : {}),
-        ...(field("owner") !== undefined ? { owner: field("owner")! } : {}),
-        ...(field("genesis") !== undefined ? { genesis: field("genesis")! } : {}),
-        ...(field("name") !== undefined ? { name: field("name")! } : {}),
-        fresh: flags.get("new") === true, wait: flags.get("no-wait") !== true,
-        ...(typeof given === "string" ? { timeoutMs: Number(given) * 1000 } : {}),
-        tty, ...(tty ? { progress: rewriteLine((text) => process.stdout.write(text)) } : {}),
-      });
+      const cwd = process.cwd();
+      const reached = await reachFor(cwd, all("relay"), log);
+      try {
+        return await pair({
+          dir: cwd, reached, flags: relayWords(all("relay")), log,
+          ...(field("app") !== undefined ? { app: field("app")! } : {}),
+          ...(field("owner") !== undefined ? { owner: field("owner")! } : {}),
+          ...(field("genesis") !== undefined ? { genesis: field("genesis")! } : {}),
+          ...(field("name") !== undefined ? { name: field("name")! } : {}),
+          fresh: flags.get("new") === true, wait: flags.get("no-wait") !== true,
+          ...(typeof given === "string" ? { timeoutMs: Number(given) * 1000 } : {}),
+          tty, ...(tty ? { progress: rewriteLine((text) => process.stdout.write(text)) } : {}),
+        });
+      } catch (e) {
+        throw chainWords(e);
+      } finally {
+        keepReached(cwd, reached);
+      }
     }
     case "status": {
-      // A page alone is told with no network asked; a program's project on the release's network, that its part has
-      // not moved there yet — never that a network which holds no pairing "did not answer".
+      // On the release's network, the Salarium chain: where the project's server stands by the app's documents — a
+      // page alone told with no network asked. With a node of one's own named (--node), by its registry's record.
       let state: KeyState;
-      try {
+      if (typeof flags.get("node") === "string") {
         const r = reach();
         state = await keyState(process.cwd(), r.node, r.flags);
-      } catch (e) {
-        if (!(e instanceof NotMovedYet)) throw e;
-        state = unmovedState(process.cwd());
+      } else {
+        const cwd = process.cwd();
+        let reached: Awaited<ReturnType<typeof reachFor>> | undefined;
+        try {
+          state = await chainKeyState(cwd, async () => (reached = await reachFor(cwd, all("relay"), log)), relayWords(all("relay")));
+        } finally {
+          if (reached !== undefined) keepReached(cwd, reached);
+        }
       }
       log.step("status", settled(state.status) ? "ok" : "refused", state.status);
       // The same words for a person and a program: `next` is never null, "nothing: …" when nothing is to run.

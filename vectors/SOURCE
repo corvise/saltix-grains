@@ -1,4 +1,4 @@
-corvise/saltix 0e5bd9cd8b457eda0aacbb2d09c6d4494d7637bb
+corvise/saltix c633003194c239ae802c540e7c43af98aac27ef3
 access-v1.json 1fed646a7a3fbbe845e3295278560404f3cf0106
 accounts-v1.json 8f6aada1798b383e321b2ba03f3d349a8b6a6829
 connect-profiles-v1.json f576a0c66619f47a365f3cfd39336f762212da95
@@ -11,4 +11,4 @@ images-v1.json f180c0a0bfa8847be412efc2e9bd8ee8e6f57e03
 new-phrase-v1.json f4aaec76fa3f19a85b19459bfb26f912639bb6d4
 relay-tickets-v1.json be8d01ddda78161efbd0c21fce03cea29cadbb4e
 relay-v1.json 8f0909d4e2996c98d4dba61fdd87c3a65215afe9
-server-pairing-v2.json 9e5dba74f0475e553a4a8662fec146d4ba959555
+server-pairing-v3.json 42dd16547d741a1f48208a2931b4bac5cc748b6e

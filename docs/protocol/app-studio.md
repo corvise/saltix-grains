@@ -4,7 +4,8 @@
 > and the Connect profile, 2026-10-15 to 2026-10-16; server keys that prove their holder, protocol version 2; pairing a
 > server by QR code, 2026-10-19), as of corvise/saltix `44bbf728` (2026-10-20); the pool vocabulary (miners' ratings,
 > `miners_count`, `miners_sum`) as of corvise/saltix `e6448704` (2026-10-22); pairing a server, version 2, and the
-> developer key retired (§3, §3a) as of corvise/saltix `5c045a9f` (2026-10-28). Section numbers are the specification's.
+> developer key retired (§3, §3a) as of corvise/saltix `5c045a9f` (2026-10-28); pairing a server, version 3, on the
+> Salarium chain (§3a) as of corvise/saltix `4a9f49cba` (2026-12-03). Section numbers are the specification's.
 
 Anyone makes an app in Saltix's **My apps**: names it, binds a username, pairs the computer that runs its program by a
 QR code (the app's page shows one command naming the app, the owner and the network; the server key is made on that
@@ -191,55 +192,64 @@ The SDK: `AppKey.parse` (strict; its errors never quote the text), `AppKey.of`, 
 
 ## 3a. Pairing a server by QR code
 
-**The rule (the owner, 2026-10-28; version 2).** Connecting a server — or a developer's AI agent — to an app is *scan
-the QR code, compare the code, confirm with the PIN*, and nothing else. No secret is ever shown, copied, pasted or
-carried between machines. A developer copies one command (or a prompt for an agent) from the app's page, and it holds
-only public data. Nothing about it depends on a manual step by the owner.
+**The rule (the owner, 2026-10-28).** Connecting a server — or a developer's AI agent — to an app is *scan the QR
+code, compare the code, confirm*, and nothing else. No secret is ever shown, copied, pasted or carried between
+machines. A developer copies one command (or a prompt for an agent) from the app's page, and it holds only public
+data. Nothing about it depends on a manual step by the owner.
 
 **The key is born on the computer where the program runs, and its secret never leaves it.** The computer shows a QR code
-of the key's public half with the key's own proof for the app and its owner; the owner's Saltix scans it, checks
-everything by itself and names the key in the registry; the computer watches the registry and starts. Version 2 drops
-version 1's exchange through the relays (*Version 1*, below): no frame travels either way.
+of the key's public half with the key's own word for the app; the owner's Saltix scans it, checks everything by itself
+and names the key in the app's document of server keys ([apps §5](apps.md#5-documents)); the computer watches the
+app's documents and starts. No frame travels either way, and no transaction is sent.
+
+**Version 3 (2026-12-03): on the Salarium chain.** An app is a name's package there, and what an app says of itself
+— its server keys, who may use it — are documents its own key signs. Pairing keeps its rule and everything a person
+sees of it; what changed is what the offer's word is and what the phone signs (*Versions 1 and 2*, below). Saltix
+pairs from its release 0.4.18.
 
 ### The command
 
-The app's page in Saltix — the manage page's **Servers**, and New app's last step — shows one command for the computer
-that runs the app's program, and a **prompt for a coding agent** that carries the same. It names three public facts,
-which the registry holds for every app:
+The app's page in Saltix — the manage page's **Servers** — shows one command for the computer that runs the app's
+program, and a **prompt for a coding agent** that carries the same. It names three public facts:
 
 ```text
-grain pair --app <slug> --owner <the owner's address> --genesis <the first 8 bytes of the genesis hash, 16 hex digits>
+grain pair --app <name> --owner <the owner's address> --genesis <the first 8 bytes of the genesis id, 16 hex digits>
 ```
 
 - The syntax is the SDK's; the three fields are the protocol's: without them the computer cannot make the offer. A
   reader takes the three flags once each in any order, with white space free, and nothing else; the genesis is 16
-  lower-case hex digits; the address any kind's, of a known network, its id the offer's `owner` (`PairTarget`,
+  lower-case hex digits; the address of a known network, its 20 bytes the offer's `owner` (`PairTarget`,
   `pairCommand`, `parsePairCommand`; refused: `not_pairing`, `malformed`, `slug`, `unknown_network`). A project paired
-  once keeps the fields, so `grain pair` there needs no arguments; for an app the registry holds, the SDK reads the
-  owner from the record when the command names none. Nothing in the command is secret, and the page shows nothing
+  once keeps the fields, so `grain pair` there needs no arguments; in the app's own project, the SDK reads the owner
+  from the name's record when the command names none. Nothing in the command is secret, and the page shows nothing
   else: no key, no token.
-- A **new app** may be paired before it is registered: the command names the slug the owner will register, and Saltix
-  registers it in the same confirmation. The developer makes nothing up: the command comes from the owner's page, or
-  the owner's words.
+- **An app is paired once it exists.** A server key's word names the key that signs the app's documents, which a
+  name that carries no app has none of: `grain pair` for such a name says to create the app first — in Saltix (My
+  apps → New app), or by `grain publish` —, and the phone's sheet says the same of an offer made for one.
+- **Whether what the command names is a name of the network is the chain's to say**, where the name is read: a
+  reader of the command or of an offer asks only that it can be written as a name's thirty-two bytes (1 to 32 bytes,
+  none of them zero), and under what is no name the chain holds no app.
 
 ### The offer
 
 `grain pair` makes an Ed25519 server key in the app's project, or keeps the one an earlier offer made that was never
-paired; signs the key's **proof** for the app and its owner — the very `ServerKeyProof.proof` a version 2
-`ConfigureGrain` needs (§2) — and shows an **offer**: a QR code in the terminal (it works over SSH and in a coding
-agent's output), the same as a link, a page with the QR code, and the offer's **code**.
+paired; reads the key that signs the app's documents, of the name's record and its manifest; signs the server key's
+**word** for the app — what the app's document of server keys holds for every key it names — and shows an **offer**:
+a QR code in the terminal (it works over SSH and in a coding agent's output), the same as a link, a page with the QR
+code, and the offer's **code**.
 
 ```text
-PairingOffer {                    Borsh; in a QR code and a link, never secret; version 2
-  version:    u8                  2
+PairingOffer {                    Borsh; in a QR code and a link, never secret; version 3
+  version:    u8                  3
   hrp:        String              the network's address prefix: "salt", "tsalt" or "dsalt"
-  genesis:    [u8; 8]             the first 8 bytes of its genesis hash
+  genesis:    [u8; 8]             the first 8 bytes of its genesis id
   key:        [u8; 32]            the server key's Ed25519 public key
   nonce:      [u8; 16]            random: the offer's id
-  slug:       String              the app
-  owner:      [u8; 32]            the owner's account (AccountId)
-  proof:      [u8; 64]            ServerKeyProof.proof (§2): Ed25519 by key over
-                                  BLAKE3-derive_key("Salarium grain server v1", Borsh((genesis_hash, slug, owner)))
+  slug:       String              the app's name on the network, as it is written: 1 to 32 bytes, none of them zero
+  owner:      [u8; 20]            the owner's account: its address's twenty bytes
+  proof:      [u8; 64]            the key's word for the app: Ed25519 by key over what the chain's client says a
+                                  server key signs — BLAKE3-derive_key("Salarium app server v1", genesis id [32] ‖
+                                  name [32] ‖ the key that signs the app's documents [32])
   name:       String              what to call this server: at most 32 characters, or ""
   created_at: u64                 Unix ms
   expires_at: u64                 Unix ms, after created_at and at most PAIR_OFFER_LIFE (30 minutes) after it
@@ -249,18 +259,23 @@ code = the first 4 bytes of BLAKE3-derive_key("Salarium grain pairing code v1", 
        read as a big-endian u32, modulo 1 000 000: six digits with leading zeros, shown "482 913"
 ```
 
-- **Nothing in it is secret, and nothing in it is signed but the proof.** The proof binds the full genesis hash, the
-  slug and the owner, and the registry takes it only in a call that owner signs: shown in the open, it serves nobody
-  first, no other app and no other owner. The nonce, the name and the times are the owner's reading aids: an offer
-  rewritten around a real proof names the same key for the same app and owner.
-- A reader takes the canonical form only: version 2, a known `hrp`, a valid Ed25519 key (none of small order), a slug
-  of form, a name of at most 32 characters with none of Unicode `Cc` and `Cf`, U+2028, U+2029,
-  `created_at < expires_at ≤ created_at + PAIR_OFFER_LIFE`, and nothing trailing (refused: `version`, `unknown_network`,
-  `key`, `slug`, `name`, `life`, `malformed`). In a link it refuses padding, spare bits set and a further parameter;
-  white space around the link is allowed. The proof is checked by the phone against its own genesis hash, not by the
-  form.
+- **Nothing in it is secret, and nothing in it is signed but the word.** The word binds the whole genesis id — not
+  the 8 bytes the offer names —, the name in its thirty-two bytes (its characters from the left, the rest zero) and
+  the app's key, and an app's document names a key only with it: shown in the open, it serves no other app, and no
+  app after its key changed. **The word names no owner**: an offer rewritten for another account is of form and its
+  word holds, and the chain's record of the name refuses it. The nonce, the name and the times are the owner's
+  reading aids.
+- **The SDK holds no copy of what a server key signs**: the message is the chain's own client's (`serverWord`), and
+  the SDK signs it where the key is held. The word is of one app key, so an app whose key changed — its owner
+  published it from another device — is given its servers' words anew: `grain pair` shows a new offer then.
+- A reader takes the canonical form only: version 3, a known `hrp`, a valid Ed25519 key (none of small order), an
+  app's name that can be written as one, a server's name of at most 32 characters with none of Unicode `Cc` and
+  `Cf`, U+2028, U+2029, `created_at < expires_at ≤ created_at + PAIR_OFFER_LIFE`, and nothing trailing (refused:
+  `version`, `unknown_network`, `key`, `slug`, `name`, `life`, `malformed`). In a link it refuses padding, spare bits
+  set and a further parameter; white space around the link is allowed. The word is held once the app was read, not
+  by the form: an offer names no app key.
 - **The code** lets the owner compare what the phone scanned with what the computer shows: every offer has its own,
-  derived from everything in it, the key and the proof included. **A key's fingerprint**, wherever people tell server
+  derived from everything in it, the key and its word included. **A key's fingerprint**, wherever people tell server
   keys apart, is its first 4 bytes in lower-case hex, `ab12cd34`.
 - An offer is about 200 bytes: a QR code of about 69 modules a side at the default error correction, which a terminal
   shows and a phone reads.
@@ -270,76 +285,78 @@ code = the first 4 bytes of BLAKE3-derive_key("Salarium grain pairing code v1", 
 1. **Where it takes an offer**: its scanner, a `salt:grain-pair?o=` link opened by the system's camera, and a link in a
    Saltix message, which names the sender. Never from a page, a grain or a chat with an app, and never pasted.
 2. **It checks everything by itself**, in this order, and says which check failed and what to do: the form and the
-   version — an offer of version 1 says "this offer is from an older SDK: update it and run `grain pair` again", one
-   above 2 "update Saltix"; its own network, by `hrp` and `genesis` (`other_network`); made at most 5 minutes ahead of
-   the phone's clock (`PAIR_SKEW`, `ahead`); not expired (`expired`); **the owner is this account** (`other_owner`);
-   **the proof verifies** (strict Ed25519) under the offer's key for the phone's genesis hash, the slug and the owner
-   (`proof`); **the slug**: the account's live app, or free — a new app made in place — and refused for another
-   account's or retired (`judgeSlug` over the registry's record: `free`, `own`, `paired_already`, `another_account`,
-   `retired`; the phone signs for `free` and `own` only). A key the app names already ends the sheet with "this server
-   is paired already": nothing to sign.
+   version — an offer of version 1 or 2 says "this offer is from an older SDK: update it and run `grain pair` again",
+   one above 3 "update Saltix"; its own network, by `hrp` and `genesis` (`other_network`); made at most 5 minutes
+   ahead of the phone's clock (`PAIR_SKEW`, `ahead`); not expired (`expired`); **the owner is this account**
+   (`other_owner`); then **what the chain says of the name**, proven to the phone (`judgeSlug` over its record:
+   `another_account`, "<name> belongs to another account"; `no_app`, "create the app first"; `paired_already`, "this
+   server is paired already", nothing to sign; else `own`); and **the word** (`proof`): strict Ed25519 under the
+   offer's key over what the chain's client says a server key signs for the phone's whole genesis id, the name and
+   the key the app's manifest names. Where it does not hold, nothing is signed.
 3. **The sheet, Pair a server**: the app; for you, the account; the server (the offer's name and the key's fingerprint,
    `macbook-anna · ab12cd34`); the code, large; what the key may do; **Pair**, adding by default (the key goes first in
    the app's list, so the app's chat goes to this server), with **Replace the other servers** a switch off by default.
-4. **The PIN**, then `ConfigureGrain` (tag 39) with the new list, every key with its proof, this key's from the offer;
-   for a free slug, New app's creation with the key in its `ConfigureGrain`: one confirmation makes the app and pairs
-   the server. The registry's refusals show the way out: a key another live app names (`ServerKeyTaken`), "this key
-   serves another app: run `grain pair --new` on the computer".
+4. **The phone's unlock** — the PIN or biometrics, as a payment's —, then the app's document of server keys (kind 1),
+   signed by the owner's key for the app: every key it keeps with that key's own word, this key's from the offer, one
+   above the count its kind stands at. **No transaction**: nothing is paid and no block is waited for; the document
+   is brought to a relay with the app's manifest, and the key is named once a keeper keeps it.
 5. **Done**: a console notice, "A server was paired: key ab12cd34 (<the offer's name>)". No message goes to the
-   computer: it reads the registry.
+   computer: it reads the app's documents.
 
 ### On the computer
 
 What the protocol needs of `grain pair`; the rest is the SDK's ([docs/first-app.md](../first-app.md), the README):
 - the key's secret is made on the computer and kept in a file only its owner reads (`.grain/pair.key`, then
   `app.key`); it is never printed, logged or sent;
-- before it shows an offer, the computer reads the registry's record of the slug and refuses to go on when the record
-  holds it for another account than the command's owner, or retired, saying so; a free slug is a new app the owner will
-  register;
+- before it makes a key or shows an offer, the computer reads the name's record and the app's documents, proven by
+  the chain's own client, and refuses to go on — saying so — where nobody holds the name, where another account than
+  the command's owner does, where it carries no app, and where the app's package names no key for its documents;
 - it shows the offer, and shows a new one — the same key, a new nonce — when the offer expires with nobody having
-  scanned it, saying so, so that an agent left waiting needs no second command;
-- it watches the registry — the record's `servers` — through the network's relays' wallet interface (a read,
-  which no gate holds), and takes itself as paired once the record names its key; the program it runs refuses to start
+  scanned it, and when the key that signs the app's documents changes, saying so, so that an agent left waiting needs
+  no second command;
+- it watches the app's documents — what the one of server keys says, by the client's one reading — through the
+  network's relays, and takes itself as paired once that document names its key; the program it runs refuses to start
   until then, saying to run `grain pair` (`chat_unpaired`). It needs no relay session of its own, no key registered
-  anywhere and no message from the phone: the registry's word is the answer;
-- it takes itself as paired only for the slug and owner it offered: no other naming of its key is possible, since the
-  registry takes a key only with a proof for that app and owner, which the computer alone signs;
-- `grain pair --new` makes a new key and a new offer (rotation, or a key for another app: the registry names a key for
-  one live app only); `grain status` says `paired`, `waiting`, `unpaired` or what became of a key, from the registry.
+  anywhere and no message from the phone: the app's own word is the answer;
+- it takes itself as paired only for the name and owner it offered;
+- `grain pair --new` makes a new key and a new offer (rotation); `grain status` says `paired`, `waiting`, `unpaired`
+  or what became of a key, from the app's documents.
 
 ### What a paired key may do, and what a stranger's offer could
 
-A paired key is a registered server key like any other (§2): it speaks for the app in its chat, signs its price-free
+A paired key is a server key the app's own document names: it speaks for the app in its chat, signs its price-free
 chat specs and its notifications, signs invoices payable to the owner only, and signs the app's requests to services of
-its own (§3); it never controls the app, never moves the owner's money, and the owner removes it with one call.
+its own (§3); it never controls the app, never moves the owner's money, and the owner removes it by one signed word.
 
-The danger is a stranger's offer ("scan this to set up your app"): an offer pairs only when it names this owner and this
-app with a proof that verifies, so a stranger's offer is made for the owner's own app on purpose, never by chance; the
-sheet shows the code in large type and asks whether the computer's screen shows the same, so the owner reads the
-computer's own screen, or a link sealed to them in a Saltix chat; every pairing writes a console notice with the key's
-fingerprint and name, so a key paired by mistake is seen and removed in one tap. An offer seen by someone else gives
-them nothing: there is no exchange to win, and the proof serves only the owner's own call. An offer lives 30 minutes,
-for the owner's reading, not for safety.
+The danger is a stranger's offer ("scan this to set up your app"): an offer pairs only when it names this owner and
+the owner's own app with a word that holds for it, so a stranger's offer is made for the owner's own app on purpose,
+never by chance; the sheet shows the code in large type and asks whether the computer's screen shows the same, so the
+owner reads the computer's own screen, or a link sealed to them in a Saltix chat; every pairing writes a console
+notice with the key's fingerprint and name, so a key paired by mistake is seen and removed in one tap. An offer seen
+by someone else gives them nothing: there is no exchange to win, and the word serves only the document the app's own
+key signs. An offer lives 30 minutes, for the owner's reading, not for safety.
 
 The same sheet **rotates** a key (`grain pair --new` on the computer, then **Replace the other servers**) and moves an
 app to another computer (pair the new one, then remove the old key in the manage page). No key is copied either way.
 
-### Version 1 (2026-10-19), superseded
+### Versions 1 and 2, superseded
 
-Version 1 checked with the computer before anything was signed: the phone sent a `PairRequest` through the relays to
-the offer key's address, the computer answered with a `PairAnswer` carrying the proof, and only then the phone signed.
-On protocol version 6 it cannot pair: the messenger's gate drops both frames, and no rule a relay could check tells
-them from anyone's. Version 2 sends no frame; the `SGP1` frames, `judgePair`, `answerPair`, `checkPairAnswer`,
-`PAIR_ANSWER_WAIT` and `grain pair --accept` went with version 1, and the first version's vectors with them. An
-SDK of this version never sends them; a wallet of this version reads an offer of version 1 only to say to update the
-SDK; a wallet from before version 2 refuses an offer of version 2 as of an unknown version, saying to update Saltix.
+Version 1 (2026-10-19) checked with the computer before anything was signed: the phone sent a `PairRequest` through
+the relays to the offer key's address, the computer answered with a `PairAnswer` carrying the proof, and only then
+the phone signed. Version 2 (2026-10-28) sent no frame: its offer carried the key's proof for the app and its owner —
+a registry's `ServerKeyProof` (§2) —, the phone named the key by a registry call, `ConfigureGrain`, and the computer
+watched the registry; a new app could be made in place of a free slug. The network has no registry now, and version
+3 has version 2's fields in version 2's order with the chain's own in three of them. An SDK of this version makes
+neither; a wallet of this version reads an offer of version 1 or 2 only to say to update the SDK; a wallet from
+before version 3 refuses an offer of version 3 as of an unknown version, saying to update Saltix.
 
 The SDK: `PairTarget`, `pairCommand`/`parsePairCommand`, `pairTarget`, `targetOwner`, `targetNetwork`, `targetIsFor`;
 `makeOffer`, `encodeOffer`/`decodeOffer`, `offerLink`/`parseOfferLink`, `offerFormProblem`, `offerProblem`,
-`offerProof`, `offerCode`, `offerCodeText`, `offerAddress`, `keyFingerprint`, `versionMessage`; `judgeSlug`,
-`slugRecordOf`, `verdictPairs`; `signServerKeyProof`/`verifyServerKeyProof`; `grain pair`, `grain status`,
-`grain doctor` ([docs/first-app.md](../first-app.md)); `appKeyFromEnvironment`, a server's refusal to start unpaired
-(`chat_unpaired`). `vectors/server-pairing-v2.json`.
+`offerWordHolds`, `offerServerKey`, `offerCode`, `offerCodeText`, `offerAddress`, `keyFingerprint`, `versionMessage`;
+`judgeSlug`, `NameRecord`, `verdictPairs`; `serverWord` and `namedApp` (the word signed over the chain's client's
+message, and the one proven read a pairing asks); `grain pair`, `grain status`, `grain doctor`
+([docs/first-app.md](../first-app.md)); `appKeyFromEnvironment`, a server's refusal to start unpaired
+(`chat_unpaired`). `vectors/server-pairing-v3.json`.
 
 ## 4. In Saltix: My apps
 

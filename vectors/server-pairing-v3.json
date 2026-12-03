@@ -1,0 +1,612 @@
+{
+  "chain": {
+    "genesis_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+    "hrp": "dsalt",
+    "network": "devnet"
+  },
+  "command": {
+    "genesis_hex": "5a5a5a5a5a5a5a5a",
+    "owner_address": "dsalt1qxggmrea75s687x5nezwtqz67ecpcmf9j7n6sqt",
+    "owner_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+    "slug": "access",
+    "text": "grain pair --app access --owner dsalt1qxggmrea75s687x5nezwtqz67ecpcmf9j7n6sqt --genesis 5a5a5a5a5a5a5a5a"
+  },
+  "keys": {
+    "app": {
+      "public_hex": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+      "secret_hex": "5151515151515151515151515151515151515151515151515151515151515151"
+    },
+    "other_app": {
+      "public_hex": "2012cb90ca60e8e5d8daf66e2272d2233e0486d557e8c66141ed8920177d7eb7",
+      "secret_hex": "5252525252525252525252525252525252525252525252525252525252525252"
+    },
+    "other_server": {
+      "public_hex": "2df04125f0015afb47ce853aef8772094ff9498c14cb1b9e12973c2927da0fa6",
+      "secret_hex": "6262626262626262626262626262626262626262626262626262626262626262"
+    },
+    "owner": {
+      "account_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+      "address": "dsalt1qxggmrea75s687x5nezwtqz67ecpcmf9j7n6sqt",
+      "public_hex": "db995fe25169d141cab9bbba92baa01f9f2e1ece7df4cb2ac05190f37fcc1f9d",
+      "secret_hex": "4141414141414141414141414141414141414141414141414141414141414141"
+    },
+    "server": {
+      "address": "dsalt1qllhwe9v6zv2wh3sssa4mzgsxvza06ac97pxtzf",
+      "fingerprint": "af06a3e3",
+      "public_hex": "af06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341d",
+      "secret_hex": "6161616161616161616161616161616161616161616161616161616161616161"
+    },
+    "stranger": {
+      "account_hex": "982762e6a12cc77c417ae216f572170ee62c5b2e",
+      "address": "dsalt1qnqnk9e4p9nrhcst6ugt02ushpmnzckewny55k6",
+      "public_hex": "22fc297792f0b6ffc0bfcfdb7edb0c0aa14e025a365ec0e342e86e3829cb74b6",
+      "secret_hex": "4343434343434343434343434343434343434343434343434343434343434343"
+    }
+  },
+  "max_name": 32,
+  "now_ms": "1800000000000",
+  "offer_life_ms": "1800000",
+  "offer_version": 3,
+  "offers": [
+    {
+      "borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "case": "english",
+      "code": 349865,
+      "code_text": "349 865",
+      "created_at_ms": "1799999940000",
+      "expires_at_ms": "1800001740000",
+      "fingerprint": "af06a3e3",
+      "genesis_hex": "5a5a5a5a5a5a5a5a",
+      "hrp": "dsalt",
+      "key_hex": "af06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341d",
+      "link": "salt:grain-pair?o=AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2hoaGhoaGhoaGhoaGhoaGhBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAwAAABtYWNib29rLWFubmGgZVsYowEAAODcdhijAQAA",
+      "name": "macbook-anna",
+      "nonce_hex": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "owner_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+      "proof_hex": "97071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c5200175808",
+      "server_address": "dsalt1qllhwe9v6zv2wh3sssa4mzgsxvza06ac97pxtzf",
+      "slug": "access",
+      "version": 3
+    },
+    {
+      "borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c520017580817000000d0bdd0bed183d182d0b1d183d0ba20d090d0bdd0bdd18ba0655b18a3010000e0dc7618a3010000",
+      "case": "russian",
+      "code": 548686,
+      "code_text": "548 686",
+      "created_at_ms": "1799999940000",
+      "expires_at_ms": "1800001740000",
+      "fingerprint": "af06a3e3",
+      "genesis_hex": "5a5a5a5a5a5a5a5a",
+      "hrp": "dsalt",
+      "key_hex": "af06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341d",
+      "link": "salt:grain-pair?o=AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2ioqKioqKioqKioqKioqKiBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCBcAAADQvdC-0YPRgtCx0YPQuiDQkNC90L3Ri6BlWxijAQAA4Nx2GKMBAAA",
+      "name": "ноутбук Анны",
+      "nonce_hex": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+      "owner_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+      "proof_hex": "97071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c5200175808",
+      "server_address": "dsalt1qllhwe9v6zv2wh3sssa4mzgsxvza06ac97pxtzf",
+      "slug": "access",
+      "version": 3
+    },
+    {
+      "borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c520017580800000000a0655b18a3010000e0dc7618a3010000",
+      "case": "unnamed",
+      "code": 672640,
+      "code_text": "672 640",
+      "created_at_ms": "1799999940000",
+      "expires_at_ms": "1800001740000",
+      "fingerprint": "af06a3e3",
+      "genesis_hex": "5a5a5a5a5a5a5a5a",
+      "hrp": "dsalt",
+      "key_hex": "af06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341d",
+      "link": "salt:grain-pair?o=AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2jo6Ojo6Ojo6Ojo6Ojo6OjBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAAAAACgZVsYowEAAODcdhijAQAA",
+      "name": "",
+      "nonce_hex": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+      "owner_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+      "proof_hex": "97071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c5200175808",
+      "server_address": "dsalt1qllhwe9v6zv2wh3sssa4mzgsxvza06ac97pxtzf",
+      "slug": "access",
+      "version": 3
+    }
+  ],
+  "refused": [
+    {
+      "error": "not_pairing",
+      "text": "salt:grain-publish?m=AAAA",
+      "what": "link",
+      "why": "not a pairing link: a publishing link"
+    },
+    {
+      "error": "malformed",
+      "text": "salt:grain-pair?o=AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2hoaGhoaGhoaGhoaGhoaGhBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAwAAABtYWNib29rLWFubmGgZVsYowEAAODcdhijAQAA=",
+      "what": "link",
+      "why": "padding"
+    },
+    {
+      "error": "malformed",
+      "text": "salt:grain-pair?o=AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2hoaGhoaGhoaGhoaGhoaGhBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAwAAABtYWNib29rLWFubmGgZVsYowEAAODcdhijAQAA&x=1",
+      "what": "link",
+      "why": "a further parameter"
+    },
+    {
+      "error": "malformed",
+      "text": "salt:grain-pair?o=AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2ioqKioqKioqKioqKioqKiBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCBcAAADQvdC-0YPRgtCx0YPQuiDQkNC90L3Ri6BlWxijAQAA4Nx2GKMBAAB",
+      "what": "link",
+      "why": "spare bits set in the last character"
+    },
+    {
+      "error": "malformed",
+      "text": "salt:grain-pair?o=AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2hoaGhoaGhoaGhoaGhoaGhBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAwAAABtYWNib29rLWFubmGgZVsYowEAAODcdhijAQAAAA",
+      "what": "link",
+      "why": "trailing bytes"
+    },
+    {
+      "borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a301000000",
+      "error": "malformed",
+      "what": "offer",
+      "why": "trailing bytes"
+    },
+    {
+      "borsh_hex": "02050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "error": "version",
+      "what": "offer",
+      "why": "version 2, a registry's offer: its fields are version 3's, its proof another thing's — from an older SDK"
+    },
+    {
+      "borsh_hex": "01050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a101060000006163636573730b000000416363657373206b657973a0655b18a3010000e0dc7618a3010000",
+      "error": "version",
+      "what": "offer",
+      "why": "an offer of version 1, as the SDK of 2026-10-19 wrote it: from an older SDK"
+    },
+    {
+      "borsh_hex": "04050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "error": "version",
+      "what": "offer",
+      "why": "version 4: a newer SDK than this reader"
+    },
+    {
+      "borsh_hex": "",
+      "error": "malformed",
+      "what": "offer",
+      "why": "no bytes at all"
+    },
+    {
+      "borsh_hex": "03050000007873616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "error": "unknown_network",
+      "what": "offer",
+      "why": "an unknown network"
+    },
+    {
+      "borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5a0100000000000000000000000000000000000000000000000000000000000000a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "error": "key",
+      "what": "offer",
+      "why": "a key of small order (the identity)"
+    },
+    {
+      "borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1000000003211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "error": "slug",
+      "what": "offer",
+      "why": "no name at all"
+    },
+    {
+      "borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1210000006161616161616161616161616161616161616161616161616161616161616161613211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "error": "slug",
+      "what": "offer",
+      "why": "a name of 33 bytes"
+    },
+    {
+      "borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10500000061620063643211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "error": "slug",
+      "what": "offer",
+      "why": "a zero byte in the name"
+    },
+    {
+      "borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c520017580821000000787878787878787878787878787878787878787878787878787878787878787878a0655b18a3010000e0dc7618a3010000",
+      "error": "name",
+      "what": "offer",
+      "why": "a server's name of 33 characters"
+    },
+    {
+      "borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c5200175808070000004b657973e280aea0655b18a3010000e0dc7618a3010000",
+      "error": "name",
+      "what": "offer",
+      "why": "a bidirectional control in the server's name"
+    },
+    {
+      "borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c5200175808050000004b6579730aa0655b18a3010000e0dc7618a3010000",
+      "error": "name",
+      "what": "offer",
+      "why": "a line feed in the server's name"
+    },
+    {
+      "borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000a0655b18a3010000",
+      "error": "life",
+      "what": "offer",
+      "why": "expires when made"
+    },
+    {
+      "borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e1dc7618a3010000",
+      "error": "life",
+      "what": "offer",
+      "why": "a life of 30 minutes and 1 ms"
+    },
+    {
+      "account_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+      "chain": {
+        "genesis_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "hrp": "tsalt",
+        "network": "testnet"
+      },
+      "error": "other_network",
+      "now_ms": "1800000000000",
+      "offer_borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "what": "check",
+      "why": "another network's prefix"
+    },
+    {
+      "account_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+      "chain": {
+        "genesis_hex": "5a5a5a5a5a5a5a5b5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "hrp": "dsalt",
+        "network": "devnet"
+      },
+      "error": "other_network",
+      "now_ms": "1800000000000",
+      "offer_borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "what": "check",
+      "why": "another genesis"
+    },
+    {
+      "account_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+      "chain": {
+        "genesis_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "hrp": "dsalt",
+        "network": "devnet"
+      },
+      "error": "ahead",
+      "now_ms": "1800000000000",
+      "offer_borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61e1e36018a3010000215b7c18a3010000",
+      "what": "check",
+      "why": "made more than 5 minutes ahead"
+    },
+    {
+      "account_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+      "chain": {
+        "genesis_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "hrp": "dsalt",
+        "network": "devnet"
+      },
+      "error": "expired",
+      "now_ms": "1800001740000",
+      "offer_borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "what": "check",
+      "why": "expired"
+    },
+    {
+      "account_hex": "982762e6a12cc77c417ae216f572170ee62c5b2e",
+      "chain": {
+        "genesis_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "hrp": "dsalt",
+        "network": "devnet"
+      },
+      "error": "other_owner",
+      "now_ms": "1800000000000",
+      "offer_borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "what": "check",
+      "why": "scanned by another account"
+    },
+    {
+      "app_key_hex": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+      "chain": {
+        "genesis_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "hrp": "dsalt",
+        "network": "devnet"
+      },
+      "error": "proof",
+      "message_hex": "ecfbafd6fc2665722f6851f7b96a9d88372e244acee0240b650c613f9e79836c",
+      "offer_borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291bdfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "what": "word",
+      "why": "the word with a flipped byte"
+    },
+    {
+      "app_key_hex": "2012cb90ca60e8e5d8daf66e2272d2233e0486d557e8c66141ed8920177d7eb7",
+      "chain": {
+        "genesis_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "hrp": "dsalt",
+        "network": "devnet"
+      },
+      "error": "proof",
+      "message_hex": "6eb7a721d23d55ea1cf63c1a9debdbf3d46b2c00352731943578b71e0cca3183",
+      "offer_borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "what": "word",
+      "why": "the app's key changed since the word was given"
+    },
+    {
+      "app_key_hex": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+      "chain": {
+        "genesis_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "hrp": "dsalt",
+        "network": "devnet"
+      },
+      "error": "proof",
+      "message_hex": "ecfbafd6fc2665722f6851f7b96a9d88372e244acee0240b650c613f9e79836c",
+      "offer_borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b2608181794d39ced6ac586ff63c8c9d8b8cf9e0ea038daeb323e938c7fb384eb042689380192728d2b08428395012c3c770fbcdcd086d7f32aa1ea75909137f0b0c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "what": "word",
+      "why": "the word for another app's key"
+    },
+    {
+      "app_key_hex": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+      "chain": {
+        "genesis_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "hrp": "dsalt",
+        "network": "devnet"
+      },
+      "error": "proof",
+      "message_hex": "ca56b427e1545451cfeaf20bd700c4ca22ff79a592ea8fd54b462d051336d97a",
+      "offer_borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10500000063686573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "what": "word",
+      "why": "the name rewritten after signing"
+    },
+    {
+      "app_key_hex": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+      "chain": {
+        "genesis_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "hrp": "dsalt",
+        "network": "devnet"
+      },
+      "error": "proof",
+      "message_hex": "ecfbafd6fc2665722f6851f7b96a9d88372e244acee0240b650c613f9e79836c",
+      "offer_borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b28ed82dd869b9ff52af520d3364fa33f19903001e2e133097677a7369c579b0b9a9e5fcc51a63fb619c9abc02484b44f476efa9b9139014d2b12ffa9fac00c9010c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "what": "word",
+      "why": "the word by another key"
+    },
+    {
+      "app_key_hex": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+      "chain": {
+        "genesis_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "hrp": "dsalt",
+        "network": "devnet"
+      },
+      "error": "proof",
+      "message_hex": "ecfbafd6fc2665722f6851f7b96a9d88372e244acee0240b650c613f9e79836c",
+      "offer_borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5a2df04125f0015afb47ce853aef8772094ff9498c14cb1b9e12973c2927da0fa6a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "what": "word",
+      "why": "the key rewritten after signing"
+    },
+    {
+      "app_key_hex": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+      "chain": {
+        "genesis_hex": "5a5a5a5a5a5a5a5a5b5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "hrp": "dsalt",
+        "network": "devnet"
+      },
+      "error": "proof",
+      "message_hex": "43e457e83a0265923bab8574200fb094a2b2d9861e3e40db6e1abfc1dc75d45e",
+      "offer_borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b297071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c52001758080c0000006d6163626f6f6b2d616e6e61a0655b18a3010000e0dc7618a3010000",
+      "what": "word",
+      "why": "the wallet's genesis id differs beyond the 8 bytes the offer names"
+    },
+    {
+      "app_key_hex": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+      "chain": {
+        "genesis_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "hrp": "dsalt",
+        "network": "devnet"
+      },
+      "error": "proof",
+      "message_hex": "ecfbafd6fc2665722f6851f7b96a9d88372e244acee0240b650c613f9e79836c",
+      "offer_borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1060000006163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b2ca69433d6e31d3d5a22697ade7d119b9997624d4e0fe3fd87910e4a14e1fb2f6f2189c5c07f0b3340ab782416a860f69109596214c94cc9f5570c2493915af0000000000a0655b18a3010000e0dc7618a3010000",
+      "what": "word",
+      "why": "a word made for another genesis id with the same first 8 bytes"
+    },
+    {
+      "error": "not_pairing",
+      "text": "grain publish --app access --owner dsalt1qxggmrea75s687x5nezwtqz67ecpcmf9j7n6sqt --genesis 5a5a5a5a5a5a5a5a",
+      "what": "command",
+      "why": "not the pairing command: grain publish"
+    },
+    {
+      "error": "malformed",
+      "text": "grain pair --app access --owner dsalt1qxggmrea75s687x5nezwtqz67ecpcmf9j7n6sqt",
+      "what": "command",
+      "why": "a flag missing: no --genesis"
+    },
+    {
+      "error": "malformed",
+      "text": "grain pair --app access --owner dsalt1qxggmrea75s687x5nezwtqz67ecpcmf9j7n6sqt --genesis 5a5a5a5a5a5a5a5a --app chess",
+      "what": "command",
+      "why": "a flag twice: --app"
+    },
+    {
+      "error": "malformed",
+      "text": "grain pair --app access --owner dsalt1qxggmrea75s687x5nezwtqz67ecpcmf9j7n6sqt --genesis 5a5a5a5a5a5a5a5a --name anna",
+      "what": "command",
+      "why": "an unknown flag: --name"
+    },
+    {
+      "error": "malformed",
+      "text": "grain pair --app access --owner dsalt1qxggmrea75s687x5nezwtqz67ecpcmf9j7n6sqt --genesis",
+      "what": "command",
+      "why": "a value missing after --genesis"
+    },
+    {
+      "error": "malformed",
+      "text": "grain pair --app access --owner dsalt1qxggmrea75s687x5nezwtqz67ecpcmf9j7n6sqt --genesis 5a5a5a5a5a5a5a5a now",
+      "what": "command",
+      "why": "a stray word"
+    },
+    {
+      "error": "malformed",
+      "text": "grain pair --app access --owner dsalt1qxggmrea75s687x5nezwtqz67ecpcmf9j7n6sqt --genesis 5a5a5a5a5a5a5a5",
+      "what": "command",
+      "why": "the genesis of 15 hex digits"
+    },
+    {
+      "error": "malformed",
+      "text": "grain pair --app access --owner dsalt1qxggmrea75s687x5nezwtqz67ecpcmf9j7n6sqt --genesis 5A5A5A5A5A5A5A5A",
+      "what": "command",
+      "why": "the genesis in upper-case hex"
+    },
+    {
+      "error": "malformed",
+      "text": "grain pair --app access --owner dsalt1qxggmrea75s687x5nezwtqz67ecpcmf9j7n6sqt --genesis 5a5a5a5a5a5a5a5g",
+      "what": "command",
+      "why": "the genesis with a character that is not hex"
+    },
+    {
+      "error": "malformed",
+      "text": "grain pair --app access --owner dsalt1qxggmrea75s687x5nezwtqz67ecpcmf9j7n6sqq --genesis 5a5a5a5a5a5a5a5a",
+      "what": "command",
+      "why": "the owner's address with a wrong checksum"
+    },
+    {
+      "error": "unknown_network",
+      "text": "grain pair --app access --owner xsalt1qc34kyqkppelzt0wv6weg8kwk98vjrc2al288lqz46k8c8xfk3adsjdzk7m --genesis 5a5a5a5a5a5a5a5a",
+      "what": "command",
+      "why": "the owner's address of an unknown prefix"
+    },
+    {
+      "error": "slug",
+      "text": "grain pair --app aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --owner dsalt1qxggmrea75s687x5nezwtqz67ecpcmf9j7n6sqt --genesis 5a5a5a5a5a5a5a5a",
+      "what": "command",
+      "why": "a name of 33 bytes"
+    }
+  ],
+  "rules": [
+    "the command from the app's page: \"grain pair --app <name> --owner <address> --genesis <16 hex>\" (the SDK's syntax; the three fields are the protocol's): the app's name on the network as it is written (1 to 32 bytes, none of them zero), the owner's Bech32m address (its prefix names the network, its 20 bytes are the offer's owner) and the first 8 bytes of the genesis id in lower-case hex; a reader takes the three flags once each in any order, with white space free, and nothing else",
+    "PairingOffer is Borsh {version: u8 = 3, hrp: String (\"salt\" | \"tsalt\" | \"dsalt\"), genesis: [u8;8] the first 8 bytes of the genesis id, key: [u8;32] the server key (a valid Ed25519 key, not of small order), nonce: [u8;16] random, slug: String the app's name as it is written (1 to 32 bytes, none of them zero), owner: [u8;20] the owner's account, proof: [u8;64] the key's word for the app, name: String (the server's, at most 32 characters, none of Unicode Cc, Cf, U+2028, U+2029; may be empty), created_at: u64 Unix ms, expires_at: u64 Unix ms with created_at < expires_at <= created_at + 30 minutes}; nothing in it is secret, and nothing is signed but the word; a reader refuses trailing bytes",
+    "whether what an offer or a command names is a name of the network is the chain's to say, where the name is read (49-kernel §9.1): the form holds no copy of that rule, and under what is no name the chain holds no app (the verdict no_app)",
+    "word = the server key's word for the app (54-apps §6.1): Ed25519 by the key over message = BLAKE3-derive_key(\"Salarium app server v1\", genesis id [32] ‖ name [32] ‖ app key [32]) — the whole genesis id, not the 8 bytes the offer names; the name in its thirty-two bytes, its characters from the left and the rest zero; the app key the one the app's manifest names for its documents. It is what the app's document of server keys holds for every key it names, and what the chain's client answers as server_word (58-node-interface §10.4); the wallet names the key with it as it is and keeps it for the documents that keep the key",
+    "link = \"salt:grain-pair?o=\" base64url without padding of Borsh(PairingOffer); white space around it is allowed; padding, spare bits, any other character or a further parameter is refused",
+    "code = the first 4 bytes of BLAKE3-derive_key(\"Salarium grain pairing code v1\", Borsh(PairingOffer)) as a big-endian u32, modulo 1 000 000; code_text is its 6 digits with leading zeros in two groups of 3 separated by one space; every field, the key and the word included, changes it",
+    "fingerprint(key) = the first 4 bytes of the key in lower-case hex; server_address = the key's personal address (kind 0) on the offer's network",
+    "a wallet of an account on a network takes an offer at now when it is of form (version, unknown_network, key, slug, name, life, malformed), hrp is the network's prefix and genesis its id's first 8 bytes (other_network), created_at <= now + 5 minutes (ahead), now < expires_at (expired) and owner is the account (other_owner), checked in that order",
+    "then the name by the chain's proven record of it: nobody holds it → no_app; its owner not the offer's → another_account; it carries no app → no_app (the app is created first); the app's document of server keys names the key → paired_already (nothing to sign); else own",
+    "and for the owner's own app the word (proof): strict Ed25519 under key over the message of the wallet's whole genesis id, the offer's name and the key the app's manifest names; where it does not hold, nothing is signed. The word names no owner: an offer rewritten for another account is of form and its word holds, and the chain's record of the name refuses it (another_account)",
+    "a wallet signs for own only: the app's document of server keys (54-apps §6, kind 1) naming the key with the offer's word — no transaction; nothing travels to the computer, which watches the app's documents",
+    "an offer of version 2 (2026-10-28, a registry's) or of version 1 (2026-10-19) is read for its version only: a reader says to update the SDK and run grain pair again; an offer of a version above 3 says to update the wallet; both are the refusal version"
+  ],
+  "skew_ms": "300000",
+  "slugs": [
+    {
+      "pairs": false,
+      "record": null,
+      "verdict": "no_app",
+      "why": "nobody holds the name"
+    },
+    {
+      "pairs": false,
+      "record": {
+        "carries": false,
+        "owner_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+        "servers_hex": []
+      },
+      "verdict": "no_app",
+      "why": "the owner's name with no app under it"
+    },
+    {
+      "pairs": true,
+      "record": {
+        "carries": true,
+        "owner_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+        "servers_hex": []
+      },
+      "verdict": "own",
+      "why": "the owner's app, no server key yet"
+    },
+    {
+      "pairs": true,
+      "record": {
+        "carries": true,
+        "owner_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+        "servers_hex": [
+          "2df04125f0015afb47ce853aef8772094ff9498c14cb1b9e12973c2927da0fa6"
+        ]
+      },
+      "verdict": "own",
+      "why": "the owner's app with another key"
+    },
+    {
+      "pairs": false,
+      "record": {
+        "carries": true,
+        "owner_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+        "servers_hex": [
+          "2df04125f0015afb47ce853aef8772094ff9498c14cb1b9e12973c2927da0fa6",
+          "af06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341d"
+        ]
+      },
+      "verdict": "paired_already",
+      "why": "the owner's app names the key already"
+    },
+    {
+      "pairs": false,
+      "record": {
+        "carries": true,
+        "owner_hex": "982762e6a12cc77c417ae216f572170ee62c5b2e",
+        "servers_hex": []
+      },
+      "verdict": "another_account",
+      "why": "another account's app"
+    },
+    {
+      "pairs": false,
+      "record": {
+        "carries": false,
+        "owner_hex": "982762e6a12cc77c417ae216f572170ee62c5b2e",
+        "servers_hex": [
+          "af06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341d"
+        ]
+      },
+      "verdict": "another_account",
+      "why": "another account's name with no app, naming the key: another account's first"
+    },
+    {
+      "pairs": false,
+      "record": {
+        "carries": false,
+        "owner_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+        "servers_hex": [
+          "af06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341d"
+        ]
+      },
+      "verdict": "no_app",
+      "why": "the owner's name with no app, naming the key: no app before the key"
+    }
+  ],
+  "spec": "specs/24-app-studio.md §3a (Version 3), §9; specs/54-apps.md §6.1",
+  "unissued": {
+    "offer": {
+      "borsh_hex": "03050000006473616c745a5a5a5a5a5a5a5aaf06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341da4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4060000004163636573733211b1e7bea4347f1a93c89cb00b5ece038da4b291d691063204df882097e3d6b61598f8a661b7849519e5f2f74eb840fa74a3bfff09df3f7e4ceddf4bd945f57a1a7c7580a4bff6e65f4ee758fdd7941614830b00000000a0655b18a3010000e0dc7618a3010000",
+      "case": "unissued",
+      "code": 548171,
+      "code_text": "548 171",
+      "created_at_ms": "1799999940000",
+      "expires_at_ms": "1800001740000",
+      "fingerprint": "af06a3e3",
+      "genesis_hex": "5a5a5a5a5a5a5a5a",
+      "hrp": "dsalt",
+      "key_hex": "af06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341d",
+      "link": "salt:grain-pair?o=AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2kpKSkpKSkpKSkpKSkpKSkBgAAAEFjY2VzczIRsee-pDR_GpPInLALXs4DjaSykdaRBjIE34ggl-PWthWY-KZht4SVGeXy9064QPp0o7__Cd8_fkzt30vZRfV6Gnx1gKS_9uZfTudY_deUFhSDCwAAAACgZVsYowEAAODcdhijAQAA",
+      "name": "",
+      "nonce_hex": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+      "owner_hex": "3211b1e7bea4347f1a93c89cb00b5ece038da4b2",
+      "proof_hex": "91d691063204df882097e3d6b61598f8a661b7849519e5f2f74eb840fa74a3bfff09df3f7e4ceddf4bd945f57a1a7c7580a4bff6e65f4ee758fdd7941614830b",
+      "server_address": "dsalt1qllhwe9v6zv2wh3sssa4mzgsxvza06ac97pxtzf",
+      "slug": "Access",
+      "version": 3
+    },
+    "verdict": "no_app",
+    "why": "what is written as a name and is none of the network's: the offer is of form, and the chain holds no app under it"
+  },
+  "version": 3,
+  "word": {
+    "app_key_hex": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+    "context": "Salarium app server v1",
+    "key_hex": "af06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341d",
+    "message_hex": "ecfbafd6fc2665722f6851f7b96a9d88372e244acee0240b650c613f9e79836c",
+    "name_hex": "6163636573730000000000000000000000000000000000000000000000000000",
+    "payload": "genesis id [32] ‖ name [32] ‖ app key [32]",
+    "proof_hex": "97071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c5200175808"
+  }
+}

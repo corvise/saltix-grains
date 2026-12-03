@@ -5,11 +5,11 @@
 // cached per tip.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { type AppHolds, type DeviceKey as ChainDeviceKey, type OpenedApp, Refused } from "@salarium/client";
+import type { AppHolds, DeviceKey as ChainDeviceKey, OpenedApp } from "@salarium/client";
 import { type NetworkName, networkOf } from "./address.js";
 import { toHex } from "./bytes.js";
 import type { Reached } from "./chain.js";
-import { heldOf } from "./documents.js";
+import { heldOf, openedHolding } from "./documents.js";
 import { type RelayCache, type RelayReport, RelayFinder } from "./discovery.js";
 import { entryPoints } from "./entry.js";
 import { type Controller, type SignedMemberProof, encodeSignedMemberProof, holdsButSigner, keyStandsFor } from "./member.js";
@@ -425,18 +425,7 @@ export class NamedView implements AppView {
     const now = this.clock();
     const known = this.records.get(slug);
     if (!fresh && known && now - known.at < RECORD_MS && now >= known.at) return known.value;
-    const read = (holds: AppHolds) => this.reached.run((chain) => chain.app(slug, { kinds: [1, 2], holds }));
-    let before = known?.holds ?? this.store?.load(slug) ?? {};
-    let opened: OpenedApp;
-    try {
-      opened = await read(before);
-    } catch (error) {
-      // What the client will not take of what this server held — a file changed under it — is let go, and the app
-      // is read whole: a server never stands on what it kept.
-      if (!(error instanceof Refused && error.refusal === "holds") || Object.keys(before).length === 0) throw error;
-      before = {};
-      opened = await read(before);
-    }
+    const { opened, before } = await openedHolding(this.reached, slug, known?.holds ?? this.store?.load(slug) ?? {});
     const value = recordOf(slug, opened);
     const holds = heldOf(opened, before);
     if (this.store !== null && JSON.stringify(holds) !== JSON.stringify(before)) this.store.save(slug, holds);

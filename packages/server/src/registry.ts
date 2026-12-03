@@ -4,10 +4,13 @@
 // says of a slug.
 import { ed25519 } from "@noble/curves/ed25519";
 import { ID_BYTES, accountId } from "./address.js";
-import { Writer, fromHex, toHex } from "./bytes.js";
+import { Writer, derive, fromHex, toHex } from "./bytes.js";
 import { type Handle, handleProblem, writeHandle } from "./handle.js";
+import { verifyEd25519 } from "./keys.js";
 import { encodeManifest, type Manifest, type SignedManifest } from "./manifest.js";
-import { PROFILE_VERSION, PROFILE_VERSION_2, SUPPORT_ADDRESS_VERSION, type SignedConnectProfile, checkGrainProfile, encodeSignedProfile } from "./profile.js";
+import {
+  PROFILE_VERSION, PROFILE_VERSION_2, SUPPORT_ADDRESS_VERSION, type SignedConnectProfile, checkGrainProfile, encodeSignedProfile, grainOwnerPayload,
+} from "./profile.js";
 import { UNOWNED } from "./publish.js";
 import { type NodeLike, nodeCall } from "./node.js";
 import { type TxFields, encodeTx, minimumTxFee, signTx, txId } from "./tx.js";
@@ -69,6 +72,26 @@ export function categoryOf(text: string | number): number | null {
   return Number.isInteger(n) && n >= 0 && n < CATEGORIES.length ? n : null;
 }
 
+/** The domain a server key signs its proof for an app and owner under, in a registry's `ConfigureGrain` (24-app-studio
+ *  §2). On the Salarium chain a server key's word is the chain's own (54-apps §6.1; `serverWord` in documents.ts). */
+export const SERVER_KEY_DOMAIN = "Salarium grain server v1";
+
+/** What a server key signs for `owner`'s (hex account) app `slug` on the chain of `genesis` (hash, hex):
+ *  Borsh((genesis_hash, slug, owner)), as a support address's consent does in a domain of its own (`grainOwnerPayload`). */
+export const serverKeyProofPayload: (genesis: string, slug: string, owner: string) => Uint8Array = grainOwnerPayload;
+
+/** The server key `secret`'s proof that it serves `owner`'s app `slug` (hex, 64 bytes): the `ServerKeyProof.proof` a
+ *  `ConfigureGrain` of tag 39 carries (24-app-studio §2). */
+export function signServerKeyProof(secret: Uint8Array, genesis: string, slug: string, owner: string): string {
+  return toHex(ed25519.sign(derive(SERVER_KEY_DOMAIN, serverKeyProofPayload(genesis, slug, owner)), secret));
+}
+
+/** Whether `proof` is `key`'s for `owner`'s app `slug` on the chain of `genesis` (strict Ed25519). */
+export function verifyServerKeyProof(key: string, proof: string, genesis: string, slug: string, owner: string): boolean {
+  if (!/^[0-9a-f]{64}$/.test(key) || !/^[0-9a-f]{128}$/.test(proof)) return false;
+  return verifyEd25519(fromHex(key, 32), derive(SERVER_KEY_DOMAIN, serverKeyProofPayload(genesis, slug, owner)), fromHex(proof, 64));
+}
+
 /** A registry call of the owner, or of a rater (Saltix 06-licenses §4, 12-grains §3, 21-names §5a, 24-app-studio §9).
  *  `deposit` overrides a registration's value (a node's quote); by default it is `grainDeposit(slug)`. */
 export type GrainCall =
@@ -77,7 +100,7 @@ export type GrainCall =
   | { retire: string }
   | { configure: { slug: string; servers: string[]; category: number } }
   /** `ConfigureGrain` of protocol version 2 (tag 39, 24-app-studio §2): each key with its proof that its holder names it
-   *  for this app and owner (`signServerKeyProof`; a paired key's comes in its pairing offer, §3a). Tag 34
+   *  for this app and owner (`signServerKeyProof`). Tag 34
    *  (`configure`) while the network runs version 1 (`callVersions`). */
   | { configureProven: { slug: string; servers: Array<{ key: string; proof: string }>; category: number } }
   | { bind: { handle: Handle; slug: string | null } }
