@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+- server, cli: **a project paired with an app takes the app's own words where it has none** — the names, the
+  descriptions and the icon its owner gave it in Saltix. `grain init` writes a project's manifest with the slug for
+  its English name, no description and no icon, so the first version from a computer renamed an app made in Saltix
+  to its slug and took away the icon chosen on the phone; its owner was told on the publishing sheet, and nobody had
+  meant it (found by the first app made in Saltix 0.4.18 and built with a coding agent, 2026-12-03).
+  - `grain pair`, once the app's documents name the key, writes the app's names and descriptions into `grain.json`
+    and its icon into `icon.png` wherever the project still says what `grain init` wrote (`takeAppWords`), and says
+    so. Words the developer wrote are left as they are, said too; an icon file the project has is never written
+    over; a read that fails takes nothing and ends no pairing.
+  - `grain doctor` has a line `words` where the next version would change what the app says of itself: a thing to
+    fix where the name is still the slug, and otherwise what the version does, each word by its kind
+    (`ownWordsChanged`).
+  - A name's read gives what its app says of itself (`namedApp`'s `words`), and `carriedIcon` the icon's bytes, by
+    a read that leaves the icon out of what the asker holds; both by the chain's own client.
+  - The page of a version's QR code (`.grain/publish.html`) says where the code is scanned — the phone's camera, or
+    **Scan a version's code** on the app's page — and no longer "confirm with the PIN": a signing device confirms
+    on its own screen.
 - docs: **the prompt Saltix copies for a coding agent takes an app made in Saltix the whole way**
   ([Building with a coding agent](docs/first-app.md#building-with-a-coding-agent); from Saltix 0.4.18): the app's
   own project — a page —, the pairing by a QR code, the page in the simulator, `grain publish` and the QR code its

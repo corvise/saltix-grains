@@ -417,8 +417,9 @@ npx grain access --slug dice --public --node http://127.0.0.1:30334   # a regist
   computer watches the app's documents (the chain's client through the network's relays, polled with a short backoff:
   no relay session, no mailbox) until they name its key, renewing the offer when it expires with nobody having
   scanned it — and when the key that signs the app's documents changes, since the word is of one such key —, then
-  writes `app.key` (owner-only) and `app.json` (the app, its owner, the network, the key's public half), and keeps
-  `app.key`, `*.key` and `.grain/` out of git. It waits until then (`--timeout S` stops it after S seconds;
+  writes `app.key` (owner-only) and `app.json` (the app, its owner, the network, the key's public half), keeps
+  `app.key`, `*.key` and `.grain/` out of git, and takes the app's own name, description and icon into the project
+  where it has none (`grain.json`, `icon.png`: what its owner gave it in Saltix). It waits until then (`--timeout S` stops it after S seconds;
   `--no-wait` shows the offer and returns); run again, it shows the same offer while it lives (30 minutes) and
   finishes once the app's documents name the key. `--name` names this server on the owner's screen (the host name
   unless told). `--new` pairs a new key — to rotate it — and keeps the old `app.key` in `.grain/`. What its reads of

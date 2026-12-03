@@ -201,7 +201,9 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            code, .grain/pair.html, the link, a 6-digit code to compare) and
                                            watches the app's documents until the owner's Saltix names the key,
                                            renewing the offer when it expires; then it writes app.key and
-                                           app.json. No key, token or address is ever pasted: the owner scans,
+                                           app.json, and grain.json takes the app's own name, description and
+                                           icon where the project has none (its owner gave them in Saltix).
+                                           No key, token or address is ever pasted: the owner scans,
                                            compares the code and confirms. --name names this server on the
                                            owner's screen (the host name unless told); --new pairs a new key (to
                                            rotate it); --no-wait shows the offer and returns; --timeout stops

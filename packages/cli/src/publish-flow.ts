@@ -388,7 +388,7 @@ export async function publishPage(link: string, slug: string, version: number): 
 <body>
 <main>
   <h1>Publish ${escapeHtml(slug)}, version ${version}</h1>
-  <p>Scan with the app owner's Saltix (the phone's camera), check the app and confirm with the PIN.</p>
+  <p>Scan with the app owner's Saltix — the phone's camera, or <b>Scan a version's code</b> on the app's page —, check what it shows and confirm there.</p>
   <div class="qr">${svg}</div>
   <p>Nothing on this page is secret.</p>
   <p><code>${escapeHtml(link)}</code></p>

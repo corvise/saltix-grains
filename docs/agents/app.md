@@ -46,7 +46,11 @@ you**: the app's page in Saltix shows the whole pairing command, and Saltix's br
    own client through the network's relays, with a short backoff, until the document of server keys names the key,
    renewing the offer when it expires with nobody having scanned it (a line says so: no second command). Then it
    writes `app.key` (owner-only) and `app.json` (the app, its owner, the network, the key's public half; nothing
-   secret), and adds `app.key`, `*.key` and `.grain/` to `.gitignore`. A command you cannot leave running while you
+   secret), and adds `app.key`, `*.key` and `.grain/` to `.gitignore`. **It then takes the app's own words into
+   the project where the project has none**: `grain.json`'s name and description, and `icon.png`, as the app's
+   owner gave them in Saltix — with the template's left in, the first version would rename the owner's app to its
+   slug and take away the icon chosen on the phone. Words you wrote yourself are left as they are, and `npx grain
+   doctor` (`words`) says what the next version would change of them: the owner is told the same before confirming. A command you cannot leave running while you
    talk to the user: `npx grain pair --no-wait` prints the offer and returns at once; show it, then run
    `npx grain pair` to wait (the same offer while it lives, 30 minutes). Or run `grain pair` in the background and
    read its output; `--timeout S` stops it after S seconds. `app.key` serves one app: another app's server is a

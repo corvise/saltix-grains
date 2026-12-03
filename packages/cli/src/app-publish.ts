@@ -11,16 +11,16 @@ import {
   APP_KEY_FILE, AppKey, CATEGORIES, CHAIN, DocumentRefused, NotPublished, appChain, categoryOf, chainModule, daysLeft, endpointText, fundApp,
   handleProblem, coreOf, keptAt, keyFingerprint, madePackage, parseRoles, proposedOffer, publishApp, putDocument, reachChain, reachedNetwork,
   registeredKeyStatus, roleNames, serverWord, standingOf,
-  type AccountKey, type AppChain, type AppDocuments, type AppWords, type NamedApp, type PackageCore, type HeldName, type Manifest,
+  type AccountKey, type AppChain, type AppDocuments, type AppOwnWords, type AppWords, type NamedApp, type PackageCore, type HeldName, type Manifest,
   type PublishOptions, type PublishStep, type Published, type Reached, type Standing,
 } from "@saltix/grain-server";
-import { Refused, keyOf, readAddress, type AppHolds, type AppKeepView, type DocumentForm, type Hex, type NameSaleView } from "@salarium/client";
+import { Refused, keyOf, readAddress, type AppHolds, type AppKeepView, type DocumentForm, type Hex, type NameSaleView, type Package } from "@salarium/client";
 import { UsageError } from "./args.js";
 import { type Bundle, makeBundle } from "./bundle.js";
 import { TEMPLATE_NEXT, stillTemplate } from "./connect.js";
 import { type DevLog, EXIT_WAITING, grainDir } from "./devlog.js";
 import { namedReads, namedServers, terminalQr } from "./pair.js";
-import { readKey, readManifest } from "./project.js";
+import { ICON_FILE, type OwnWord, namesNoIcon, readKey, readManifest, sameWords } from "./project.js";
 import { PUBLISH_PAGE_FILE, publishPage } from "./publish-flow.js";
 import { chainWords, keepReached, reachFor, relayWords } from "./reach.js";
 import { type WaitOut, Waiting } from "./wait.js";
@@ -113,9 +113,9 @@ export function readAppProject(manifestPath: string): AppProject {
     project.sealed = bundle;
     project.files = bundle.files.length;
   }
-  const iconPath = join(dir, "icon.png");
-  if (typeof manifest.icon === "string" && !/^0*$/.test(manifest.icon)) {
-    if (!existsSync(iconPath)) throw new Error("grain.json names an icon and the project has no icon.png: grain icon <picture> --out icon.png makes one");
+  const iconPath = join(dir, ICON_FILE);
+  if (!namesNoIcon(manifest.icon)) {
+    if (!existsSync(iconPath)) throw new Error(`grain.json names an icon and the project has no ${ICON_FILE}: grain icon <picture> --out ${ICON_FILE} makes one`);
     project.icon = new Uint8Array(readFileSync(iconPath));
   }
   return project;
@@ -802,6 +802,44 @@ export interface Doctored {
 }
 
 /**
+ * What the project's next version would change of what its app says of itself — its names, its descriptions, its
+ * icon —, against the manifest the name carries (`own`: its owner's words, given in Saltix where the app was made
+ * there); null where it changes none. The owner is told the same before confirming a version; this tells the
+ * developer before the code is shown. A name still the template's — the slug, as `grain init` writes it where no
+ * name is given — is a thing to fix: nobody means to rename an owner's app to its slug. Any other difference is the
+ * developer's to mean, and is said as what the version does. `made` is the package the project makes: an icon is
+ * told from another by its blob's hash there.
+ */
+export function ownWordsChanged(project: Pick<AppProject, "name" | "words">, made: Pick<Package, "blobs">, own: AppOwnWords | null): DoctorFinding | null {
+  if (own === null) return null;
+  const bare = (hex: string): string => hex.replace(/^0x/, "").toLowerCase();
+  const icon = made.blobs.find((blob) => blob.kind === "icon")?.hash;
+  const changed: OwnWord[] = [
+    ...(sameWords(project.words.name, own.name) ? [] : ["name" as const]),
+    ...(sameWords(project.words.description, own.description) ? [] : ["description" as const]),
+    ...((icon === undefined ? null : bare(icon)) === own.icon ? [] : ["icon" as const]),
+  ];
+  if (changed.length === 0) return null;
+  const was = own.name.en ?? Object.values(own.name)[0] ?? "";
+  if (changed.includes("name") && sameWords(project.words.name, { en: project.name })) {
+    return {
+      ok: false, what: "words",
+      detail: `grain.json still names the app by its slug, and its owner named it "${was}" in Saltix: the next version would rename it` +
+        (changed.length > 1 ? ` (and change its ${changed.filter((word) => word !== "name").join(" and ")})` : ""),
+      next: `set "name" in grain.json to the app's own, ${JSON.stringify(own.name)}, or to the name you mean; then grain doctor`,
+    };
+  }
+  const now = project.words.name.en ?? Object.values(project.words.name)[0] ?? "";
+  const each = changed.map((word) => word === "name" ? `its name ("${was}" becomes "${now}")`
+    : word === "icon" ? (icon === undefined ? "its icon (this project has none: the app would lose its own)" : "its icon")
+      : "its description");
+  return {
+    ok: true, what: "words",
+    detail: `the next version changes what the app says of itself — ${each.join(", ")} —, and its owner is told so before confirming it`,
+  };
+}
+
+/**
  * `grain doctor`: where the project in `dir` stands on the Salarium network, and the exact next step — the project
  * and what it makes on this computer first, then what the chain holds of its name, each fact proven. `gitOk` says
  * whether the project keeps its keys out of git; `program`, whether it has a chat or a server, whose chat's part of
@@ -869,6 +907,8 @@ export async function doctorRun(
         if (project.words.app_key !== undefined && named.appKey !== null && project.words.app_key !== named.appKey) {
           findings.push({ ok: false, what: "package", detail: refusalWords(new NotPublished("other_key"), project.name, owner, ""), next: "remove the app_key line from grain.json, then grain doctor" });
         }
+        const says = made === null ? null : ownWordsChanged(project, made.made, named.words);
+        if (says !== null) findings.push(says);
         if (made !== null) {
           if (held!.kept === null) {
             findings.push({ ok: false, what: "publish", detail: refusalWords(new NotPublished("not_created"), project.name, owner, "", flags), next: "grain doctor again once the app is made" });

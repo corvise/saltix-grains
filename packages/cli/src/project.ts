@@ -2,10 +2,11 @@
 // a manifest must pass before it is registered (Saltix 12-grains §2–3).
 import { readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
 import { randomBytes } from "node:crypto";
+import { dirname, join } from "node:path";
 import { ed25519 } from "@noble/curves/ed25519";
 import {
-  type Manifest, type SignedManifest, manifestProblem, verifyManifest, signManifest, originOf, encodeGrainTx,
-  MAX_TX_SIZE, accountId, fromHex, toHex,
+  type AppOwnWords, type Manifest, type SignedManifest, manifestProblem, verifyManifest, signManifest, originOf, encodeGrainTx,
+  MAX_TX_SIZE, accountId, fromHex, iconHash, toHex,
 } from "@saltix/grain-server";
 
 import { UsageError } from "./args.js";
@@ -52,6 +53,71 @@ export function initNames(slug: string, name: string | undefined, nameRu: string
   }
   const en = name ?? slug;
   return nameRu === undefined ? { en, page: en } : { en, ru: nameRu, page: name ?? nameRu };
+}
+
+/** The project's icon file as the network's publisher reads it, which `grain.json`'s `icon` names by its hash
+ *  (`grain icon` makes it). */
+export const ICON_FILE = "icon.png";
+
+/** One of the words an app says of itself. */
+export type OwnWord = "name" | "description" | "icon";
+
+/** Two maps by language that say the same, whatever order their languages were written in. */
+export const sameWords = (a: Record<string, string> | undefined, b: Record<string, string>): boolean =>
+  JSON.stringify(Object.entries(a ?? {}).sort()) === JSON.stringify(Object.entries(b).sort());
+
+/** Whether `icon`, a manifest's field, names no icon: absent, or the zero hash `grain init` writes. */
+export const namesNoIcon = (icon: unknown): boolean => typeof icon !== "string" || /^0*$/.test(icon);
+
+/**
+ * The project of `manifestPath` takes its app's own words — the names and the descriptions its owner gave it in
+ * Saltix, and its icon — wherever it has none of its own: where `grain.json` still says what `grain init` wrote for
+ * the slug (the slug for its English name, no description, no icon). A version from this computer then changes
+ * what the app says of itself only where its developer did: with the template's words left in, the first one would
+ * rename the owner's app to its slug and take away the icon chosen on the phone. A word the project has of its own
+ * is left as it is — its developer means it, and the app's owner is told what a version changes before confirming
+ * it. `icon` reads the icon's bytes, asked only where the project takes one. Returns the words taken, and those the
+ * project keeps of its own while the app says otherwise (its icon is not among them: whether two icons are one is
+ * the package's hash to say, `grain doctor`'s). A manifest in its signed form is the registry's, and is left.
+ */
+export async function takeAppWords(
+  manifestPath: string, words: AppOwnWords, icon: (hash: string) => Promise<Uint8Array | null>,
+): Promise<{ taken: OwnWord[]; kept: OwnWord[] }> {
+  if (!existsSync(manifestPath)) return { taken: [], kept: [] };
+  const { manifest, signed } = readManifest(manifestPath);
+  if (signed !== null) return { taken: [], kept: [] };
+  const file = manifest as unknown as Record<string, unknown> & { slug: string };
+  const taken: OwnWord[] = [];
+  const kept: OwnWord[] = [];
+  const own = { name: file.name as Record<string, string> | undefined, description: file.description as Record<string, string> | undefined };
+  if (!sameWords(own.name, words.name)) {
+    // `grain init` with no --name: the slug stands for the English name, and nothing else is said.
+    if (sameWords(own.name, { en: file.slug })) {
+      file.name = { ...words.name };
+      taken.push("name");
+    } else {
+      kept.push("name");
+    }
+  }
+  if (!sameWords(own.description, words.description)) {
+    if (Object.keys(own.description ?? {}).length === 0) {
+      file.description = { ...words.description };
+      taken.push("description");
+    } else {
+      kept.push("description");
+    }
+  }
+  const iconPath = join(dirname(manifestPath), ICON_FILE);
+  if (words.icon !== null && namesNoIcon(file.icon) && !existsSync(iconPath)) {
+    const bytes = await icon(words.icon);
+    if (bytes !== null) {
+      writeFileSync(iconPath, bytes, { flag: "wx" });
+      file.icon = iconHash(bytes);
+      taken.push("icon");
+    }
+  }
+  if (taken.length > 0) writeFileSync(manifestPath, JSON.stringify(file, null, 2) + "\n");
+  return { taken, kept };
 }
 
 /** A manifest file holds either the `manifest` object alone or its signed JSON form. */

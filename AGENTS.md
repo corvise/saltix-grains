@@ -109,7 +109,9 @@ you publish (step 4).
    `.grain/pair.html`) and the 6-digit code, and wait**: they scan it with Saltix (the phone's camera, or My apps → Pair
    a server), check that Saltix shows the same code, keep **Add this server** and confirm. `grain pair`
    watches the app's documents and writes `app.key` and `app.json` once they name the key, renewing the offer while
-   nobody scans (no second command); the key is made on this computer and never leaves it. Then `npx grain doctor`
+   nobody scans (no second command); the key is made on this computer and never leaves it. Paired, `grain.json`
+   takes the app's own name, description and icon where the project has none — its owner gave them in Saltix —, so
+   that a version changes them only where you do. Then `npx grain doctor`
    names what is left. **An app's chat is being moved onto the network**: until it has, build the chat and test it on
    this computer (`npm test`), tell the person that a paired server answers nobody there yet, and never work around
    it. **Never ask the person to paste, type or send a key.** **Never ask the person for a key, a token or an
@@ -314,7 +316,9 @@ not open: update Saltix ([docs/payments.md](docs/payments.md)).
 with `grain status` (a page a key file here publishes: `not_needed`, nothing to pair); when it is not `paired`, run `grain pair` with the command from the app's page in
 Saltix (`--app`, `--owner`, `--genesis`: public facts, kept by the project once paired; an app is paired once it exists, in Saltix or by `grain publish`), show the user its QR code (or `.grain/pair.html`) and the
 6-digit code, and wait while they scan it with Saltix, compare the code and confirm: the key is made on this computer and never leaves it,
-and `grain pair`, watching the app's documents, writes `app.key` once they name the key. Never ask the user to paste, type or send a key, nor for an
+and `grain pair`, watching the app's documents, writes `app.key` once they name the key. Paired, `grain.json` takes the app's own name, description and
+icon where the project has none — its owner gave them in Saltix —: a version changes them only where you do, and `grain doctor` says what the next
+one would change of them. Never ask the user to paste, type or send a key, nor for an
 address they did not give you; developer keys made in Saltix are retired (one made before keeps working, with a warning to pair a
 server in its place; `grain app-key make`, on a test network with no phone, writes `app.key` for a server key file of this computer's own).
 `grain doctor` names the next step. Every command logs its steps to `.grain/log.jsonl`, codes and timings only.

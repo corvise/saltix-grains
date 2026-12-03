@@ -372,7 +372,9 @@ export const appRules = `1. **The server's key is made where it runs and never l
    alone does: the owner is read from the chain), in the background, or \`grain pair --no-wait\` and then
    \`grain pair\`; show the user its QR code (the terminal's, or \`.grain/pair.html\`) and wait: the user scans it with
    Saltix, checks the 6-digit code and confirms there, and \`grain pair\`, watching the app's documents, writes
-   \`app.key\` once they name the key (the offer renews itself while nobody scans). An app is paired once it exists:
+   \`app.key\` once they name the key (the offer renews itself while nobody scans). Paired, \`grain.json\` takes the
+   app's own name, description and icon where the project has none — its owner gave them in Saltix —: a version changes
+   them only where you do, and \`grain doctor\` says what the next one would change of them. An app is paired once it exists:
    while its name carries none, \`grain pair\` says to create it first (in Saltix, or \`grain publish\`). Never ask the user to paste, type or send a key, nor for an address they did not
    give you: when a field is missing, say which and where it is (the app's page in Saltix). The server reads \`app.key\`
    (owner-only), \`SALTIX_APP_KEY\` or the file

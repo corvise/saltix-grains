@@ -14,7 +14,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ed25519 } from "@noble/curves/ed25519";
 import { Refused } from "@salarium/client";
-import { AppKey, PAIR_OFFER_LIFE_MS, accountId, encodeAddress, fromHex, keyFingerprint, offerWordHolds, parseOfferLink, toHex } from "@saltix/grain-server";
+import { AppKey, PAIR_OFFER_LIFE_MS, accountId, encodeAddress, fromHex, iconHash, keyFingerprint, offerWordHolds, parseOfferLink, toHex } from "@saltix/grain-server";
 import { UsageError } from "../dist/args.js";
 import { ensureGitignore, nameForOffer, otherNetworkWords, pair, readPairState, terminalQr } from "../dist/pair.js";
 import { chainKeyState, doctor, keyState } from "../dist/status.js";
@@ -35,26 +35,37 @@ const OTHER_APP_KEY = toHex(ed25519.getPublicKey(fromHex("52".repeat(32), 32)));
 /** What the chain's client says a server key signs for `name` under `appKey`: here, thirty-two bytes of both. */
 const messageOf = (name, appKey) => createHash("sha256").update(`serves ${name} under ${appKey.replace(/^0x/, "")}`).digest("hex");
 
+/** The hash the played chain names an icon's blob by. */
+const blobHash = (bytes) => `0x${createHash("sha256").update(bytes).digest("hex")}`;
+
 /**
  * A chain reached, played: `names` holds what the chain says of each name — its owner (hex), and its app, null where
- * it carries none: the key its manifest names for its documents (null: none) and the server keys its document names —,
- * changed by the test; `down` makes the network stop answering. Only reads: no relay session, no mailbox.
+ * it carries none: the key its manifest names for its documents (null: none), the server keys its document names and
+ * what it says of itself (`says`: its names, its descriptions, its icon's bytes; "Access keys" and nothing more
+ * unless told) —, changed by the test; `down` makes the network stop answering, `iconDown` only a read that would
+ * bring the icon to an asker that holds the manifest. Only reads: no relay session, no mailbox. A blob is brought
+ * where the asker does not hold it, as the client's task brings one.
  */
 function played() {
   const names = new Map();
-  const chain = { names, down: false, reads: 0, asked: [] };
-  const opened = (name) => {
+  const chain = { names, down: false, iconDown: false, reads: 0, asked: [] };
+  const opened = (name, holds = {}) => {
     const held = names.get(name);
     const none = { height: 9, slot: 5_000, today: 0, grace: 7, app: null, manifest: null, blobs: [], documents: [], said: null };
     if (held === undefined) return { ...none, record: null };
     const record = { owner: `0x${held.owner}`, version: 1, issued: "1" };
     if (held.app === null) return { ...none, record };
+    const says = held.app.says ?? {};
+    const icon = says.icon === undefined ? null : { hash: blobHash(says.icon), size: says.icon.length };
+    const brought = icon !== null && !(holds.blobs ?? []).includes(icon.hash);
+    if (brought && chain.iconDown && holds.manifest !== undefined) throw new Refused("no_answer", "no relay answered at wss://203.0.113.9:30335/");
     return {
       ...none, record, app: { package: `0x${"cd".repeat(32)}`, size: "1", paid: 30, class: 0 },
       manifest: {
-        bytes: `0x${Buffer.from(`${name} ${held.app.key}`).toString("hex")}`, app_key: held.app.key === null ? null : `0x${held.app.key}`, icon: null,
-        entry: { chat: {} }, name: { en: "Access keys" },
+        bytes: `0x${Buffer.from(`${name} ${held.app.key}`).toString("hex")}`, app_key: held.app.key === null ? null : `0x${held.app.key}`, icon,
+        entry: { chat: {} }, name: says.name ?? { en: "Access keys" }, description: says.description ?? {},
       },
+      blobs: brought ? [{ kind: "icon", hash: icon.hash, bytes: Buffer.from(says.icon).toString("base64") }] : [],
       said: {
         servers: held.app.servers.length === 0 ? null : { keys: held.app.servers.map((key) => `0x${key}`), category: 0 },
         access: { owner: `0x${held.owner}`, public: true, members: [] }, silent: [],
@@ -68,12 +79,14 @@ function played() {
         if (chain.down) throw new Refused("no_answer", "no relay answered at wss://203.0.113.9:30335/");
         chain.reads++;
         chain.asked.push({ name, holds: options.holds });
-        return opened(name);
+        return opened(name, options.holds);
       },
     }),
   };
-  /** The owner's app of `name`, its documents naming `servers`. */
-  chain.app = (name, servers = [], over = {}) => names.set(name, { owner: OWNER, app: { key: APP_KEY, servers }, ...over });
+  /** The owner's app of `name`, its documents naming `servers`; what it said of itself before is kept. */
+  chain.app = (name, servers = [], over = {}) => names.set(name, { owner: OWNER, app: { key: APP_KEY, servers, says: names.get(name)?.app?.says }, ...over });
+  /** What the app of `name` says of itself: its owner's words, given in Saltix. */
+  chain.says = (name, says) => { names.get(name).app.says = says; };
   return chain;
 }
 
@@ -250,6 +263,115 @@ test("the command's fields make the offer with the key's word; the app's documen
   chain.app("access", [next.key]);
   assert.equal(await rotated.done, 0);
   assert.equal(AppKey.parse(readFileSync(join(dir, "app.key"), "utf8")).publicKey, next.key);
+});
+
+/** What an owner said of the app in Saltix: two names, a description, an icon. */
+const SAYS = {
+  name: { en: "Tide tables", ru: "Таблицы приливов" },
+  description: { en: "High and low water, by harbour." },
+  icon: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]),
+};
+/** A project as `grain init` writes one where no name is given: the slug for its English name, and no more words. */
+const TEMPLATE = { slug: "access", version: 1, name: { en: "access" }, description: {}, icon: "0".repeat(64), entry: { chat: {} }, permissions: 1 };
+const manifestOf = (dir) => JSON.parse(readFileSync(join(dir, "grain.json"), "utf8"));
+
+/** `pair` run to its end in `dir` over an app whose documents come to name the key. */
+async function paired(dir, chain, over = {}) {
+  const { lines, done } = run(dir, chain, { ...FIELDS, ...over });
+  const offer = parseOfferLink(await linkIn(lines));
+  chain.app("access", [offer.key]);
+  assert.equal(await done, 0, lines.join("\n"));
+  return lines;
+}
+
+test("once paired, a project takes its app's own words where it has none: the names, the description and the icon its owner gave it in Saltix", async () => {
+  const chain = played();
+  chain.app("access");
+  chain.says("access", SAYS);
+  const dir = project(TEMPLATE);
+  const lines = await paired(dir, chain);
+
+  // The manifest says of the app what its owner said, and nothing else of it changed.
+  assert.deepEqual(manifestOf(dir), { ...TEMPLATE, name: SAYS.name, description: SAYS.description, icon: iconHash(SAYS.icon) });
+  assert.deepEqual(new Uint8Array(readFileSync(join(dir, "icon.png"))), SAYS.icon, "the icon's bytes as the app's keepers hold them");
+  assert.ok(lines.includes("grain.json takes @access's own words, as its owner gave them in Saltix — its name, description and icon (icon.png): " +
+    "a version changes them only where you change them here."), lines.join("\n"));
+  assert.ok(lines.indexOf("Next: grain doctor says what is left.") > lines.findIndex((l) => l.startsWith("grain.json takes")), "said before the next step");
+  // The icon was asked for by a read of its own, the icon left out of what the project holds; the reads before
+  // brought it once and held it after.
+  const icon = blobHash(SAYS.icon);
+  const last = chain.asked.at(-1);
+  assert.ok(last.holds.manifest !== undefined && !(last.holds.blobs ?? []).includes(icon), "the icon is asked for");
+  assert.ok(chain.asked.slice(1, -1).every((read) => (read.holds.blobs ?? []).includes(icon)), "and fetched for no other read once held");
+  // The log says that words were taken, and how many — never what they say.
+  const step = logOf(dir).find((l) => l.step === "own_words");
+  assert.deepEqual({ outcome: step.outcome, taken: step.taken, kept: step.kept, icon: step.icon }, { outcome: "ok", taken: 3, kept: 0, icon: 1 });
+  for (const line of logOf(dir)) {
+    for (const value of Object.values(line)) assert.ok(!/Tide|приливов|harbour/i.test(String(value)), JSON.stringify(line));
+  }
+});
+
+test("a project keeps the words it has of its own, and is told where the app says otherwise; an icon file it has is never written over", async () => {
+  // A name and a description of the developer's own: left as they are, and said, since a version would change the app's.
+  const chain = played();
+  chain.app("access");
+  chain.says("access", SAYS);
+  const own = { ...TEMPLATE, name: { en: "Harbour clock" }, description: { en: "Mine." } };
+  const dir = project(own);
+  const lines = await paired(dir, chain);
+  assert.deepEqual(manifestOf(dir), { ...own, icon: iconHash(SAYS.icon) }, "its own words stand; the icon it had none of is the app's");
+  assert.ok(lines.includes("grain.json takes @access's own words, as its owner gave them in Saltix — its icon (icon.png): " +
+    "a version changes it only where you change it here."), lines.join("\n"));
+  assert.ok(lines.includes("grain.json says otherwise of the app than its owner did in Saltix — its name and description: the next version would change them, " +
+    "and its owner is told so before confirming it (grain doctor shows both)."), lines.join("\n"));
+  const step = logOf(dir).find((l) => l.step === "own_words");
+  assert.deepEqual({ taken: step.taken, kept: step.kept, icon: step.icon }, { taken: 1, kept: 2, icon: 1 });
+
+  // An icon file of the project's own stays, whatever grain.json says of it: nothing is read for it, nothing written.
+  const second = played();
+  second.app("access");
+  second.says("access", SAYS);
+  const withIcon = project(TEMPLATE);
+  writeFileSync(join(withIcon, "icon.png"), "the developer's own picture");
+  const said = await paired(withIcon, second);
+  assert.equal(readFileSync(join(withIcon, "icon.png"), "utf8"), "the developer's own picture");
+  assert.deepEqual(manifestOf(withIcon), { ...TEMPLATE, name: SAYS.name, description: SAYS.description });
+  assert.ok(said.some((l) => l.includes("— its name and description: a version changes them")), said.join("\n"));
+  assert.ok(second.asked.slice(1).every((read) => (read.holds.blobs ?? []).includes(blobHash(SAYS.icon))), "the icon is fetched for no read of its own");
+
+  // The same words on both sides: nothing to take, nothing said, no step in the log.
+  const same = played();
+  same.app("access");
+  const agreeing = project({ ...TEMPLATE, name: { en: "Access keys" } });
+  const quiet = await paired(agreeing, same);
+  assert.ok(!quiet.some((l) => /own words|says otherwise/.test(l)), quiet.join("\n"));
+  assert.deepEqual(manifestOf(agreeing), { ...TEMPLATE, name: { en: "Access keys" } });
+  assert.equal(logOf(agreeing).find((l) => l.step === "own_words"), undefined);
+
+  // A manifest in the registry's signed form is not the chain's to rewrite.
+  const signedForm = played();
+  signedForm.app("access");
+  signedForm.says("access", SAYS);
+  const signedDir = project({ manifest: TEMPLATE, signature: "00" });
+  await paired(signedDir, signedForm, { app: "access" });
+  assert.deepEqual(manifestOf(signedDir), { manifest: TEMPLATE, signature: "00" });
+  assert.ok(!existsSync(join(signedDir, "icon.png")));
+});
+
+test("words that cannot be read end no pairing: the key is paired, and the project is told to ask grain doctor", async () => {
+  const chain = played();
+  chain.app("access");
+  chain.says("access", SAYS);
+  chain.iconDown = true;
+  const dir = project(TEMPLATE);
+  const lines = await paired(dir, chain);
+  assert.ok(existsSync(join(dir, "app.key")) && existsSync(join(dir, "app.json")), "paired all the same");
+  assert.deepEqual(manifestOf(dir), TEMPLATE, "nothing is taken by halves");
+  assert.ok(!existsSync(join(dir, "icon.png")));
+  const told = lines.find((l) => l.startsWith("What @access says of itself was not taken into grain.json"));
+  assert.ok(told !== undefined && told.endsWith("grain doctor shows what a version would change of it."), lines.join("\n"));
+  assert.doesNotMatch(told, /203\.0\.113\.9|wss:/, "no relay is named by its address");
+  assert.equal(logOf(dir).find((l) => l.step === "own_words").outcome, "failed");
 });
 
 test("the fields fall back: the project's app.json, the offer shown, grain.json's slug with the owner from the name's record; an app is paired once it exists", async () => {

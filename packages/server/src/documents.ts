@@ -5,7 +5,7 @@
 // with a key that never leaves its caller — and brings it through the relay that reads. It holds no rule of the chain.
 import { ed25519 } from "@noble/curves/ed25519";
 import { Refused, type AppHolds, type AppSaid, type DocumentForm, type Hex, type OpenedApp } from "@salarium/client";
-import { toHex } from "./bytes.js";
+import { fromBase64, toHex } from "./bytes.js";
 import type { Reached } from "./chain.js";
 import type { NameRecord } from "./pairing.js";
 
@@ -100,13 +100,27 @@ export async function standingOf(
 /** A name as whoever pairs a server with its app, or proposes its next package, reads it: its record — who holds
  *  it, whether it carries an app, the server keys the app's document names; null where nobody holds the name —,
  *  the package it carries (64 hex; null where it carries no app), the key that signs the app's documents (null
- *  where the name carries no app, or its package names none), and what the read left its reader to hand its next
- *  one. */
+ *  where the name carries no app, or its package names none), what the app says of itself, and what the read left
+ *  its reader to hand its next one. */
 export interface NamedApp {
   record: NameRecord | null;
   package: string | null;
   appKey: string | null;
+  /** What the app says of itself, as the manifest its name carries has it; null where the name carries no app. */
+  words: AppOwnWords | null;
   holds: AppHolds;
+}
+
+/**
+ * What an app says of itself in its manifest (54-apps §4.1): its names and descriptions by language, and the
+ * hash of its icon's blob (64 hex; null where it has none). What a project takes for its own words once it is
+ * paired with an app its owner made in Saltix, so that a version from the computer changes them only where its
+ * developer did.
+ */
+export interface AppOwnWords {
+  name: Record<string, string>;
+  description: Record<string, string>;
+  icon: string | null;
 }
 
 /**
@@ -123,8 +137,28 @@ export async function namedApp(reached: Reached, name: string, holds: AppHolds =
     record: held === null ? null : { owner: bare(held.owner), carries, servers: carries ? (opened.said?.servers?.keys ?? []).map(bare) : [] },
     package: carries ? bare(opened.app!.package) : null,
     appKey: !carries || opened.manifest!.app_key === null ? null : bare(opened.manifest!.app_key),
+    words: carries ? ownWords(opened.manifest!) : null,
     holds: heldOf(opened, before),
   };
+}
+
+const ownWords = (manifest: NonNullable<OpenedApp["manifest"]>): AppOwnWords => ({
+  name: { ...manifest.name },
+  description: { ...manifest.description },
+  icon: manifest.icon === null ? null : bare(manifest.icon.hash),
+});
+
+/**
+ * The bytes of the icon the app `name` carries, by its blob's hash `icon` (`AppOwnWords.icon`): the PNG as the app's
+ * keepers hold it, which the chain's own client held to that hash as it read it. For a project that takes its
+ * app's icon for its own file. `holds` is what the asker holds of the app, the icon left out of it so that this
+ * read brings it. Null where the app names another icon now, or none: its words were read before it changed.
+ */
+export async function carriedIcon(reached: Reached, name: string, icon: string, holds: AppHolds = {}): Promise<Uint8Array | null> {
+  const asked = bare(icon);
+  const { opened } = await openedHolding(reached, name, { ...holds, blobs: (holds.blobs ?? []).filter((hash) => bare(hash) !== asked) });
+  const blob = opened.blobs.find((each) => each.kind === "icon" && bare(each.hash) === asked);
+  return blob === undefined ? null : fromBase64(blob.bytes);
 }
 
 /**

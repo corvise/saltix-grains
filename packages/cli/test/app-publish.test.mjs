@@ -14,8 +14,8 @@ import { keyOf, readAddress } from "@salarium/client";
 import { AppKey, CHAIN, DocumentRefused, ROLES, chainModule, madePackage } from "@saltix/grain-server";
 import { UsageError } from "../dist/args.js";
 import {
-  KEEPING_SOON_DAYS, accessSaid, appNameOf, lintApp, publishedFindings, readAppProject, recordInManifest, saltOfWei, serversSaid, signingOf, wordsFor,
-  wordsWith,
+  KEEPING_SOON_DAYS, accessSaid, appNameOf, lintApp, ownWordsChanged, publishedFindings, readAppProject, recordInManifest, saltOfWei, serversSaid,
+  signingOf, wordsFor, wordsWith,
 } from "../dist/app-publish.js";
 import { makeBundle } from "../dist/bundle.js";
 import { chainKeyState } from "../dist/status.js";
@@ -562,4 +562,42 @@ test("who sets a name's record is read off the chain: a key file named or the na
     assert.equal(who.server.next, "grain pair --app notes2026 --relay x --new");
     assert.ok(!who.server.why.includes(Buffer.from(serverSecret).toString("hex")), "a key's secret is in no word");
   }
+});
+
+test("doctor says what the next version would change of what an app says of itself, and calls a name left as the template's a thing to fix", () => {
+  const icon = `0x${"ab".repeat(32)}`;
+  /** The package a project makes, by its blobs: with the icon `hash` names, or none. */
+  const made = (hash) => ({ blobs: [{ kind: "manifest", hash: `0x${"01".repeat(32)}`, size: 200 }, ...(hash === null ? [] : [{ kind: "icon", hash, size: 900 }])] });
+  /** What its owner said of the app in Saltix. */
+  const own = { name: { en: "Tide tables", ru: "Таблицы приливов" }, description: { en: "High and low water." }, icon: "ab".repeat(32) };
+  const says = (name, description = own.description) => ({ name: "tides", words: { name, description, entry: { chat: {} } } });
+
+  // A name that carries no app has no words to hold a version to; the same words, in any order, change nothing.
+  assert.equal(ownWordsChanged(says({ en: "tides" }), made(null), null), null);
+  assert.equal(ownWordsChanged(says({ ru: "Таблицы приливов", en: "Tide tables" }), made(icon), own), null);
+  assert.equal(ownWordsChanged(says(own.name), made(icon.toUpperCase().replace("0X", "0x")), own), null, "a hash is the same in either case");
+
+  // The slug for a name is what grain init wrote: the version would rename the owner's app, and that is to fix first.
+  const template = ownWordsChanged(says({ en: "tides" }, {}), made(null), own);
+  assert.deepEqual(template, {
+    ok: false, what: "words",
+    detail: 'grain.json still names the app by its slug, and its owner named it "Tide tables" in Saltix: the next version would rename it (and change its description and icon)',
+    next: 'set "name" in grain.json to the app\'s own, {"en":"Tide tables","ru":"Таблицы приливов"}, or to the name you mean; then grain doctor',
+  });
+  assert.equal(ownWordsChanged(says({ en: "tides" }), made(icon), own).detail,
+    'grain.json still names the app by its slug, and its owner named it "Tide tables" in Saltix: the next version would rename it');
+
+  // Words a developer means are said as what the version does, each by its kind: the owner is told the same.
+  assert.deepEqual(ownWordsChanged(says({ en: "Harbour clock" }), made(icon), own), {
+    ok: true, what: "words",
+    detail: 'the next version changes what the app says of itself — its name ("Tide tables" becomes "Harbour clock") —, and its owner is told so before confirming it',
+  });
+  assert.match(ownWordsChanged(says(own.name, { en: "Another." }), made(icon), own).detail, /— its description —/);
+  assert.match(ownWordsChanged(says(own.name), made(`0x${"cd".repeat(32)}`), own).detail, /— its icon —/);
+  assert.match(ownWordsChanged(says(own.name), made(null), own).detail, /— its icon \(this project has none: the app would lose its own\) —/);
+  assert.match(ownWordsChanged(says(own.name), made(icon), { ...own, icon: null }).detail, /— its icon —/, "an icon where the app had none");
+  assert.match(ownWordsChanged(says({ en: "Harbour clock" }, {}), made(null), own).detail,
+    /— its name \("Tide tables" becomes "Harbour clock"\), its description, its icon \(this project has none: the app would lose its own\) —/);
+  // An app whose owner named it by its slug is not renamed by a project that says the same.
+  assert.equal(ownWordsChanged(says({ en: "tides" }, {}), made(null), { name: { en: "tides" }, description: {}, icon: null }), null);
 });

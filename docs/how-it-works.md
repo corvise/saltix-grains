@@ -139,7 +139,9 @@ are an app's program: its server is paired today, and its chat's part of the net
      phone's camera, or **My apps → Pair a server**), checks that Saltix shows the same code, keeps **Add this
      server** and confirms; `grain pair` watches the app's documents and writes `app.key` and `app.json` once they
      name the key (the offer renews itself while nobody scans). No key is copied at all, and nothing is asked of the
-     owner but the scan. `npx grain doctor` names what is left.
+     owner but the scan. Paired, the project takes the app's own words where it has none — `grain.json`'s name and
+     description, and `icon.png` —, as its owner gave them in Saltix: a version changes them only where you do.
+     `npx grain doctor` names what is left, and what the next version would change of those words.
    - **An app is paired once it exists**: while its name carries none, `grain pair` says so and makes no key. The app
      is created in Saltix (My apps → New app), or by `npx grain publish` from its project.
    - **An app's chat is being moved onto the network**: until it has, a paired server answers nobody there, and the

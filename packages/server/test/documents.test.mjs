@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { ed25519 } from "@noble/curves/ed25519";
 import { Refused } from "@salarium/client";
 import {
-  ACCESS, DOCUMENT_KINDS, DocumentRefused, SERVER_KEYS, appChain, bringDocument, namedApp, nextCount, putDocument, serverWord, standingOf, toHex,
+  ACCESS, DOCUMENT_KINDS, DocumentRefused, SERVER_KEYS, appChain, bringDocument, carriedIcon, namedApp, nextCount, putDocument, serverWord, standingOf, toHex,
 } from "../dist/index.js";
 
 const APP = new Uint8Array(32).fill(0x41);
@@ -212,16 +212,51 @@ test("the documents a publisher carries are read by the chain's client, every ki
   }
 });
 
+test("what an app says of itself comes with its name's read, and its icon's bytes by a read that leaves the icon out of what the asker holds", async () => {
+  const OWNER = "0b".repeat(20);
+  const ICON = `0x${"1c".repeat(32)}`;
+  const BUNDLE = `0x${"a2".repeat(32)}`;
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 7, 7]);
+  const manifest = {
+    bytes: "0x0102", app_key: `0x${APP_KEY}`, icon: { hash: ICON, size: png.length },
+    name: { en: "Tide tables", ru: "Таблицы приливов" }, description: { en: "High and low water." },
+    entry: { sealed: { bundle: { hash: BUNDLE, size: 172 }, start: "index.html", connect: [], content: null } },
+  };
+  const blobs = [{ kind: "bundle", hash: BUNDLE, bytes: "" }, { kind: "icon", hash: ICON, bytes: Buffer.from(png).toString("base64") }];
+  const app = reached({ app: { record: { owner: `0x${OWNER}` }, manifest, blobs } });
+  const read = await namedApp(app.reached, "notes2026");
+  // Its names and descriptions as the manifest has them, its icon by its blob's hash — the reader's own copy.
+  assert.deepEqual(read.words, { name: manifest.name, description: manifest.description, icon: "1c".repeat(32) });
+  read.words.name.en = "changed by its reader";
+  assert.equal(manifest.name.en, "Tide tables");
+  assert.deepEqual(read.holds.blobs, [ICON, BUNDLE]);
+
+  // The icon's bytes: asked with the icon left out of what is held — the bundle stays held, and is not fetched —,
+  // by its hash in either case.
+  assert.deepEqual(await carriedIcon(app.reached, "notes2026", "1C".repeat(32), read.holds), png);
+  assert.deepEqual(app.asked.tasks.at(-1).options.holds, { ...read.holds, blobs: [BUNDLE] });
+  assert.deepEqual(await carriedIcon(app.reached, "notes2026", ICON), png, "with nothing held");
+  // The app names another icon now, or the name carries no app: its words were read before it changed.
+  const other = `0x${"2d".repeat(32)}`;
+  const moved = reached({ app: { record: { owner: `0x${OWNER}` }, manifest: { ...manifest, icon: { hash: other, size: 3 } }, blobs: [{ kind: "icon", hash: other, bytes: "AAAA" }] } });
+  assert.equal(await carriedIcon(moved.reached, "notes2026", ICON, read.holds), null);
+  const gone = reached({ app: { record: null, app: null, manifest: null, blobs: [], documents: [], said: null } });
+  assert.equal(await carriedIcon(gone.reached, "notes2026", ICON), null);
+  // An app with no icon and no description says so.
+  const plain = reached({ app: { record: { owner: `0x${OWNER}` }, manifest: { bytes: "0x0102", app_key: null, icon: null, name: { en: "Notes" }, description: {}, entry: { chat: {} } }, blobs: [] } });
+  assert.deepEqual((await namedApp(plain.reached, "notes2026")).words, { name: { en: "Notes" }, description: {}, icon: null });
+});
+
 test("a name as whoever pairs a server reads it: nobody's, its holder's with no app, or its app's key and the server keys its document names", async () => {
   const OWNER = "0b".repeat(20);
   const KEY = "c3".repeat(32);
   // Nobody holds the name: no record, and nothing to hand a next read.
   const free = reached({ app: { record: null, app: null, manifest: null, blobs: [], documents: [], said: null } });
-  assert.deepEqual(await namedApp(free.reached, "notes2026"), { record: null, package: null, appKey: null, holds: {} });
+  assert.deepEqual(await namedApp(free.reached, "notes2026"), { record: null, package: null, appKey: null, words: null, holds: {} });
   assert.deepEqual(free.asked.tasks, [{ name: "notes2026", options: { kinds: [SERVER_KEYS, ACCESS], holds: {} } }]);
   // Held, with no app under it: its holder is known all the same — an offer for it is refused by whose it is.
   const empty = reached({ app: { record: { owner: `0x${OWNER.toUpperCase()}` }, app: null, manifest: null, blobs: [], documents: [], said: null } });
-  assert.deepEqual(await namedApp(empty.reached, "notes2026"), { record: { owner: OWNER, carries: false, servers: [] }, package: null, appKey: null, holds: {} });
+  assert.deepEqual(await namedApp(empty.reached, "notes2026"), { record: { owner: OWNER, carries: false, servers: [] }, package: null, appKey: null, words: null, holds: {} });
   // An app: the key its manifest names, and the keys its document of server keys names by the client's one reading;
   // what the read left is handed to the next.
   const said = { servers: { keys: [`0x${KEY}`], category: 0 }, access: { owner: `0x${OWNER}`, public: true, members: [] }, silent: [] };

@@ -25,12 +25,14 @@ import QRCode from "qrcode";
 import type { AppHolds } from "@salarium/client";
 import {
   APP_JSON_FILE, APP_KEY_FILE, AppKey, ID_BYTES, MAX_PAIR_NAME, type NamedApp, type NetworkName, type PairTarget, type PairingOffer, PairingError,
-  type Reached, decodeOffer, encodeAddress, encodeOffer, fileAppHolds, fromHex, handleProblem, judgeSlug, keyFingerprint, makeOffer, namedApp,
-  offerCodeText, offerLink, offerWordHolds, pairTarget, reachedNetwork, refusedChar, registeredKeyStatus, serverWord, targetOwner, toHex, updateAdvice,
+  type Reached, carriedIcon, decodeOffer, encodeAddress, encodeOffer, fileAppHolds, fromHex, handleProblem, judgeSlug, keyFingerprint, makeOffer,
+  namedApp, offerCodeText, offerLink, offerWordHolds, pairTarget, reachedNetwork, refusedChar, registeredKeyStatus, serverWord, targetOwner, toHex,
+  updateAdvice,
 } from "@saltix/grain-server";
 import { chainWords } from "./reach.js";
 import { UsageError } from "./args.js";
-import { type DevLog, GRAIN_DIR, grainDir } from "./devlog.js";
+import { type DevLog, GRAIN_DIR, grainDir, reasonOf } from "./devlog.js";
+import { ICON_FILE, MANIFEST_FILE, type OwnWord, takeAppWords } from "./project.js";
 import { Waiting, elapsed } from "./wait.js";
 
 /** Where a key not paired yet waits, owner-only. */
@@ -446,7 +448,7 @@ export async function pair(o: PairOptions): Promise<number> {
   }
   const key = toHex(ed25519.getPublicKey(secret));
   // Named already (a wait cut short): nothing to show.
-  if (judgeSlug({ key, owner: ownerId }, record) === "paired_already") return finished(o, dir, network, genesis, target, secret, out);
+  if (judgeSlug({ key, owner: ownerId }, record) === "paired_already") return finished(o, dir, network, genesis, target, secret, out, read);
 
   // The offer: shown again while it has time to live, says the same and its word is of the key that signs the app's
   // documents now; else a new one.
@@ -530,7 +532,7 @@ export async function pair(o: PairOptions): Promise<number> {
     const verdict_ = judgeSlug({ key, owner: ownerId }, current.record);
     if (verdict_ === "paired_already") {
       waiting.done();
-      return finished(o, dir, network, genesis, target, secret, out);
+      return finished(o, dir, network, genesis, target, secret, out, current);
     }
     if (verdict_ === "another_account" || verdict_ === "no_app" || current.appKey === null) {
       waiting.done();
@@ -560,11 +562,46 @@ export async function pair(o: PairOptions): Promise<number> {
   }
 }
 
-function finished(o: PairOptions, dir: string, network: NetworkName, genesis: string, target: PairTarget, secret: Uint8Array, out: (line: string) => void): number {
+/** `named` — the name's read that showed the key named — is what the app says of itself now: the project takes it. */
+async function finished(
+  o: PairOptions, dir: string, network: NetworkName, genesis: string, target: PairTarget, secret: Uint8Array, out: (line: string) => void, named: NamedApp,
+): Promise<number> {
   const app = finishPairing(dir, network, genesis, target, secret);
   o.log.step("paired", "ok");
   out(`Paired: key ${app.fingerprint} is named for @${target.slug} (owner ${target.owner}) on ${network}.`);
   out(`app.key (owner-only) and app.json are written; .gitignore keeps the keys and ${GRAIN_DIR}/ out of git.`);
+  await ownWords(o, dir, target.slug, named, out);
   out("Next: grain doctor says what is left.");
   return 0;
+}
+
+/** "its name", "its name and icon", "its name, description and icon". */
+const listed = (words: readonly OwnWord[]): string =>
+  words.length < 2 ? `its ${words.join("")}` : `its ${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+
+/**
+ * A project just paired takes its app's own words where it has none (`takeAppWords`): the app is its owner's, made
+ * in their Saltix, and a version from this computer says of it what its owner said unless its developer says
+ * otherwise. Said in a line; the log holds which words, never what they say. A read that fails takes nothing and
+ * ends no pairing: `grain doctor` shows what a version would change.
+ */
+async function ownWords(o: PairOptions, dir: string, slug: string, named: NamedApp, out: (line: string) => void): Promise<void> {
+  if (named.words === null) return;
+  try {
+    const { taken, kept } = await takeAppWords(join(dir, MANIFEST_FILE), named.words, (icon) => carriedIcon(o.reached, slug, icon, named.holds));
+    const them = (words: readonly OwnWord[]): string => words.length === 1 ? "it" : "them";
+    if (taken.length > 0) {
+      out(`${MANIFEST_FILE} takes @${slug}'s own words, as its owner gave them in Saltix — ${listed(taken)}${taken.includes("icon") ? ` (${ICON_FILE})` : ""}: ` +
+        `a version changes ${them(taken)} only where you change ${them(taken)} here.`);
+    }
+    if (kept.length > 0) {
+      out(`${MANIFEST_FILE} says otherwise of the app than its owner did in Saltix — ${listed(kept)}: the next version would change ${them(kept)}, ` +
+        "and its owner is told so before confirming it (grain doctor shows both).");
+    }
+    // Nothing taken and nothing kept apart is no step: the project and the app say the same.
+    if (taken.length + kept.length > 0) o.log.step("own_words", "ok", undefined, { taken: taken.length, kept: kept.length, icon: taken.includes("icon") ? 1 : 0 });
+  } catch (e) {
+    o.log.step("own_words", "failed", reasonOf(e));
+    out(`What @${slug} says of itself was not taken into ${MANIFEST_FILE} (${chainWords(e).message}): grain doctor shows what a version would change of it.`);
+  }
 }

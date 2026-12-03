@@ -182,6 +182,15 @@ What the SDK decided, and why, where a choice was made; the newest first. A chan
   - **One proven read answers a pairing** (`namedApp`): who holds the name, whether it carries an app, the app's
     key, the server keys its document names. `standingOf` could not serve: it refuses a name with no app, and a
     server's offer is refused by *which* of nobody's, another's and the owner's-with-none it is.
+  - **A project paired takes its app's own words where it has none** (`namedApp`'s `words`, `carriedIcon`;
+    `project.ts`'s `takeAppWords`, called by `pair.ts`'s `finished`): `grain init` writes the slug for the English
+    name, no description and no icon, and a version says of the app what `grain.json` says — so the first one from
+    a computer renamed an app its owner had named in Saltix. Word by word: what the project still has of the
+    template's is the app's own from then on, what its developer wrote stays, an `icon.png` there is never written
+    over. The icon's bytes are asked for by a read that leaves the icon out of what the project holds, since the
+    reads before held it; a failed read takes nothing. Whether a version changes those words afterwards is
+    `grain doctor`'s to say (`ownWordsChanged`: an icon is told from another by the hash of the package's own
+    blob), never the pairing's to decide again.
   - **The word is of one app key**, so the watch makes a new offer when the app's key changes — its owner published
     it from another device —, and an offer kept from an earlier run is shown again only while its word still holds.
   - **A refusal makes no key**: the name is judged before `.grain/pair.key` is written. Version 2 made the key
