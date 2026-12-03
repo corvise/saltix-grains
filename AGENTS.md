@@ -72,14 +72,16 @@ about servers, keys and pairing is for an app with a program.
 
 ## Start here: Saltix's brief, or the pairing command
 
-Saltix offers **Copy brief for a coding agent** on each app's page: the app's name, slug, form, network and owner and
-these steps, in English, with a line saying which language to answer the person in, and never a key
-([the brief](docs/first-app.md#building-with-a-coding-agent)). Beside it is the **pairing command**,
+Saltix offers **Copy a prompt for an agent** beside each app's pairing command: the app's name, its name on the
+network, its form, its network and these steps, in English, with a line saying which language to answer the person in,
+and never a key ([the brief](docs/first-app.md#building-with-a-coding-agent)). The **pairing command** is
 `grain pair --app <slug> --owner <address> --genesis <16 hex>` (Saltix 24-app-studio
-[§3a](docs/protocol/app-studio.md#3a-pairing-a-server-by-qr-code)): three public facts, which the registry holds for
+[§3a](docs/protocol/app-studio.md#3a-pairing-a-server-by-qr-code)): three public facts, which the chain holds for
 every app, and nothing else. A string that starts with `salarium-app:1:` is a **developer key** made before pairing
-([§3](docs/protocol/app-studio.md#3-the-developer-key), retired: step 4). Whichever you were given, an app is waiting
-for you:
+([§3](docs/protocol/app-studio.md#3-the-developer-key), retired: step 5). Whichever you were given, an app is waiting
+for you — one its owner made in Saltix, whose account's key never leaves their phone: **this computer proposes, the
+owner confirms**. Twice you show the person a QR code and wait: to pair this computer (step 3), and for each version
+you publish (step 4).
 
 1. **Read [docs/how-it-works.md](docs/how-it-works.md)**, then come back. Whether the app needs a program at all is
    its table [Do I need a server?](docs/how-it-works.md#do-i-need-a-server), in short:
@@ -92,8 +94,9 @@ for you:
 
 2. **Get the SDK and make the app's own project beside it**:
    `git clone https://github.com/corvise/saltix-grains.git && cd saltix-grains && npm install && npm run build`, then
-   `npx grain init ../<slug> --chat --slug <slug>` (a page: without `--chat`) and `cd ../<slug> && npm install`, which
-   links the SDK and the `grain` command from the checkout (the SDK is not on npm yet).
+   `npx grain init ../<slug> --slug <slug>` — a page, which is what the network holds today (a chat, built and
+   tested on this computer until its move: `--chat`) — and `cd ../<slug> && npm install`, which links the SDK and
+   the `grain` command from the checkout (the SDK is not on npm yet).
 3. **Pair it, every session from `grain status`** (Saltix 24-app-studio
    [§3a](docs/protocol/app-studio.md#3a-pairing-a-server-by-qr-code)). `npx grain status`: `paired`, go on (a page
    alone that a key file of this computer's own publishes says `not_needed`:
@@ -112,7 +115,17 @@ for you:
    it. **Never ask the person to paste, type or send a key.** **Never ask the person for a key, a token or an
    address they did not give you**: the command on the app's page holds everything the computer needs; when a field is
    missing, say which and where it is.
-4. **A developer key made in Saltix is retired.** Saltix makes no new ones (24-app-studio §3, 2026-10-28): a host
+4. **Build the page, and publish each version by its owner's confirmation**
+   ([how it goes](docs/how-it-works.md#publish-from-a-computer-confirm-in-saltix)). `npx grain dev` shows the page as
+   Saltix frames it and `npx grain lint` says what would stop it. Then `npx grain publish`, in the background (or
+   `--no-wait`, which shows the code and exits 75): it makes the package and shows a QR code — the terminal's, or
+   `.grain/publish.html`. **Show the person the code and wait**: they scan it with Saltix, read what the version
+   changes and what its keeping costs, and confirm; the command then brings the files to the network by itself and
+   says `published`, and the app opens in their Saltix by its name. It shows a new code every 30 minutes while
+   nobody confirms, and a later run goes on from the chain. **Nothing is paid from this computer**, and no key of
+   the owner's account is ever on it: never ask for one "to publish faster" — a key file (`--key`) signs only for an
+   app that key's own account holds, on a test network with no phone.
+5. **A developer key made in Saltix is retired.** Saltix makes no new ones (24-app-studio §3, 2026-10-28): a host
    where no command runs is where the program's own first start runs `grain pair` once, its console showing the QR code
    as any terminal does. What is retired is the key a person copied out of Saltix, not the file a server runs with:
    `grain pair` writes `app.key`, and so does `grain app-key make` on a test network with no phone, for a server key
@@ -126,15 +139,16 @@ for you:
    it to `app.key` with `(umask 077 && cat > app.key)` without repeating it, and once the app runs ask the person to
    pair this project instead (`grain pair --new`, then **Replace the other servers**) and to remove the old key in
    Saltix (the app's page, **Servers**; a Saltix from before: a long press on the app, then Program, **Replace key**).
-5. **One app, one key, one program.** The key is this app's alone and runs one program: the app's own project. Never
+6. **One app, one key, one program.** The key is this app's alone and runs one program: the app's own project. Never
    run the SDK's example (`npm run example`) or any other program with the key of an app that already has a program,
    and never reuse another app's key or slug: two programs on one key both answer in its chat. The example is an app of
    its own.
-6. **Keep keys out of git.** `grain pair` and `grain init` write a `.gitignore` that names `app.key`, every `*.key` and
+7. **Keep keys out of git.** `grain pair` and `grain init` write a `.gitignore` that names `app.key`, every `*.key` and
    `.grain/`; before the first commit, see that `git status` shows no key file.
-7. **Run it**: `npm start` in the project logs `{"event":"ready",…}`; in Saltix the app's home (tap the app in My apps)
-   shows its command **Say hello**, and the answer is a card marked "from <slug>, verified". Then ask the person what the
-   app should do. [docs/agents/app.md](docs/agents/app.md) is the whole path from there, and
+8. **A program, where the app needs one**: `npm start` in the project logs `{"event":"ready",…}`. An app's chat is
+   being moved onto the network: until it has, a paired server answers nobody there, so build the chat, test it on
+   this computer (`npm test`) and say so to the person — the page is what opens in their Saltix today. Then ask the
+   person what the app should do. [docs/agents/app.md](docs/agents/app.md) is the whole path from there, and
    [the lifecycle](docs/how-it-works.md#the-lifecycle-as-one-checklist) every step to a published app: one app per
    project, pair, build, the standards, the simulator, publish, run the program, updates and key rotation.
 

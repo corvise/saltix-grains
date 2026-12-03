@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- docs: **the prompt Saltix copies for a coding agent takes an app made in Saltix the whole way**
+  ([Building with a coding agent](docs/first-app.md#building-with-a-coding-agent); from Saltix 0.4.18): the app's
+  own project — a page —, the pairing by a QR code, the page in the simulator, `grain publish` and the QR code its
+  owner confirms. It says that nothing is paid from the computer, and promises no chat while an app's chat is being
+  moved onto the network. `AGENTS.md`'s *Start here* follows it: a page first (`grain init` without `--chat`), a
+  step of its own for publishing by the owner's confirmation, and the chat said as what waits. Saltix's
+  repository holds this page's copy of the prompt to the one Saltix copies, word for word: the two had drifted
+  apart.
 - server, cli: **a version of an app made in Saltix is published from a computer, and confirmed by its owner in
   Saltix** (Saltix 12-grains §10, *Publishing from the wallet, on the chain of names*;
   [how it works](docs/how-it-works.md#publish-from-a-computer-confirm-in-saltix)). Saltix confirms from its release

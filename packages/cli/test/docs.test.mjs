@@ -60,13 +60,18 @@ test("the pairing command alone leads an agent to the SDK, how it works first, a
   assert.match(readme, /keep the key in `app\.key`, never in a chat or a commit, and pair a server in its place/);
 
   // AGENTS.md sends a reader to how-it-works.md before any other page, then its first steps: the decision table, the
-  // key's public parts only, the app's own project, grain status first, the person saves the key, one app one key.
+  // app's own project — a page, which is what the network holds —, grain status first, the pairing shown and waited
+  // for, each version published by its owner's confirmation and nothing paid from the computer, the key's public
+  // parts only, one app one key.
   const agents = read("AGENTS.md");
   const firstLink = /\]\((docs\/[^)#]+)/.exec(agents)[1];
   assert.equal(firstLink, "docs/how-it-works.md", "how it works is the first page AGENTS.md links");
   const steps = agents.slice(agents.indexOf("## Start here: Saltix's brief, or the pairing command"), agents.indexOf("## Building an app: safe by default"))
     .replace(/\s+/g, " ");
-  for (const words of ["[Do I need a server?](docs/how-it-works.md#do-i-need-a-server)", "`npx grain init ../<slug> --chat --slug <slug>`",
+  for (const words of ["[Do I need a server?](docs/how-it-works.md#do-i-need-a-server)", "`npx grain init ../<slug> --slug <slug>`",
+      "**this computer proposes, the owner confirms**", "**Build the page, and publish each version by its owner's confirmation**",
+      "`npx grain publish`", "`.grain/publish.html`", "**Show the person the code and wait**", "**Nothing is paid from this computer**",
+      "a paired server answers nobody there",
       "**Pair it, every session from `grain status`**", "`npx grain pair`", "`.grain/pair.html`", "the 6-digit code, and wait",
       "**Add this server**", "`npx grain doctor`", "**Never ask the person to paste, type or send a key.**",
       "**Never ask the person for a key, a token or an address they did not give you**", "`--app`, `--owner`, `--genesis`",
@@ -81,29 +86,38 @@ test("the pairing command alone leads an agent to the SDK, how it works first, a
   }
   assert.ok(steps.indexOf("`grain status`") < steps.indexOf("`npx grain pair`") && steps.indexOf("`npx grain pair`") < steps.indexOf("`npx grain doctor`"),
     "status, then pair, then doctor");
+  assert.ok(steps.indexOf("**Pair it, every session from `grain status`**") < steps.indexOf("**Build the page, and publish each version by its owner's confirmation**"),
+    "paired first, then published");
+  assert.ok(!steps.includes("Say hello"), "no first answer in a chat is promised: an app's chat is not on the network yet");
 
-  // The brief, as Saltix copies it (the wallet's own test holds its text to this one): placeholders, no key.
+  // The brief, as Saltix copies it (the wallet's own test holds its text to this one, and the repository's docs check
+  // holds this page's copy to that test's): placeholders, no key, and the whole way of an app made in Saltix — the
+  // project, the pairing, the page, its publication confirmed on the phone.
   const doc = read("docs/first-app.md");
   const section = doc.slice(doc.indexOf("## Building with a coding agent"), doc.indexOf("## When something fails"));
   const brief = /```text\n([\s\S]*?)\n```/.exec(section)[1];
-  assert.match(brief, /^Brief for a coding agent: build the Saltix mini-app "\{name\}" \(\{slug\}\)\.$/m);
+  assert.match(brief, /^Brief for a coding agent: build the Saltix mini-app "\{name\}" \(@\{slug\}\)\.$/m);
   assert.match(brief, /^Answer me in English: it is the language of my Saltix app\.$/m);
   assert.ok(brief.includes("Read first: docs/how-it-works.md"), "how it works first");
-  assert.ok(brief.includes("A page alone needs no server.") && brief.includes("no domain, open port or certificate"));
+  assert.ok(brief.includes("no domain, hosting or certificate") && brief.includes("my account's key never leaves my phone"));
+  assert.ok(brief.includes("This computer proposes each version, and I confirm it in Saltix."), "whose the app is, and why the computer only proposes");
   assert.ok(brief.includes("  git clone https://github.com/corvise/saltix-grains.git && cd saltix-grains"));
-  assert.ok(brief.includes("  npx grain init ../{slug} --chat --slug {slug} && cd ../{slug} && npm install"), "the app's own project");
-  assert.ok(brief.includes("no key ever passes through this chat") && brief.includes("Never ask me for a key, a token or an address I did not give you"));
-  assert.ok(brief.includes("Then `npx grain pair --app {slug} --owner {owner} --genesis {genesis}`"), "the command's three facts, as placeholders");
-  assert.ok(brief.includes("- Owner: {owner}"), "the owner's address is in the brief");
+  assert.ok(brief.includes("  npx grain init ../{slug} --slug {slug} && cd ../{slug} && npm install"), "the app's own project: a page");
+  assert.ok(brief.includes("no key ever passes through this chat") && brief.includes("Never ask me to paste, type or send a key: there is none to pass."));
   // Pairing (24-app-studio §3a): grain status, then grain pair, whose QR code (or .grain/pair.html) and 6-digit code the
-  // agent shows and waits, then grain doctor; a developer key only for a host where no command runs.
-  const pairAt = brief.indexOf("Then `npx grain pair --app");
-  assert.ok(pairAt > 0, "the brief runs grain pair with the command's fields");
+  // agent shows and waits.
+  const pairAt = brief.indexOf("`npx grain pair --app {slug} --owner {owner} --genesis {genesis}`");
+  assert.ok(pairAt > 0, "the command's three facts, as placeholders");
   assert.ok(brief.indexOf("Run `npx grain status` first") < pairAt);
-  assert.ok(pairAt < brief.indexOf("Then `npx grain doctor`"));
   assert.ok(brief.includes("(also in .grain/pair.html) and a six-digit code") && brief.includes("Show me the QR code and the code, then wait"));
-  assert.ok(brief.includes("a developer key (salarium-app:1:…) is retired"));
-  assert.ok(brief.includes("One app, one key, one program") && brief.includes("Never run the SDK's example"));
+  // Publishing (12-grains §10): a second QR code the owner confirms; the command brings the files; nothing is paid here.
+  const publishAt = brief.indexOf("run `npx grain publish`: it shows a QR code (also in .grain/publish.html)");
+  assert.ok(publishAt > pairAt, "paired first, then published");
+  assert.ok(brief.indexOf("`npx grain dev`") > pairAt && brief.indexOf("`npx grain dev`") < publishAt, "the page is seen before it is published");
+  assert.ok(brief.includes("brings the files to the network by itself") && brief.includes("Nothing is paid from this computer."));
+  assert.ok(brief.includes("An app's chat is not on this network yet: build its page."), "what the network does not hold is not promised");
+  for (const gone of ["--chat", "npm start", "Say hello", "registry", "salt:grain/"]) assert.ok(!brief.includes(gone), `no ${gone} in the brief`);
+  assert.ok(brief.includes("One app, one key"));
   assert.doesNotMatch(brief, /npm run example/, "never the example: its spec would outrank the project's");
   assert.doesNotMatch(brief, /salarium-app:1:[a-z]+:/, "no key, not even its start");
   assert.doesNotMatch(brief, /[0-9a-f]{32}/, "nothing as long as a secret");
@@ -112,7 +126,7 @@ test("the pairing command alone leads an agent to the SDK, how it works first, a
     assert.ok(existsSync(new URL(path, root)), `the brief names ${path}, which the SDK has`);
   }
   assert.ok(doc.includes("## When it does not start"), "the heading the brief sends a reader to");
-  assert.ok(section.includes("**Replace key**"), "and what to do with a key that leaked");
+  assert.ok(section.includes("`npx grain pair --new`") && section.includes("**Replace the other servers**"), "and what to do with a key that leaked");
 });
 
 test("how-it-works.md: the pieces, whether an app needs a server, and the lifecycle as one checklist", () => {

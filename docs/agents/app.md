@@ -77,8 +77,9 @@ key's Ed25519 secret. Whoever holds it speaks for the app until the owner replac
   (a systemd credential). If the person pastes one to you anyway, write it
   with `(umask 077 && cat > app.key)` or an editor, never repeat it back, and say that pairing (`grain pair --new`) keeps
   keys off the chat.
-- Saltix's **Copy brief for a coding agent** gives you the app's name, slug, form, network and owner and the first steps,
-  never a key ([the brief](../first-app.md#building-with-a-coding-agent)).
+- Saltix's **Copy a prompt for an agent** gives you the app's name, its name on the network, its form, its network and
+  the whole way — the project, the pairing, the page, each version published by its owner's confirmation —, never a
+  key ([the brief](../first-app.md#building-with-a-coding-agent)).
 - **One app, one key, one program.** The key is one app's, and one program runs with it: that app's own project. Never
   run the SDK's example (`npm run example`) or another program with the key of an app that already has one, and never
   reuse another app's key or slug: two programs on one key both answer in its chat.

@@ -299,73 +299,74 @@ keeps the record, the manifest and the icon, and no bundle.
 
 ## Building with a coding agent
 
-Wherever Saltix shows an app's key it offers **Copy brief for a coding agent**: on New app's last step, on the app's
-page (its key, and How to build it while no program has answered), on its home, on a developer's key in their chat,
-and on the console's notices of the app made and of a key added or replaced (from the Saltix release after 0.1.59).
-Paste the brief into Claude Code or another agent in an empty folder. It is everything the agent needs to start, in English, with one line asking it to answer you
-in the language your Saltix is in, and never the key, so it is safe in a chat. This is the brief of a chat-only app on
-the test network; Saltix fills in the name, the slug, the network's genesis and what the app is for, and an app with a
-page of its own gets its page's rule, `grain init` without `--chat` and `npx grain dev` in place of `npm start`:
+Beside an app's pairing command — on New app's last step and on the app's page, **Servers** — Saltix (0.4.18 or later)
+offers **Copy a prompt for an agent**. Paste it into Claude Code or another agent in an empty folder. It is everything
+the agent needs to take an app you made in Saltix to a version that opens, in English, with one line asking it to answer
+you in the language your Saltix is in. It holds no key — there is none to pass —, so it is safe in a chat. This is the
+prompt of an app with no page yet on the test network; Saltix fills in the name, the app's name on the network, the
+network's genesis and what the app is for:
 
 ```text
-Brief for a coding agent: build the Saltix mini-app "{name}" ({slug}).
+Brief for a coding agent: build the Saltix mini-app "{name}" (@{slug}).
 Answer me in English: it is the language of my Saltix app.
 
-Saltix is a wallet and messenger on its own blockchain network (https://saltix.io). A mini-app opens inside Saltix: a page of its own (HTML in Saltix's WebView, talking to Saltix through the @saltix/grain bridge), a chat whose answers are cards signed by the app's program, or both. A page alone needs no server. A chat, payments and state shared between users need a program built on the SDK: it connects out to the network's relays, so it needs no domain, open port or certificate, and runs on this computer or any small server.
+Saltix is a wallet and messenger on its own blockchain network (https://saltix.io). A mini-app opens inside Saltix as a page of its own: HTML in Saltix's WebView, talking to Saltix through the @saltix/grain bridge. The network's nodes keep the page and hand it out, so it needs no domain, hosting or certificate. I made this app in my Saltix: it is my account's, and my account's key never leaves my phone. This computer proposes each version, and I confirm it in Saltix. An app's chat is not on this network yet: build its page.
 
 The app
 - Name: {name}
-- Slug: {slug} (its address: salt:grain/{slug})
-- Form: chat only for now: Saltix draws its home from the chat spec (chat.json); a page of its own comes with a new version of its manifest, which I approve in Saltix
+- Its name on the network: {slug} (people open it as @{slug})
+- Form: no page yet: its first one comes with the first version published from this computer
 - Network: the Saltix test network (devnet kind: addresses dsalt1…, genesis {genesis}); it is reset now and then, and a key made before a reset stops working
-- Owner: {owner} (my address; the app's page in Saltix shows it)
 - About: {what it is for}
 
-SDK: https://github.com/corvise/saltix-grains (public). Read first: docs/how-it-works.md (what runs where, whether this app needs a server, every step to a published app), then AGENTS.md and docs/first-app.md. To start:
+SDK: https://github.com/corvise/saltix-grains (public). Read first: docs/how-it-works.md (what runs where, every step to a published app), then AGENTS.md and docs/first-app.md. To start:
   git clone https://github.com/corvise/saltix-grains.git && cd saltix-grains
   npm install && npm run build
-  npx grain init ../{slug} --chat --slug {slug} && cd ../{slug} && npm install
+  npx grain init ../{slug} --slug {slug} && cd ../{slug} && npm install
+Its page: Saltix lays an app's page inside the safe area; full screen only with viewport-fit=cover: then pad by grain_info.safe_area, keep tappable content clear of grain_info.controls, test at 475×751, 704×932 and 932×704 dp in grain dev (saltix-grains AGENTS.md).
 
-Then pair the project with the app; no key ever passes through this chat. Run `npx grain status` first: it says what is connected and the next step. Then `npx grain pair --app {slug} --owner {owner} --genesis {genesis}` (the three facts above, all public; or `npx grain pair --no-wait`, then `npx grain pair` to wait): it makes the program's key on this computer, never printed, signs its proof for the app and me, and shows a QR code (also in .grain/pair.html) and a six-digit code. Show me the QR code and the code, then wait: I scan it with Saltix, check the code and confirm with my PIN, and it writes app.key once the registry names the key. Then `npx grain doctor` names anything left. Never ask me for a key, a token or an address I did not give you: this brief holds everything; a developer key (salarium-app:1:…) is retired, and one made before keeps working until I pair a server in its place.
+Then pair this computer with the app; no key ever passes through this chat. Run `npx grain status` first: it says what is connected and the next step. Then the pairing command from my Saltix, which names the app, its owner and the network and nothing secret: `npx grain pair --app {slug} --owner {owner} --genesis {genesis}` (or with `--no-wait`, then `npx grain pair` to wait). It makes this computer's key for the app, never printed, signs the key's proof for the app and its owner, and shows a QR code (also in .grain/pair.html) and a six-digit code. Show me the QR code and the code, then wait: I scan it with Saltix, compare the code and confirm, and the command ends once the network names the key. Never ask me to paste, type or send a key: there is none to pass.
 
-One app, one key, one program: the key is {slug}'s alone. Never run the SDK's example or another program with it, and never use another app's key or slug here: two programs on one key both answer in its chat.
+One app, one key: the key is {slug}'s alone. Never copy it into another project, and never use another app's key or name here.
 
-Then `npm start`. It works when its log shows the "ready" event and the app's home in Saltix (tap the app in My apps) shows Say hello, whose answer is marked "from {slug}, verified". Then ask me what the app should do.
+Then build the page in public/ and show it with `npx grain dev`: the page as Saltix frames it, in a simulator. Ask me what the app should do. When a version is ready, run `npx grain publish`: it shows a QR code (also in .grain/publish.html). Show it to me and wait: I scan it with Saltix, read what the version changes and what its keeping costs, and confirm; the command then brings the files to the network by itself and says "published". The app then opens in my Saltix as @{slug}. Nothing is paid from this computer.
 
-Stuck? `npx grain doctor`, docs/first-app.md ("When it does not start"), docs/agents/app.md, and the app's console in Saltix (its chat): errors arrive there as reports (long-press one, then Copy for an AI agent).
+Stuck? `npx grain doctor` says where the project stands and the exact next step; then docs/first-app.md ("When it does not start") and docs/agents/app.md.
 ```
 
-**What you do.** Paste the brief and let the agent set up the checkout and the app's own project beside it
-(`../{slug}`). Then it pairs the project with your app: it runs `grain status`, then `grain pair` with the command's
-three facts from the brief (the app, your address, the network), and shows you a QR code (in its output, or
-`.grain/pair.html` in a browser) and a 6-digit code. Scan it with Saltix (the phone's camera, or **My apps → Pair a
-server**), check that Saltix shows the same code, keep **Add this server** and confirm with your PIN
-([step 1](#1-a-project-paired-with-its-app-3-minutes) has the screens). The key is made on your computer and never
-goes through the agent's chat; `grain pair` writes `app.key` once the registry names it, and `grain doctor` says what
-is left. Nothing else is asked of you: the agent never needs a key, a token or an address the brief did not give it.
+**What you do.** Paste the prompt and let the agent set up the checkout and the app's own project beside it
+(`../{slug}`). Twice it shows you a QR code and waits:
+
+1. **To pair the computer**: `grain pair` with the command's three facts from the prompt (the app, your address, the
+   network) shows a QR code (in its output, or `.grain/pair.html` in a browser) and a 6-digit code. Scan it with Saltix
+   (the phone's camera, or **My apps → Pair a server**), check that Saltix shows the same code and confirm
+   ([step 1](#1-a-project-paired-with-its-app-3-minutes) has the screens). The key is made on your computer and never
+   goes through the agent's chat.
+2. **To publish a version**: `grain publish` shows a QR code (or `.grain/publish.html`). Scan it with Saltix: it shows
+   what the version changes, which paired computer proposes it and what its keeping costs, and one confirmation sets
+   it ([Publish from a computer, confirm in Saltix](how-it-works.md#publish-from-a-computer-confirm-in-saltix)). The
+   agent's command brings the files by itself, and the app opens in your Saltix by its name.
+
+Nothing else is asked of you: the agent never needs a key, a token or an address the prompt did not give it, and
+nothing is paid from the computer — the name and the keeping are your account's, confirmed on your phone.
 
 **What the agent does.** It clones the SDK, reads [How a mini-app works](how-it-works.md) and
-[AGENTS.md](../AGENTS.md#start-here-saltixs-brief-or-the-pairing-command), whose first section is for an agent given the
-brief or a key, makes the app's own project with `grain init`, pairs it (`grain status`, `grain pair`, `grain doctor`),
-runs `npm start`, asks you to try the app, and then asks you what the app should do. It never asks you for a key, a
-token or an address you did not give it, and never runs the SDK's example with your app's key: the project is the app's
-one program.
+[AGENTS.md](../AGENTS.md#start-here-saltixs-brief-or-the-pairing-command), whose first section is for an agent given
+the prompt or the pairing command, makes the app's own project with `grain init`, pairs it (`grain status`, `grain
+pair`), builds the page and shows it in `grain dev`, asks you what the app should do, and publishes each version you
+ask for with `grain publish`, showing you its code. `grain doctor` tells it where the project stands at any moment. It
+never asks you for a key, a token or an address you did not give it.
 
-**The first test.** In Saltix, tap the app in My apps: its home shows the project's command, **Say hello**, with a
-**Your name** field. Type a name: the answer comes as a card marked "from your_app, verified", saying "Hello, {name}!",
-and the console notes that the program answered for the first time. A first change worth making is that answer: edit
-it, raise `chat.json`'s `version`, start the program again and see the new card arrive. An app with a page starts with
-`grain init` (without `--chat`) and `npx grain dev`, which shows the page as Saltix frames it; publishing it is
-[Publish a page](how-it-works.md#publish-a-page).
+**The first test.** Ask for a first page — a title and one button will do —, look at it in the simulator the agent
+starts (`grain dev`), then let it publish: scan the code, confirm, and open the app in Saltix (**Apps → My apps**, or
+`@your_app` in Apps' field). A first change worth making is that page: edit it, publish again, and see Saltix show what
+the new version changes before you confirm it.
 
-**A key that leaked.** A key that went into a chat (the agent's too), a log, an issue or a commit is replaced, not
-hidden. A paired key: `npx grain pair --new` on the computer, then **Replace the other servers** in Saltix; no key
-travels. A developer key made before pairing: pair a server in its place and remove it on the app's page (a Saltix from
-before: a long press on the app, then Program, **Replace key**). Either way the old key stops working
-at the block that takes the change, and a server still running with it stops with exit status 78
-(`the owner replaced this server key`); requests sent meanwhile wait in its mailbox. Nothing else changes: the app, its
-address, members, chat and deposit stay. A key in git's history stays there: replacing it is the fix, not rewriting the
-history.
+**A key that leaked.** A paired key that went into a chat (the agent's too), a log, an issue or a commit is replaced,
+not hidden: `npx grain pair --new` on the computer, then **Replace the other servers** in Saltix; no key travels. The
+old key speaks for the app no more once the network keeps the change: a version it proposes is refused by every wallet.
+Nothing else changes: the app, its name, its members and what was paid for its keeping stay. A key in git's history
+stays there: replacing it is the fix, not rewriting the history.
 
 ## When something fails, you hear of it
 
