@@ -13,8 +13,8 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
 
 | | On the network now | Being moved onto it |
 |---|---|---|
-| A page that works on its own | made, tried, published and kept, with no server: `grain init`, `grain dev`, `grain lint`, `grain icon`, `grain publish`, `grain show`, `grain doctor`, its keeping paid for by anyone with `grain fund`, and test SALT from `grain faucet`; **a version of an app made in Saltix, confirmed there**: `grain publish` in the paired project shows a QR code, the owner's Saltix (0.4.18 or later) scans it and sets the name's record, and the command brings the bytes ([below](#publish-from-a-computer-confirm-in-saltix)) | opening the app in Saltix's Apps tab, which arrives with the Saltix release that follows |
-| An app's program | who serves it and who may use it, as documents the app's key signs: its **server keys**, each named by its own word (`grain configure`), and its **access** — anyone, or its owner and members with their roles (`grain access`); a server reads both, proven, and checks a team's sign-in by them (`NamedView`, `Members`); **its server, paired by a scan**: `grain pair` shows a QR code, the owner's Saltix (0.4.18 or later) scans it and names the server's key in the app's documents, `grain status` says where that stands | its chat, payments it delivers on, notifications, a team's sign-in from Saltix: the sections below say how they work, and their commands say plainly when their part has not moved |
+| A page that works on its own | made, tried, published and kept, with no server: `grain init`, `grain dev`, `grain lint`, `grain icon`, `grain publish`, `grain show`, `grain doctor`, its keeping paid for by anyone with `grain fund`, and test SALT from `grain faucet`; **a version of an app made in Saltix, confirmed there**: `grain publish` in the paired project proposes it to the owner — in the app's chat in their Saltix (0.4.19 or later), or by a QR code their Saltix (0.4.18 or later) scans —, the owner's Saltix sets the name's record, and the command brings the bytes ([below](#publish-from-a-computer-confirm-in-saltix)) | opening the app in Saltix's Apps tab, which arrives with the Saltix release that follows |
+| An app's program | who serves it and who may use it, as documents the app's key signs: its **server keys**, each named by its own word (`grain configure`), and its **access** — anyone, or its owner and members with their roles (`grain access`); a server reads both, proven, and checks a team's sign-in by them (`NamedView`, `Members`); **its server, paired by a scan**: `grain pair` shows a QR code, the owner's Saltix (0.4.18 or later) scans it and names the server's key in the app's documents, `grain status` says where that stands; **its console** — the app's chat with its own team: a paired key serves the app at the network's relays, the team's Saltix (0.4.19 or later) says hello to it, and what it says reaches them there, a version to approve first (`grain publish`) | its chat with its users — commands, requests, the chat spec —, payments it delivers on, notifications, a team's sign-in from Saltix: the sections below say how they work, and their commands say plainly when their part has not moved |
 | What the network keeps of an app | its manifest, icon and bundle (a page of up to 16 MiB) at 8 nodes, and with them its documents — its server keys, its access — as its key signed them | files of any size beside the bundle, kept as fragments at 30 nodes; the Connect profile as a document the app signs |
 
 ## The pieces
@@ -42,9 +42,9 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
   paid for ([apps §2](protocol/apps.md#2-the-record-and-what-keeping-costs)). One hash on the chain fixes every byte an
   app's users run.
 - **The owner's key signs everything the chain holds of the app.** Only the account that holds the name sets its
-  record. An app made in its owner's Saltix is set from there: a computer paired with it proposes each version by a
-  QR code, and the owner confirms it on the phone ([Publish from a computer, confirm in
-  Saltix](#publish-from-a-computer-confirm-in-saltix)). On a test network with no phone it is a key file (`grain
+  record. An app made in its owner's Saltix is set from there: a computer paired with it proposes each version — in the
+  app's chat in the owner's Saltix, or by a QR code —, and the owner confirms it on the phone ([Publish from a
+  computer, confirm in Saltix](#publish-from-a-computer-confirm-in-saltix)). On a test network with no phone it is a key file (`grain
   init`'s `owner.key`, and a first publish only when a command names it: `--key owner.key`; [No phone, test
   network](#no-phone-test-network)). No server holds the owner's key.
 - **The nodes keep the package** and hand it out: the network places an app's manifest, icon and bundle on 8 of its
@@ -144,8 +144,9 @@ are an app's program: its server is paired today, and its chat's part of the net
      `npx grain doctor` names what is left, and what the next version would change of those words.
    - **An app is paired once it exists**: while its name carries none, `grain pair` says so and makes no key. The app
      is created in Saltix (My apps → New app), or by `npx grain publish` from its project.
-   - **An app's chat is being moved onto the network**: until it has, a paired server answers nobody there, and the
-     chat is built and tested on your computer.
+   - **An app's chat is being moved onto the network**, its console first: a paired key reaches the app's own team
+     in the app's chat — `grain publish` proposes each version there. A chat with the app's users has not moved:
+     until it has, a paired server answers nobody there, and the chat is built and tested on your computer.
    - **A developer key made in Saltix** is retired: Saltix makes no new ones; one made before keeps working until the
      owner pairs a server in its place, and the server warns at start. (`grain app-key make` is not that key: on a test
      network with no phone it writes `app.key` for a server key file of this computer's own:
@@ -286,31 +287,47 @@ computer its page is built on **proposes** each version, and the owner's Saltix 
 1. **Pair the project with the app, once**: `npx grain pair` with the command from the app's page in Saltix
    ([pairing](protocol/app-studio.md#3a-pairing-a-server-by-qr-code)). It writes `app.key`, a server key of this
    computer's own that the app's documents name — the key that signs every proposal from here. `npx grain status`
-   says `paired`.
+   says `paired`. Paired, the key greets the network once, so that the owner's Saltix can reach it in the app's
+   chat: `grain pair` says whether it has (in a project paired earlier, `npx grain pair` again says "nothing to do"
+   and greets).
 2. **`npx grain publish`** makes the package — carrying on the key that signs the app's documents, which it reads
-   of the chain and writes into `grain.json` (`app_key`) — and shows a **QR code**, in the terminal and in
-   `.grain/publish.html` for a browser, with the link under it. The code is an offer its paired key signs: the
-   app's name, the package the name carries now, and the next package's manifest. It says beside the code what the
-   version's keeping will take from the owner's account.
-3. **The owner scans it with Saltix** (0.4.18 or later: the phone's camera, or the scanner in Saltix). Saltix reads
-   the code by the chain's own client, reads the name of the chain, and shows what the version changes — a page
-   where the app had none, new code, other servers it may reach, its name, what it asks for —, which paired server
-   proposes it, and what confirming costs. One confirmation — the PIN, or a signing device's own screen — sends one
-   transaction that sets the package under the name with its keeping.
+   of the chain and writes into `grain.json` (`app_key`) — and an offer its paired key signs: the app's name, the
+   package the name carries now, and the next package's manifest. The offer reaches the owner **one way at a
+   time**, and the command says which, with what the version's keeping will take from the owner's account:
+   - **in the app's chat**, where the chat reaches this computer: the owner's Saltix (0.4.19 or later) says hello
+     to a computer paired with an app by itself, and from then on the command — connected to a relay as the paired
+     key for as long as it runs, with no program to keep running — sends the offer there as a card. It says that
+     the update waits in the app's chat, and shows no code;
+   - **by a QR code** where it does not — an older Saltix, or a chat that has not said hello to this computer yet —
+     and where `--code` asks for one: in the terminal and in `.grain/publish.html` for a browser, with the link
+     under it.
+3. **The owner confirms it in Saltix**: **Review and approve** on the card in the app's chat, or the code scanned
+   (0.4.18 or later: the phone's camera, or the scanner in Saltix). Both open one sheet. Saltix reads the offer by
+   the chain's own client, reads the name of the chain, and shows what the version changes — a page where the app
+   had none, new code, other servers it may reach, its name, what it asks for —, which paired server proposes it,
+   and what confirming costs. One confirmation — the PIN, or a signing device's own screen — sends one transaction
+   that sets the package under the name with its keeping.
 4. **`grain publish` goes on by itself** once the name's record carries the package: it brings the bytes to the
    nodes that keep them and, with them, the app's documents — its server keys, who may use it —, opens the app back
-   through another relay, and says **published**. Saltix says so too, on the same sheet, with the app to open.
+   through another relay, and says **published**. Saltix says so too, on the same sheet, with the app to open, and
+   the card in the app's chat then says that the version is published and offers nothing more.
 
-- **It waits with no end**, showing a new code every 30 minutes while nobody confirms; Ctrl-C stops it, and the next
-  run goes on from the chain: a version confirmed meanwhile is brought at once. `--no-wait` shows the code and exits
-  75. A coding agent runs it in the background, shows the person the code, and never asks for a key.
-- **Nothing is bought, sent or paid from the computer**, and no key of the owner's account is on it. A code from a
-  computer that is not paired with the app proposes nothing: Saltix says so and offers nothing to confirm.
-- **What it says instead of a code**, each with what to do: the app is not made yet (make it in Saltix first); this
+- **It waits with no end**, proposing again every 30 minutes while nobody confirms — the same card replaced in the
+  app's chat, or a new code —; Ctrl-C stops it, and the next run goes on from the chain: a version confirmed
+  meanwhile is brought at once, and a card an earlier run left is replaced by the next proposal or told what became
+  of its version (`.grain/proposed.json` holds which cards those are, nothing else). `--no-wait` proposes and exits
+  75. A coding agent runs it in the background, tells the person where the version waits — the app's chat, or the
+  code it shows them —, and never asks for a key.
+- **Nothing is bought, sent or paid from the computer**, and no key of the owner's account is on it. A card or a
+  code from a computer that is not paired with the app proposes nothing: Saltix takes a card only from a key the
+  app's documents name, and says of such a code that it offers nothing to confirm.
+- **What it says instead**, each with what to do: the app is not made yet (make it in Saltix first); this
   computer holds no key of the app, or the app names it no more (`grain pair`); `grain.json` names another `app_key`
   than the app has (remove the line — a version that named another key would end every document of the app); the
-  app says more of itself than a QR code carries (its names and descriptions in every language ride in the code:
-  shorten them, or drop a language).
+  app says more of itself than a QR code carries — its names and descriptions in every language ride in the offer,
+  and a code holds 2 048 characters of it where a card holds the whole — while the app's chat does not reach this
+  computer yet (the owner opens the app in Saltix 0.4.19 or later once, then `grain publish` again; or shorten
+  them, or drop a language, for a code).
 - **`grain doctor`** says which of the two ways a project is published by — its owner's Saltix, or a key file — and
   the next step, by the same rule `grain publish` goes by.
 

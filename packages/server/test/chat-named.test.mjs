@@ -1,0 +1,305 @@
+// An app's chat server on the Salarium chain (Saltix 22-grain-chats §11; 09-relay §13.4, *An app's chat*): the app is
+// a name of the chain, its record and its team are what the chain's client reads of it (`NamedView`), and its server
+// connects to the relays the chain was reached through and asks to serve the app — which is what lets its key write
+// with no messenger activation of its own, and what hands it the hellos its team left while it was away. The team's
+// console needs no chat spec. The chain is played here (the client's own rules are its own tests, and the whole is
+// lived against real members by the rehearsal); the relay holds the rule of an app's server as a relay of the chain
+// does (`DevRelay.apps`).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ed25519 } from "@noble/curves/ed25519";
+import { Refused } from "@salarium/client";
+import {
+  ChatKeyNotRegistered, ChatServer, ChatSetupError, AppKey, ROLES, accountId, card, chatMessageProblem, consoleSpec, encodeAddress, fromHex,
+  setupCannotWork, toHex,
+} from "../dist/index.js";
+import { createDevRelay } from "../../../scripts/dev-relay.mjs";
+import { OWNER, SERVER, chain, ownerKey, serverKey, wallet } from "./chat-helpers.mjs";
+
+const accountOf = (secret) => toHex(accountId(ed25519.getPublicKey(secret)));
+const DEV = fromHex("63".repeat(32), 32);
+const STRANGER = fromHex("66".repeat(32), 32);
+const serverAddress = encodeAddress("devnet", accountId(ed25519.getPublicKey(SERVER)));
+
+/** What the client's task `app` came to: the name's record, and what the app's documents say. */
+function opened({ servers = [serverKey], members = [{ account: `0x${accountOf(DEV)}`, roles: ROLES.developer }] } = {}) {
+  return {
+    height: 77,
+    record: { owner: `0x${accountOf(OWNER)}`, version: 3, issued: "42" },
+    app: { package: `0x${"cd".repeat(32)}`, size: "1482", paid: 31, class: 0 },
+    today: 1,
+    grace: 7,
+    manifest: { bytes: "0x0102", name: { en: "Access" }, icon: null, entry: "chat" },
+    blobs: [],
+    documents: [],
+    said: { servers: { keys: servers.map((key) => `0x${key}`), category: 0 }, access: { owner: `0x${accountOf(OWNER)}`, public: true, members }, silent: [] },
+  };
+}
+
+/** The chain reached, played over `relay`: the app's record as `app()` gives it, a member's proof held where its
+ *  account is one of `known` — signed by the account's own key, so no signer is judged. */
+function reached(relay, { app = () => opened(), known = [OWNER, DEV], judged = [], signerMs = 0 } = {}) {
+  const asked = { app: 0, proofs: 0 };
+  const accounts = new Set(known.map(accountOf));
+  // The accounts whose proof another key of theirs signed: the chain is asked whether that key speaks, which takes
+  // `signerMs`.
+  const signers = new Set(judged.map(accountOf));
+  return {
+    asked,
+    reached: {
+      relays: [relay.endpoint()],
+      light: {
+        status: { chain: { genesis: `0x${chain.genesis}`, prefix: "dsalt" } },
+        // An offer's text as the client reads one: `OFFER:<app>` is that app's, anything else refused by its rule.
+        publishOfferedByText: (text) => {
+          const [kind, name] = text.split(":");
+          if (kind !== "OFFER") throw new Refused(kind.toLowerCase(), "the played client refuses it");
+          return { name, manifest: { name: { en: "Access" } }, verdict: null, signs: false };
+        },
+        memberProof: (bytes) => {
+          asked.proofs++;
+          // The account's 20 bytes are in the proof as it is written: slug, account, key, expiry.
+          const account = [...accounts].find((each) => bytes.includes(each));
+          if (account === undefined) return { refused: "signature" };
+          return { judge: signers.has(account) ? { account: `0x${account}`, key: { ed25519: `0x${"77".repeat(32)}` } } : null };
+        },
+      },
+      run: (task) => task({
+        app: async () => {
+          asked.app++;
+          const value = app();
+          if (value instanceof Error) throw value;
+          return value;
+        },
+        signer: async () => {
+          if (signerMs > 0) await new Promise((r) => setTimeout(r, signerMs));
+          return { verdict: "speaks" };
+        },
+      }),
+    },
+  };
+}
+
+/** A server of the app `access` on the chain played over a development relay that names its key, its log kept. */
+async function named(over = {}, world = {}) {
+  const relay = await createDevRelay();
+  relay.apps.set("access", new Set([serverAddress]));
+  const played = reached(relay, world);
+  const events = [];
+  const log = (level, event, meta) => events.push({ level, event, ...meta });
+  const server = await ChatServer.start({ reached: played.reached, slug: "access", secret: SERVER, log, ...over });
+  return { relay, server, events, played, close: async () => { server.close(); await relay.close(); } };
+}
+
+const unasked = (w) => w.frames.filter((f) => f.message && f.message.message.answers === null).map((f) => f.message);
+
+/** Wait until `seen()` holds, at most `ms`: a wait that fails names what it waited for. */
+async function until(seen, what, ms = 8_000) {
+  const end = Date.now() + ms;
+  while (!seen()) {
+    if (Date.now() > end) assert.fail(`waited ${ms} ms for ${what}`);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+test("a server of an app of the chain serves at its relay, takes its team's hellos and reaches them with no chat spec", { timeout: 60_000 }, async () => {
+  const relay = await createDevRelay();
+  relay.apps.set("access", new Set([serverAddress]));
+  const played = reached(relay);
+  // The server's key registered once — its record is what a wallet seals a frame to it by — and no server runs:
+  // its connection is gone before anyone writes.
+  (await ChatServer.start({ reached: played.reached, slug: "access", secret: SERVER, log: () => {} })).close();
+  relay.kick(serverAddress);
+  await new Promise((r) => setTimeout(r, 100));
+  // The owner's wallet says hello meanwhile: kept for the server's address.
+  const owner = await wallet(relay, 0x81, serverAddress, [serverKey]);
+  const hello = owner.hello(OWNER);
+  await owner.sendHello(hello);
+  await until(() => relay.mailboxes.get(serverAddress)?.size === 1, "the hello kept for the server's address");
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(owner.welcomes().length, 0, "nobody serves: nobody welcomes");
+
+  const events = [];
+  const reachedMembers = [];
+  const server = await ChatServer.start({
+    reached: played.reached, slug: "access", secret: SERVER, log: (level, event, meta) => events.push({ level, event, ...meta }),
+    onTeamReachable: (member) => reachedMembers.push(member),
+  });
+  try {
+    assert.equal(server.address, serverAddress);
+    assert.equal(server.chain.genesis, chain.genesis);
+    assert.deepEqual(relay.sent.filter((f) => f.type === "app_serve").map((f) => f.app), ["access", "access"], "each start asked to serve its app");
+    assert.deepEqual(server.spec, consoleSpec("access"), "the console's own spec: no command");
+    assert.equal(events.filter((e) => e.event === "chat_stats").length, 0, "an app's numbers have not moved: none are signed");
+    assert.equal(relay.sent.filter((f) => f.type === "grain_stats").length, 0);
+
+    // The hello left in its mailbox is handed to it as it begins to serve: welcomed, and the owner is reachable.
+    await owner.until(() => owner.welcomes().length === 1);
+    assert.equal(owner.welcomes()[0].welcome.hello, hello.hello.id);
+    assert.deepEqual(owner.welcomes()[0].server, { registered: serverKey });
+    assert.deepEqual(reachedMembers.map((m) => [m.account, m.owner, m.address]), [[accountOf(OWNER), true, owner.address]]);
+    assert.deepEqual((await server.team()).map((m) => [m.account, m.owner, m.address]), [
+      [accountOf(OWNER), true, owner.address], [accountOf(DEV), false, null],
+    ], "the team as the app's documents name it");
+
+    // What the app tells its team reaches the console: a card a wallet takes from a key the app names.
+    assert.deepEqual(await server.notifyTeam(card().text("Deployed 1.4.2")), { sent: 1, unreachable: 1, spent: 0, failed: 0 });
+    await owner.until(() => unasked(owner).length === 1);
+    assert.equal(owner.problem(unasked(owner)[0], consoleSpec("access")), null);
+
+    // A version is proposed by its offer's text: the card the owner's Saltix opens as Review and approve. A wallet
+    // of the chain reads the payload as an offer's; a registry's reading of it is none.
+    const proposed = await server.proposeUpdate("OFFER:access");
+    const { cards, ...told } = proposed;
+    assert.deepEqual(told, { sent: 1, unreachable: 1, spent: 0, failed: 0, version: 4, owner: true });
+    assert.deepEqual(cards.map((sent) => sent.user), [owner.address], "the card it sent, kept for what takes its place");
+    await owner.until(() => unasked(owner).length === 2);
+    const proposal = unasked(owner)[1];
+    assert.equal(proposal.message.id, cards[0].id);
+    assert.deepEqual(proposal.message.actions, [{ label: "Review the update", kind: { publish: { manifest: "OFFER:access" } } }]);
+    assert.match(proposal.message.blocks[0].text.text, /Access has a new version \(4\)\. The owner approves it here\./);
+    const check = { chain, ownerKey, servers: [serverKey], spec: consoleSpec("access"), from: serverAddress, now: Date.now() };
+    assert.equal(chatMessageProblem(proposal, { ...check, proposed: () => "access" }), null);
+    assert.equal(chatMessageProblem(proposal, { ...check, proposed: () => "other" }), "slug");
+    assert.equal(chatMessageProblem(proposal, check), "bounds:action", "a registry's wallet reads no offer");
+    // Nothing is sent that its owner's wallet would refuse, nor another app's offer, nor a manifest with no offer.
+    await assert.rejects(server.proposeUpdate("EXPIRED:access"), /not one a wallet takes \(expired\)/);
+    await assert.rejects(server.proposeUpdate("OFFER:other"), /@other's, not @access's/);
+    await assert.rejects(server.proposeUpdate({ slug: "access", version: 4 }), /proposed by its offer/);
+    await assert.rejects(server.proposeUpdate("OFFER:access", { roles: ["developer"] }), /the owner approves/);
+    assert.equal(unasked(owner).length, 2);
+    // One card a version: a newer proposal of it takes the earlier card's place, and once the version is published
+    // the card says so and offers nothing.
+    const renewed = await server.proposeUpdate("OFFER:access", { replaces: cards });
+    await owner.until(() => unasked(owner).length === 3);
+    assert.equal(unasked(owner)[2].message.replaces, cards[0].id);
+    assert.equal(unasked(owner)[2].message.actions.length, 1);
+    // A developer's wallet says hello too. The next proposal takes each member's own card's place — the owner's the
+    // owner's —, and is a new card for the member who had none: never in another member's place.
+    const developer = await wallet(relay, 0x82, serverAddress, [serverKey]);
+    try {
+      await developer.sendHello(developer.hello(DEV));
+      await developer.until(() => developer.welcomes().length === 1);
+      const both = await server.proposeUpdate("OFFER:access", { replaces: renewed.cards });
+      assert.deepEqual(both.cards.map((sent) => sent.user), [owner.address, developer.address]);
+      await owner.until(() => unasked(owner).length === 4);
+      await developer.until(() => unasked(developer).length === 1);
+      assert.equal(unasked(owner)[3].message.replaces, renewed.cards[0].id);
+      assert.equal(unasked(developer)[0].message.replaces, null, "a member who had no card gets one of their own");
+      const again = await server.proposeUpdate("OFFER:access", { replaces: [...both.cards].reverse() });
+      await owner.until(() => unasked(owner).length === 5);
+      await developer.until(() => unasked(developer).length === 2);
+      assert.deepEqual([unasked(owner)[4].message.replaces, unasked(developer)[1].message.replaces], both.cards.map((sent) => sent.id),
+        "each member's card in the place of that member's earlier one, whatever the order they are given in");
+      assert.equal(await server.settleUpdate(again.cards, "Access 4 is published."), 2);
+      await owner.until(() => unasked(owner).length === 6);
+      await developer.until(() => unasked(developer).length === 3);
+      const settled = unasked(owner)[5].message;
+      assert.deepEqual([settled.replaces, settled.actions, settled.blocks[0].text.text], [again.cards[0].id, [], "Access 4 is published."]);
+      assert.equal(unasked(developer)[2].message.replaces, again.cards[1].id);
+    } finally {
+      developer.client.close();
+    }
+
+    // A request is the app's own program's to answer: a server with no spec neither answers nor acknowledges it,
+    // and it stays where it is kept — a command's console of a moment takes nothing from the program's mailbox.
+    const kept = relay.mailboxes.get(serverAddress)?.size ?? 0;
+    const answers = () => owner.frames.filter((f) => f.message && f.message.message.answers !== null).length;
+    await owner.send(owner.request("hello"));
+    await until(() => events.some((e) => e.event === "chat_request_left"), "the request left where it is kept");
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(relay.mailboxes.get(serverAddress)?.size, kept + 1, "kept still: not acknowledged");
+    assert.equal(answers(), 0, "and not answered");
+
+    // A stranger's hello is no member's: nothing is said to it, and nothing kept of it.
+    const stranger = await wallet(relay, 0x83, serverAddress, [serverKey]);
+    await stranger.sendHello(stranger.hello(STRANGER));
+    const dropped = () => events.filter((e) => e.event === "chat_hello_dropped").length;
+    await until(() => dropped() === 1, "the stranger's hello dropped");
+    assert.equal(stranger.welcomes().length, 0);
+    stranger.client.close();
+  } finally {
+    owner.client.close();
+    server.close();
+    await relay.close();
+  }
+});
+
+test("what the app tells its team waits for the hellos being taken: a member is welcomed before they are written to", { timeout: 60_000 }, async () => {
+  // A wallet takes an app's unasked message only once the app welcomed its hello (22-grain-chats 4): a card sent
+  // while the welcome is on its way is dropped there. The developer's proof is signed by another key of theirs, and
+  // the chain takes its time to say that the key speaks.
+  const world = await named({}, { judged: [DEV], signerMs: 500 });
+  const { relay, server } = world;
+  const developer = await wallet(relay, 0x84, serverAddress, [serverKey]);
+  try {
+    await developer.sendHello(developer.hello(DEV));
+    // The hello is being taken — the chain has not answered yet —, and the app writes to its team now.
+    await until(() => world.played.asked.proofs > 0, "the hello's proof read");
+    assert.deepEqual((await server.team()).map((member) => member.address), [null, null], "nobody is reachable yet");
+    assert.deepEqual(await server.notifyTeam(card().text("Deployed 1.4.3")), { sent: 1, unreachable: 1, spent: 0, failed: 0 });
+    await developer.until(() => unasked(developer).length === 1);
+    // What the wallet was sent, in its order: the welcome, then the card.
+    const kinds = developer.frames.map((frame) => (frame.welcome ? "welcome" : frame.message ? "message" : "other"));
+    assert.deepEqual(kinds, ["welcome", "message"]);
+  } finally {
+    developer.client.close();
+    await world.close();
+  }
+});
+
+test("a key its app does not name starts no server, and what is a registry's is refused beside the chain", { timeout: 60_000 }, async () => {
+  const relay = await createDevRelay();
+  relay.apps.set("access", new Set([serverAddress]));
+  try {
+    const start = (over, world) => ChatServer.start({ reached: reached(relay, world).reached, slug: "access", secret: SERVER, log: () => {}, ...over });
+    // The app's documents name another key, none, or the name carries no app: a setup that cannot work as it stands,
+    // said in the words of an app of the chain — no registry is named.
+    for (const [app, reason, words] of [
+      [() => opened({ servers: ["ee".repeat(32)] }), "replaced", /@access does not name this server key: the app's owner named other server keys/],
+      [() => opened({ servers: [] }), "revoked", /name no server key .* run grain pair/],
+      [() => ({ ...opened(), record: null, app: null, said: null }), "unregistered", /the name carries no app the network keeps/],
+    ]) {
+      await assert.rejects(start({}, { app }), (error) => {
+        assert.ok(error instanceof ChatKeyNotRegistered && setupCannotWork(error), `${error}`);
+        assert.equal(error.reason, reason);
+        assert.match(error.message, words);
+        assert.doesNotMatch(error.message, /registry/);
+        return true;
+      });
+    }
+    assert.equal(relay.sent.filter((f) => f.type === "register").length, 0, "nothing was registered at a relay for a key the app does not name");
+    // A key of another network's.
+    await assert.rejects(start({ slug: undefined, secret: undefined, appKey: AppKey.of("devnet", "77".repeat(32), "access", SERVER) }), (error) => {
+      assert.ok(error instanceof ChatSetupError);
+      assert.equal(error.code, "chat_wrong_network");
+      return true;
+    });
+    // A registry's ways beside the chain's.
+    for (const over of [{ node: "http://127.0.0.1:1" }, { endpoints: [] }, { relays: [] }, { chain: { genesis: chain.genesis, network: "devnet" } }]) {
+      await assert.rejects(start(over), /not with reached/);
+    }
+    // And without the chain a spec is the server's to give.
+    await assert.rejects(ChatServer.start({ slug: "access", secret: SERVER, node: "http://127.0.0.1:1" }), /spec: the chat spec/);
+  } finally {
+    await relay.close();
+  }
+});
+
+test("a server whose app names its key no more stops, by its own read of the chain", { timeout: 60_000 }, async () => {
+  let servers = [serverKey];
+  const stopped = [];
+  const { server, events, close } = await named({ onStop: (reason) => stopped.push(reason), checkEveryMs: 3_600_000 }, { app: () => opened({ servers }) });
+  try {
+    assert.equal(await server.checkRegistry(), null);
+    servers = ["ee".repeat(32)];
+    assert.equal(await server.checkRegistry(), "replaced");
+    assert.deepEqual(stopped, ["replaced"]);
+    const said = events.find((e) => e.event === "chat_stopped");
+    assert.match(said.hint, /the app's owner named other server keys in this one's place/);
+    assert.doesNotMatch(said.hint, /registry/);
+    await assert.rejects(server.notifyTeam(card().text("x")), (error) => error instanceof ChatKeyNotRegistered && /@access does not name this server key/.test(error.message));
+  } finally {
+    await close();
+  }
+});

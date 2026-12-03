@@ -813,7 +813,10 @@ test("an offer is the chain's client's — made of the package, signed by the se
   const now = 1_800_000_000_000;
   const offer = proposedOffer(offline, "notes2026", next, current.package, named(), SERVER, now);
   assert.match(offer.link, /^salt:grain-publish\?o=[A-Za-z0-9_-]+$/);
+  assert.equal(offer.link, `salt:grain-publish?o=${offer.text}`, "the link is the offer's text behind its prefix");
   assert.equal(offer.until, now + 30 * 60_000);
+  // The same offer by its text, as a card of the app's console carries it.
+  assert.deepEqual(offline.light.publishOfferedByText(offer.text, now), offline.light.publishOffered(offer.link, now));
   // What the wallet that scans it reads: this app, this package over the one carried, by this computer's key.
   const read = offline.light.publishOffered(offer.link, now);
   assert.deepEqual([read.name, read.over, read.key, read.manifest.bytes, read.manifest.package],
@@ -838,14 +841,20 @@ test("an offer is the chain's client's — made of the package, signed by the se
   // very one already.
   refused("another_package", next, { package: "77".repeat(32) });
   refused("another_package", next, { package: next.package.slice(2) });
-  // A manifest that says more than a QR code carries: descriptions nothing compresses, in sixteen languages.
+  // A manifest that says more than a QR code carries — descriptions nothing compresses, in sixteen languages — is
+  // offered all the same: by its text, which a card carries, and with no link.
   const noise = (seed) => Array.from({ length: 200 }, (_, i) => String.fromCharCode(0x4e00 + ((seed * 7919 + i * 104729) % 20000))).join("");
   const languages = ["en", "ru", "es", "zh", "ar", "hi", "pt", "fr", "de", "ja", "ko", "tr", "it", "pl", "uk", "nl"];
   const wordy = madePackage(offline.module, {
     ...words(appKey), name: Object.fromEntries(languages.map((language) => [language, "Notes"])),
     description: Object.fromEntries(languages.map((language, at) => [language, noise(at + 1)])),
   }, { bundle: zipOf("index.html", "<!doctype html><title>wordy</title>"), icon: pngOf() }).made;
-  refused("offer_size", wordy, {});
+  const wide = proposedOffer(offline, "notes2026", wordy, current.package, named(), SERVER, now);
+  assert.equal(wide.link, null);
+  assert.ok(wide.text.length > 2048, `${wide.text.length}`);
+  assert.equal(offline.light.publishOfferedByText(wide.text, now).manifest.package, wordy.package);
+  // And it is judged as any offer is: an app that names another server's key is offered nothing, by a card either.
+  refused("unpaired", wordy, { record: { owner: ownerHex, carries: true, servers: ["d4".repeat(32)] } });
 });
 
 test("the chain's client the SDK carries refuses a publishing link as the golden vectors say, and takes no other network's offer", async () => {
@@ -867,6 +876,20 @@ test("the chain's client the SDK carries refuses a publishing link as the golden
   // The vectors' own offers read whole and are of their network, which this release is not of.
   assert.equal(vectors.chain.network, "devnet");
   for (const offer of vectors.offers) assert.equal(refusalOf(offer.link), "other_network", offer.case);
+  // A card's text (22-grain-chats 11) is read by the same client: what the vectors refuse for its form is no
+  // offer's text here, and what they take — or refuse only for whose app it is — reads as an offer, of their network.
+  const textOf = (text) => {
+    try {
+      offline.light.publishOfferedByText(text, now);
+    } catch (error) {
+      return error instanceof Refused ? error.refusal : `threw ${error}`;
+    }
+    return "taken";
+  };
+  assert.deepEqual(vectors.cards.map((card) => card.error).sort((a, b) => String(a).localeCompare(String(b))), ["bounds", "bounds", "bounds", "bounds", "bounds", "bounds", null, null, "slug"].sort((a, b) => String(a).localeCompare(String(b))));
+  for (const card of vectors.cards) assert.equal(textOf(card.text), card.error === "bounds" ? "malformed" : "other_network", card.why);
+  assert.ok(vectors.cards.some((card) => card.error === null && card.text.length > 2048), "a card that carries what no code does");
+  for (const offer of vectors.offers) assert.equal(offer.link, `salt:grain-publish?o=${offer.text}`);
 });
 
 test("what publishing reads of the chain is one proven read: the name, its sale, the clock and the price — and the account of whoever signs here, where one does", async () => {

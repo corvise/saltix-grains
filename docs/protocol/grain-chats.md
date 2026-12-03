@@ -2,7 +2,8 @@
 
 > Reflects Saltix 22-grain-chats (approved 2026-10-15; the user's language, the team's hello and welcome, `Publish`,
 > the `Code` and `Poll` blocks and the card standard, 2026-10-15 to 2026-10-16), as of corvise/saltix `7d3744c5`
-> (2026-10-19). Section numbers are the specification's.
+> (2026-10-19); §11, the chat on the chain of names, as of corvise/saltix `e1a1806bb` and the change that builds it
+> (2026-12-03). Section numbers are the specification's.
 
 A **grain chat** is a conversation between a user and a grain's server:
 
@@ -473,3 +474,52 @@ while it is down, and its answer waits in the user's mailbox while the phone is.
 | A frame | 48 000 bytes of plaintext |
 | Spec refresh | at least once a day while the chat is in use |
 | Reported numbers | shown at most 2 days old |
+
+## 11. On the chain of names
+
+On the Salarium chain ([apps](apps.md)) an app's chat comes with the app, as it did: a new version arrives there to
+be confirmed, and later every user has a chat of their own with it. The chat is this page's; what changes is where
+each thing it reads comes from. A rule of §1–§10 stands unless a row says what took its place.
+
+| What §1–§10 read | On the chain of names |
+|---|---|
+| the grain's registry record, its `slug` | the name's record and the package it carries ([apps §1](apps.md#1-an-app-is-a-package-and-a-record)); an app is named by its name, which is its `slug` in every form of this page |
+| the grain's owner | the account the name's record names, at the header the reader proved |
+| the server keys the registry names | the app's document of server keys ([apps §5.1](apps.md#51-the-server-keys-and-the-access)), by its one reading; a key its `until` let lapse speaks no more |
+| a certified server key (`CHAT_CERT_LIFE`) | none: a key speaks for an app by the document alone |
+| the access and the members | the app's document of access, by the same reading; the team is the owner and the members who develop or view |
+| a member's proof (§3) | the chain's ([apps §5.1](apps.md#51-the-server-keys-and-the-access)): its signer judged as a sign-in's is |
+| the user's grain key, by account and slug | by account and the app's name and the name's issue ([apps §4](apps.md#4-what-a-phone-asks-and-checks)), so a name issued again begins with no chat of its holder before |
+| a relay's word for a server's address and a grain alias | [relays](relays.md#an-apps-chat-on-the-chain-of-names): `app_serve`, an alias registered with its `app` |
+| a `Publish` action's `manifest` (§4) | **an offer's text**: what a publishing link carries after `salt:grain-publish?o=` — the paired key's signed offer ([grains §10](grains.md#10-for-developers)), read by the chain's client alone. At most 23 220 characters: the canonical base64url without padding of one raw DEFLATE stream with nothing after it, inflating to at most 17 408 bytes that are an offer's one encoding, with no prefix and nothing around it. The offer's app is the message's, and the message carries no other `Publish`; otherwise the message is out of bounds and refused whole. What the offer is worth — its network, its life, its key's signature, the name's record — is the publishing sheet's to check. A payload is one network's: a registry's manifest is no offer's text, nor an offer's text a manifest (`vectors/app-publish-v1.json`, `cards`) |
+| the registry's version, for a card's "from … to" | the count the name's record holds, and one above |
+| the chat spec (§2), commands and requests (§3), an app's numbers (§4) | wait, below |
+
+**What is carried first: the console** — the team's chat with its own app, whole: the hello and the welcome (§3a),
+the app's messages with their cards (§4, §5a) and the `Publish` action, Saltix's own notices, and what awaits the
+owner. It needs no chat spec: a spec declares what users may ask, and the console is what the app tells its team.
+
+- **A hello goes to every key the app's document of server keys names** (at most four), and a welcome or a message
+  is taken from any of them: a computer paired to publish versions is seldom the first, and it reaches the owner by
+  the hello that reached it. One hello a key is in flight, by §3a's rules for each.
+- **When a wallet says hello**: as §3a has it — the app made and its console added, the account on its team, the app
+  opened —, and once more when a server key is named that it has said no hello to: a pairing on that phone, or a
+  document read that names one.
+- **A server takes a hello** by §3a's rules, the team read of the app's documents and the name's record through the
+  chain's client. It keeps the member's address, and for the owner's a mark that it is the owner's: a `Publish` goes
+  there.
+- **The wallet takes a message** by §4's rules, its key held to the app's document of server keys the wallet itself
+  proved — never to a relay's word.
+- **Unasked messages** keep §4's budgets: the team's hundred a day, counted by the wallet.
+
+**What waits.** A user's chat with an app — the chat spec, commands and requests, files and invoices in answers, an
+app's numbers — reads a document the chain does not hold yet: the chat spec, which §2 fetched from the app's origin
+or a server key signed, becomes a document of the app's own kind. Until it is, an app that is its chat alone opens
+to its page, and Saltix says that chats with mini-apps come with an update. The relays' part is the same for both
+and is built whole: what a user's chat adds is the spec and the wallet's forms, not another way through the network.
+
+**The SDK**: `ChatServer` started with a reached chain (`reached`) is the console's server — the team read of the
+chain (`NamedView`), hellos welcomed, `proposeUpdate` with an offer's text, `settleUpdate` once the version is
+published, error reports and `notifyTeam` to the team; with no `spec` it serves the console alone and leaves a
+user's request in the mailbox. `grain publish` holds such a server for as long as it runs
+([How a mini-app works](../how-it-works.md#publish-from-a-computer-confirm-in-saltix)).

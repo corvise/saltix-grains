@@ -306,6 +306,90 @@ test("a relay silent after the handshake is given up on the pinned socket too, a
   }
 });
 
+test("requests to a relay ride its pinned connection: kept for the next, made again where the relay closed it, and never another pin's", { skip: !hasOpenssl() && "no openssl", timeout: 30_000 }, async () => {
+  // A relay bounds the connections an address begins (09-relay 13.4): a request that began one of its own, each with
+  // its TLS handshake, met that bound in a command that reads the chain — found against real members, 2026-12-03.
+  const { relayRequest } = await import("../dist/index.js");
+  const sockets = [];
+  const doomed = new WeakSet();
+  let refuseAll = false;
+  const relay = await tlsRelay((req, res) => {
+    sockets.push(req.socket);
+    // A connection its relay gave up — its idle time passed, the relay restarted — as the next request reaches it.
+    if (refuseAll || doomed.has(req.socket)) return req.socket.destroy();
+    if (req.url === "/last") doomed.add(req.socket);
+    let bytes = 0;
+    req.on("data", (chunk) => { bytes += chunk.length; });
+    req.on("end", () => res.end(`${req.method} ${req.url} ${bytes}`));
+  });
+  const ask = (path = "/x", method = "GET", body, endpoint = relay.endpoint) => relayRequest(endpoint, method, path, {}, body, { timeoutMs: 3_000 });
+  const begun = () => new Set(sockets).size;
+  try {
+    // Requests in a row begin one connection, a body carried as before.
+    for (let i = 0; i < 8; i++) assert.equal((await ask()).body.toString(), "GET /x 0");
+    assert.equal((await ask("/y", "PUT", new TextEncoder().encode("bytes"))).body.toString(), "PUT /y 5");
+    assert.equal(begun(), 1, "nine requests, one handshake");
+    // Requests at once: at most four connections to a relay, the rest waiting for one of them.
+    await Promise.all(Array.from({ length: 12 }, () => ask()));
+    assert.ok(begun() <= 4 && relay.open() <= 4, `${begun()} connections begun, ${relay.open()} open`);
+
+    // The relay closes a kept connection as the next request is written to it: nothing of an answer came, and the
+    // request is made again on another — whoever asked sees the answer alone.
+    const before = sockets.length;
+    assert.equal((await ask("/last")).status, 200);
+    const marked = sockets[sockets.length - 1];
+    let answered = null;
+    for (let i = 0; i < 8 && answered === null; i++) {
+      const at = sockets.length;
+      const answer = await ask("/after");
+      // Of the four kept, the one the relay gave up comes in its turn.
+      if (sockets.slice(at).includes(marked)) answered = { answer, tried: sockets.length - at };
+    }
+    assert.ok(answered !== null, "the connection the relay gave up was used again");
+    assert.equal(answered.answer.body.toString(), "GET /after 0");
+    assert.equal(answered.tried, 2, "written to the closed connection, then made again once");
+    assert.ok(sockets.length > before);
+
+    // A connection made for a request that fails is the request's failure: it is not made again and again.
+    refuseAll = true;
+    const fresh = { ...relay.endpoint, address: "127.0.0.1", url: relay.endpoint.url.replace("127.0.0.1", "localhost") };
+    const at = sockets.length;
+    await assert.rejects(ask("/x", "GET", undefined, fresh), (e) => e.code === "ECONNRESET" || /socket hang up/.test(e.message));
+    assert.equal(sockets.length - at, 1, "asked once");
+    refuseAll = false;
+
+    // Another pin for the same host and port is another relay: no connection checked under the first carries its
+    // request, and its own handshake refuses it before a byte is written.
+    const seen = sockets.length;
+    await assert.rejects(ask("/x", "GET", undefined, { ...relay.endpoint, cert_sha256: "ab".repeat(32) }), /certificate does not match the relay record/);
+    assert.equal(sockets.length, seen, "no request reached the relay under a pin it does not show");
+  } finally {
+    relay.close();
+  }
+});
+
+test("a command that asked a relay exits at once: a connection kept for the next request holds no process open", { skip: !hasOpenssl() && "no openssl", timeout: 20_000 }, async () => {
+  const { execFile } = await import("node:child_process");
+  const relay = await tlsRelay((req, res) => res.end("ok"));
+  const index = new URL("../dist/index.js", import.meta.url).href;
+  const script = `
+    import { relayRequest } from ${JSON.stringify(index)};
+    const endpoint = ${JSON.stringify(relay.endpoint)};
+    const answers = [await relayRequest(endpoint, "GET", "/"), await relayRequest(endpoint, "GET", "/")];
+    console.log(answers.map((answer) => answer.status).join(" "));
+  `;
+  try {
+    const started = Date.now();
+    const out = await new Promise((resolve, reject) => {
+      execFile(process.execPath, ["--input-type=module", "-e", script], { timeout: 15_000 }, (error, stdout, stderr) => (error ? reject(new Error(stderr || error.message)) : resolve(stdout)));
+    });
+    assert.equal(out.trim(), "200 200");
+    assert.ok(Date.now() - started < 3_000, `exited ${Date.now() - started} ms after start, well before a kept connection's 4 s`);
+  } finally {
+    relay.close();
+  }
+});
+
 test("a relay that trickles its answer is cut at the request's deadline, its socket closed", { timeout: 10_000 }, async () => {
   const { createServer: httpServer } = await import("node:http");
   const { relayRequest } = await import("../dist/index.js");

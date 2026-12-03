@@ -104,7 +104,7 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
   grain bundle [--sources URL[,URL]] [--start index.html] [--connect O[,O]] [--out bundle.zip] [--dir .]
                                            seal public/ into one ZIP; grain.json names its hash and size (grain
                                            publish does this itself; --sources only for hosts of your own)
-  grain publish [--key F] [--days N] [--no-buy] [--timeout S] [--no-wait]
+  grain publish [--key F] [--days N] [--no-buy] [--timeout S] [--no-wait] [--code]
                                            put the app, or its next version, into the Salarium network, with no
                                            server and no hosting: public/ is sealed into a bundle, the package is
                                            made and checked by the chain's own code, and the network keeps it on
@@ -112,11 +112,14 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            app's name is grain.json's slug (people open it as @slug). The name's
                                            record is set by the account that holds the name. An app made in its
                                            owner's Saltix (My apps → New app) is that account's: this computer,
-                                           paired with it (grain pair), proposes the version by a QR code, the
-                                           owner scans it, checks what Saltix shows and confirms, and the command
-                                           goes on once the record carries the package — it waits with no end, a
-                                           new code every 30 minutes (--no-wait: it shows the code and exits 75;
-                                           run it again once confirmed). Or a key file owns the name: a first
+                                           paired with it (grain pair), proposes the version in the app's chat in
+                                           the owner's Saltix — a card with Review and approve —, and by a QR code
+                                           only where that chat has not reached this computer's key yet (--code
+                                           asks for the code whatever the chat could carry). The owner checks
+                                           what Saltix shows and confirms, and the command goes on once the
+                                           record carries the package — it waits with no end, the proposal made
+                                           anew every 30 minutes (--no-wait: it proposes and exits 75; run it
+                                           again once confirmed). Or a key file owns the name: a first
                                            publish only when --key names it (grain init's owner.key; grain faucet
                                            gives it test SALT), an update by itself; a free name is bought then
                                            (10 SALT for 8 characters or more; --no-buy refuses to), and the
@@ -203,6 +206,10 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            renewing the offer when it expires; then it writes app.key and
                                            app.json, and grain.json takes the app's own name, description and
                                            icon where the project has none (its owner gave them in Saltix).
+                                           Last, the key greets the network — it registers at a relay as the
+                                           app's server —, so that the owner's Saltix reaches it in the app's
+                                           chat, where grain publish proposes each version; run again in a
+                                           paired project, it says so and greets all the same.
                                            No key, token or address is ever pasted: the owner scans,
                                            compares the code and confirms. --name names this server on the
                                            owner's screen (the host name unless told); --new pairs a new key (to
@@ -656,7 +663,8 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return publishRun({
         manifestPath, keyPath, keyNamed: flags.has("key"), relays: all("relay"), buyName: flags.get("no-buy") !== true,
         ...(typeof days === "string" ? { days: Number(days) } : {}),
-        timeoutMs: Number(timeout) * 1000, wait: flags.get("no-wait") !== true, out: waitOut(), log, print: (line) => console.log(line),
+        timeoutMs: Number(timeout) * 1000, wait: flags.get("no-wait") !== true, code: flags.get("code") === true, out: waitOut(), log,
+        print: (line) => console.log(line),
       });
     }
     case "fund": {

@@ -36,7 +36,11 @@ import {
 } from "./member.js";
 import { ChatMemberUnchecked, type JudgedMember, type SignInMember, type TeamMember, accessOf, judgeMember, teamOf } from "./members.js";
 import { GivenRelayRefused, REFRESH_MS, type RelayCache, RelayFinder, checkGivenRelay, fileRelayCache, projectRelayCache } from "./discovery.js";
-import { type AppView, ChainView, type ProofAsked, RelayGateways, type WalletInterface, nodeInterface } from "./network.js";
+import { Refused } from "@salarium/client";
+import type { Reached } from "./chain.js";
+import {
+  type AppHoldsStore, type AppView, ChainView, NamedView, type ProofAsked, RelayGateways, type WalletInterface, nodeInterface, reachedNetwork,
+} from "./network.js";
 import { type GrainNotification, signNotification } from "./notification.js";
 import { readPublishText, publishTextOf } from "./publish.js";
 import { PROPOSAL_RETRY_MS, type Proposal, proposalHash, proposalStands, readProposal, writeProposal } from "./proposals.js";
@@ -81,8 +85,21 @@ export interface ChatServerOptions {
    */
   appKey?: string | AppKey;
   /** The chat spec: signed by the owner key (`grain chat-spec`; the object, or the hex of its Borsh), or unsigned, which
-   *  a registered server key signs at start while every command is free. Its slug is the grain's. */
-  spec: SignedGrainChatSpec | GrainChatSpec | string;
+   *  a registered server key signs at start while every command is free. Its slug is the grain's. On the Salarium chain
+   *  (`reached`) it may be left out: the team's console needs none (22-grain-chats §11), and a server with none
+   *  serves the console alone — hellos, what the app tells its team, a version proposed. */
+  spec?: SignedGrainChatSpec | GrainChatSpec | string;
+  /**
+   * The Salarium chain, reached (`reachChain`): the app is a name of it. The server reads the app's record — its
+   * owner, its server keys, its team — of the chain's own client (`NamedView`), connects to the relays the chain was
+   * reached through and asks to serve the app there (Saltix 09-relay §13.4, *An app's chat*), which is what lets a
+   * server key write with no messenger activation of its own. With it: the server key (`appKey`, or `slug` and
+   * `secret`), and nothing of a registry's — no `node`, `wallet`, `endpoints`, `relays` or `cert`.
+   */
+  reached?: Reached;
+  /** With `reached`: where what the server's reads of its app left it is kept between runs (`fileAppHolds`), so that a
+   *  keeper that fell behind hands a server that started again no older document than it held. Memory by default. */
+  holds?: AppHoldsStore;
   /** Without a developer key: the grain's slug. */
   slug?: string;
   /** Without a developer key: the server key's Ed25519 secret. It signs every message and never leaves the process. */
@@ -170,6 +187,21 @@ export function registeredKeyStatus(grain: Pick<RegisteredGrain, "retired" | "se
   return servers.length === 0 ? "revoked" : "replaced";
 }
 
+/** The same on the Salarium chain, where an app's server keys are its document of them and a key is paired. */
+const STOPPED_NAMED: Record<ChatStopReason, string> = {
+  revoked: "the app's documents name no server key (none was paired, or its owner removed them)",
+  replaced: "the app's owner named other server keys in this one's place",
+  retired: "the app is retired",
+  unregistered: "the name carries no app the network keeps",
+};
+const REMEDY_NAMED: Record<ChatStopReason, (slug: string) => string> = {
+  revoked: (slug) => `Pair this computer with the app: run grain pair in its project and scan the QR code with @${slug}'s owner's Saltix.`,
+  replaced: (slug) => `Pair this computer again (grain pair --new, then the QR code in @${slug}'s owner's Saltix), or run the server that holds a key the app names.`,
+  retired: () => "A retired name carries no app: make the app anew in Saltix (My apps → New app) and pair this computer with it.",
+  unregistered: (slug) => `Make the app in Saltix (My apps → New app) or publish it from its project (grain publish), then pair this computer ` +
+    `with @${slug} (grain pair).`,
+};
+
 const STOPPED: Record<ChatStopReason, string> = {
   revoked: "the registry names no server key for the grain (none was configured, or the owner revoked them)",
   replaced: "the owner replaced this server key",
@@ -221,10 +253,13 @@ export class ChatSetupError extends Error {
   }
 }
 
-/** The server key is not one the registry names for the grain (at start), or stopped being one. */
+/** The server key is not one the registry names for the grain (at start), or stopped being one; `named`: on the
+ *  Salarium chain, where the app's own documents name its server keys. */
 export class ChatKeyNotRegistered extends ChatSetupError {
-  constructor(public readonly reason: ChatStopReason, slug: string) {
-    super("chat_key_not_registered", `the registry does not name this server key for ${slug}: ${STOPPED[reason]}. ${REMEDY[reason](slug)}`);
+  constructor(public readonly reason: ChatStopReason, slug: string, named = false) {
+    super("chat_key_not_registered", named
+      ? `the app @${slug} does not name this server key: ${STOPPED_NAMED[reason]}. ${REMEDY_NAMED[reason](slug)}`
+      : `the registry does not name this server key for ${slug}: ${STOPPED[reason]}. ${REMEDY[reason](slug)}`);
     this.name = "ChatKeyNotRegistered";
   }
 }
@@ -274,6 +309,12 @@ export class ChatSpecVersionError extends ChatSetupError {
 
 /** The hash that tells two specs of one version apart: SHA-256 of the spec's Borsh, hex. */
 export const chatSpecHash = (spec: GrainChatSpec): string => toHex(sha256(encodeChatSpec(spec)));
+
+/** The spec of a server that serves the team's console alone (22-grain-chats §11): no command, nothing kept, no
+ *  model — a user's request finds no command to answer. */
+export function consoleSpec(slug: string): GrainChatSpec {
+  return { slug, version: 1, intro: { en: "This app answers no requests here yet." }, commands: [], revoked: [], keeps: 0, ai: false };
+}
 
 /** Why a wallet would not take `spec` over `served` (the highest spec served before), or null: the same spec, a higher
  *  version, or nothing served yet. */
@@ -345,6 +386,9 @@ export interface UpdateProposal extends TeamDelivery {
   owner: boolean;
   /** The bundle put into the network first (`bundle`), and whether it is held pending on the server key's word. */
   bundle?: { hash: string; pending: boolean };
+  /** On the Salarium chain: the cards sent, a member's each — what a newer proposal of the version, or the word that
+   *  it is published, takes the place of (`replaces`, `settleUpdate`). */
+  cards?: ChatSent[];
 }
 
 /** Whether `m` plays one of `roles`. The owner plays "owner" only, whatever bits its roles have. */
@@ -474,6 +518,8 @@ interface Setup {
    *  there. None on the Salarium chain, whose view asks the chain's client alone. */
   wallet: WalletInterface | null;
   grain: RegisteredGrain | null;
+  /** The chain reached, where the app is a name of the Salarium chain: its client reads what a card proposes. */
+  reached: Reached | null;
 }
 
 const MEMBER_REFUSALS: Record<MemberProblem, string> = {
@@ -539,6 +585,10 @@ export class ChatServer {
   private readonly ownerKey: DeviceKey | null;
   private readonly view: AppView | null;
   private readonly wallet: WalletInterface | null;
+  /** The chain reached, where the app is a name of the Salarium chain; null on a registry. */
+  private readonly reached: Reached | null;
+  /** Whether the server serves the team's console alone (22-grain-chats §11): started with no spec, on the chain. */
+  private readonly consoleAlone: boolean;
   private record: RegisteredGrain | null;
   private readonly handlers = new Map<string, ChatHandler<Args>>();
   private textHandler: ChatHandler<Args> | null = null;
@@ -570,6 +620,13 @@ export class ChatServer {
   private readonly welcomed = new Map<string, number>();
   /** The hellos checked against the node in the current minute, and how many were dropped past the cap. */
   private readonly helloWindow = { start: 0, checks: 0, dropped: 0 };
+  /**
+   * The hellos being taken now, each until it is welcomed, dropped or failed. What the app tells its team waits for
+   * them (`toTeam`): a wallet takes an app's unasked message only once the app welcomed its hello (22-grain-chats
+   * §4), so a card sent while a member's welcome is still on its way would be dropped by that wallet — and a member
+   * whose hello is a moment from being taken would be passed over as not reachable.
+   */
+  private readonly hellos = new Set<Promise<void>>();
   private readonly helloCap: number;
   /** The highest spec served, as the store keeps it: what `setSpec` is held to. */
   private served: ServedSpec | null;
@@ -588,6 +645,8 @@ export class ChatServer {
     this.ownerKey = setup.ownerKey;
     this.view = setup.view;
     this.wallet = setup.wallet;
+    this.reached = setup.reached;
+    this.consoleAlone = setup.reached !== null && options.spec === undefined;
     this.record = setup.grain;
     this.store = store;
     this.served = served;
@@ -621,6 +680,8 @@ export class ChatServer {
     if (!secret || secret.length !== 32) throw new Error("the server key: a developer key (appKey), or a 32-byte secret");
     if (!slug) throw new Error("slug: the grain's (or a developer key, which names it)");
     const key = toHex(ed25519.getPublicKey(secret));
+    if (options.reached) return ChatServer.startNamed(options, options.reached, { appKey, secret, slug, key, now, log });
+    if (options.spec === undefined) throw new Error("spec: the chat spec (chat.json) — only a server on the Salarium chain (reached) serves with none");
     const cert = options.cert ?? null;
     // The relays given are checked first, whatever reaches the network: one that cannot be a relay is the setup's to
     // fix (78), never a supervisor's restart loop.
@@ -710,7 +771,7 @@ export class ChatServer {
     }
     if (!chain) throw new Error("chain: the network's genesis hash and kind, or a node to read them from");
     const ownerKey = options.ownerKey ?? grain?.manifest?.manifest.owner_key ?? null;
-    const setup: Setup = { slug, secret, key, cert, chain, ownerKey, view, wallet, grain };
+    const setup: Setup = { slug, secret, key, cert, chain, ownerKey, view, wallet, grain, reached: null };
 
     const signed = ChatServer.signedSpec(options.spec, setup);
     if (appKey && signed.spec.version <= STARTER_SPEC_VERSION) {
@@ -748,6 +809,48 @@ export class ChatServer {
   }
 
   /**
+   * The same start for an app of the Salarium chain (`ChatServerOptions.reached`; 22-grain-chats §11): the network is
+   * the chain's own, the app's record its name's — proven by the chain's client —, its server keys what its document
+   * names, and the relays those the chain was reached through, asked to serve the app (09-relay §13.4). No registry,
+   * certificate or wallet interface is read; with no spec the server serves the team's console alone.
+   */
+  private static async startNamed(
+    options: ChatServerOptions, reached: Reached,
+    own: { appKey: AppKey | null; secret: Uint8Array; slug: string; key: string; now: number; log: ChatLog },
+  ): Promise<ChatServer> {
+    const { appKey, secret, slug, key, now, log } = own;
+    for (const [name, given] of Object.entries({ cert: options.cert, node: options.node, wallet: options.wallet, endpoints: options.endpoints, relays: options.relays, chain: options.chain, ownerKey: options.ownerKey })) {
+      if (given !== undefined) throw new Error(`${name}: not with reached — on the Salarium chain the server reads its app and finds its relays through the chain's own client`);
+    }
+    const { name: network, genesis } = reachedNetwork(reached);
+    if (appKey && !appKey.isFor(network, genesis)) {
+      throw new ChatSetupError("chat_wrong_network", `the server key is for ${appKey.network} ${appKey.genesis}…, but the chain reached is ${network} ` +
+        `${genesis.slice(0, 16)}…: was the network founded anew? Update the SDK and pair this computer again (grain pair --new)`);
+    }
+    const chain: ChainParams = { genesis, network };
+    const view = new NamedView(reached, options.now, options.holds ?? null);
+    const grain = await view.grain(slug, true);
+    const refused = registeredKeyStatus(grain, key);
+    if (refused) throw new ChatKeyNotRegistered(refused, slug, true);
+    const setup: Setup = { slug, secret, key, cert: null, chain, ownerKey: null, view, wallet: null, grain, reached };
+    const signed = ChatServer.signedSpec(options.spec ?? consoleSpec(slug), setup);
+    const problem = ChatServer.problem(setup, signed, null, now);
+    if (problem) throw new Error(problem);
+    const store = options.store ?? memoryChatStore();
+    const served = await ChatServer.serve(store, signed.spec, log);
+    const relay = options.relay ?? await RelayClient.connect({
+      // The relays the chain was reached through, the app named: the connection is ready once one of them says this
+      // key serves the app, by its own read of the app's documents.
+      endpoints: [...reached.relays], secret, network, app: slug, ackKept: "by_handler",
+      log: (level, event, meta) => log(level, event, meta),
+    });
+    if (relay.address !== encodeAddress(network, accountId(fromHex(key, 32)))) throw new Error("relay: a connection under another key");
+    const server = new ChatServer(options, setup, relay, signed, store, served);
+    server.started(now);
+    return server;
+  }
+
+  /**
    * Hold `spec` to the highest spec served (22-grain-chats §2: a wallet replaces its spec only with a higher version):
    * throw a `ChatSpecVersionError` for one changed under that version or below it, and keep it as served otherwise. A
    * store that keeps no served spec checks nothing.
@@ -766,7 +869,7 @@ export class ChatServer {
   }
 
   /** The spec as the server serves it: signed, or signed now by the registered key. */
-  private static signedSpec(spec: ChatServerOptions["spec"], s: Setup): SignedGrainChatSpec {
+  private static signedSpec(spec: NonNullable<ChatServerOptions["spec"]>, s: Setup): SignedGrainChatSpec {
     if (typeof spec === "string") return decodeSignedChatSpec(spec);
     if ("signature" in spec) return spec;
     if (s.cert) throw new Error("chat spec: unsigned; a certified key does not sign specs (grain chat-spec signs it with the owner key)");
@@ -826,6 +929,17 @@ export class ChatServer {
       void this.proposeFromFile();
     }
     for (const t of this.timers) t.unref?.();
+  }
+
+  /**
+   * How a `Publish` action's payload is read where the app is a name of the Salarium chain (22-grain-chats §11): an
+   * offer's text, by the chain's client alone — held to its form, the network, the clock and its key's signature, so
+   * that no card is sent that its owner's wallet would refuse. Undefined on a registry, whose payload is a manifest's
+   * text.
+   */
+  private get proposed(): ((payload: string) => string) | undefined {
+    const reached = this.reached;
+    return reached === null ? undefined : (payload) => reached.light.publishOfferedByText(payload, this.now()).name;
   }
 
   /** The proposal file watched, to unwatch at close. */
@@ -941,7 +1055,7 @@ export class ChatServer {
   private setup(): Setup {
     return {
       slug: this.slug, secret: this.secret, key: this.key, cert: this.certificate, chain: this.chain, ownerKey: this.ownerKey,
-      view: this.view, wallet: this.wallet, grain: this.record,
+      view: this.view, wallet: this.wallet, grain: this.record, reached: this.reached,
     };
   }
 
@@ -1049,7 +1163,8 @@ export class ChatServer {
    * (22-grain-chats §4), though its members still get them in the chat.
    */
   async publishStats(): Promise<SignedGrainStats | null> {
-    if (this.certificate) return null;
+    // On the Salarium chain an app's numbers have not moved yet: its relays take none (09-relay §13.5).
+    if (this.certificate || this.reached) return null;
     const now = this.now();
     if (this.stats && now - this.stats.stats.at < STATS_EVERY_MS && now >= this.stats.stats.at) return this.stats;
     const usage: ChatUsage = await (this.store.usage ? this.store.usage(now) : this.window.usage(now));
@@ -1087,7 +1202,7 @@ export class ChatServer {
    * it is public (22-grain-chats §4: only a public grain's numbers are published). Logged once per change.
    */
   private judgeAccess(): void {
-    if (this.certificate) return;
+    if (this.certificate || this.reached) return;
     const withheld = this.record !== null && this.record.public === false;
     if (withheld === this.statsWithheld) return;
     this.statsWithheld = withheld;
@@ -1118,13 +1233,15 @@ export class ChatServer {
     if (!this.options.relay) this.relay.close();
     this.log("error", "chat_stopped", {
       reason, slug: this.slug, key: this.key.slice(0, 16),
-      hint: `${STOPPED[reason]}: this server stopped answering. ${REMEDY[reason](this.slug)}`,
+      hint: this.reached
+        ? `${STOPPED_NAMED[reason]}: this server stopped answering. ${REMEDY_NAMED[reason](this.slug)}`
+        : `${STOPPED[reason]}: this server stopped answering. ${REMEDY[reason](this.slug)}`,
     });
     this.options.onStop?.(reason);
   }
 
   private running(): void {
-    if (this.stopReason) throw new ChatKeyNotRegistered(this.stopReason, this.slug);
+    if (this.stopReason) throw new ChatKeyNotRegistered(this.stopReason, this.slug, this.reached !== null);
   }
 
   close(): void {
@@ -1143,7 +1260,7 @@ export class ChatServer {
     const cert = this.certificate;
     if (cert && cert.expires_at <= now) throw new Error("the server key's certificate has expired: issue a new one (grain cert) and pass it to setCert");
     const message = this.message(card, how);
-    const frame = encodeChatFrame({ message: signChatMessage(message, this.secret, this.chain.genesis, cert) });
+    const frame = encodeChatFrame({ message: signChatMessage(message, this.secret, this.chain.genesis, cert, this.proposed) });
     if (frame.length > MAX_FRAME_BYTES) throw new RangeError(`the message is ${frame.length} bytes, a frame carries ${MAX_FRAME_BYTES}: send a larger report as a file (upload)`);
     await this.deliver(address, frame);
     return { user: address, id: message.id, answers: how.answers, expiresAt: how.expiresAt };
@@ -1288,10 +1405,11 @@ export class ChatServer {
    */
   async proposeUpdate(
     update: Manifest | string,
-    options: { text?: string; label?: string; roles?: readonly TeamRole[]; bundle?: Uint8Array } = {},
+    options: { text?: string; label?: string; roles?: readonly TeamRole[]; bundle?: Uint8Array; replaces?: readonly ChatSent[] } = {},
   ): Promise<UpdateProposal> {
     this.running();
     if (!this.view) throw new Error("an update is proposed against the registry: start the server from a developer key, or pass node");
+    if (this.reached) return this.proposeVersion(this.reached, update, options);
     const manifest = typeof update === "string" ? readPublishText(publishTextOf(update)) : update;
     if (manifest.slug !== this.slug) throw new TypeError(`the manifest is ${manifest.slug}'s, not ${this.slug}'s: a chat proposes its own grain's only`);
     const roles = options.roles ?? DEFAULT_TEAM_ROLES;
@@ -1323,16 +1441,81 @@ export class ChatServer {
     return { ...delivery, version: manifest.version, owner, ...(bundle ? { bundle } : {}) };
   }
 
-  /** Write `card` unasked to each member who plays one of `roles`: what was sent, and whether the owner got it. */
-  private async toTeam(card: Card, roles: readonly TeamRole[]): Promise<{ delivery: TeamDelivery; owner: boolean }> {
+  /**
+   * The same for an app of the Salarium chain (22-grain-chats §11; 12-grains §10, *From the app's console, on the
+   * chain of names*): `update` is the paired server key's offer of the next package, as its text (`proposedOffer`'s) —
+   * what the card carries, and the owner's **Review and approve** opens. The chain's client reads it: it is this
+   * app's, of this network, alive and signed by its key, or nothing is sent. The version said is the count above the
+   * name's record's; the bytes are `grain publish`'s to bring once the owner confirmed.
+   */
+  private async proposeVersion(
+    reached: Reached, update: Manifest | string,
+    options: { text?: string; label?: string; roles?: readonly TeamRole[]; bundle?: Uint8Array; replaces?: readonly ChatSent[] },
+  ): Promise<UpdateProposal> {
+    if (typeof update !== "string") {
+      throw new TypeError("on the Salarium chain a version is proposed by its offer — the text the paired key signed (proposedOffer) —: a manifest alone proposes nothing");
+    }
+    if (options.bundle) throw new TypeError("bundle: on the Salarium chain an app's bytes are brought by grain publish once its owner confirmed the version");
+    const roles = options.roles ?? DEFAULT_TEAM_ROLES;
+    if (!roles.includes("owner")) throw new TypeError("roles: the owner approves an update, so the owner is among them");
+    let offered;
+    try {
+      offered = reached.light.publishOfferedByText(update, this.now());
+    } catch (e) {
+      if (!(e instanceof Refused)) throw e;
+      throw new TypeError(`the offer is not one a wallet takes (${e.refusal}): make it anew (grain publish does) and propose that`);
+    }
+    if (offered.name !== this.slug) throw new TypeError(`the offer is @${offered.name}'s, not @${this.slug}'s: a chat proposes its own app's only`);
+    const g = await this.view!.grain(this.slug, true);
+    if (!g) throw new Error(`@${this.slug} carries no app the network keeps: nothing to update`);
+    const version = g.version + 1;
+    const name = offered.manifest.name.en ?? this.slug;
+    const card = new Card().text(options.text ?? `${name} has a new version (${version}). The owner approves it here.`).publish(options.label ?? "Review the update", update);
+    const { delivery, owner, cards } = await this.toTeam(card, roles, options.replaces);
+    this.log(owner ? "info" : "warn", "chat_update_proposed", {
+      version, ...delivery, owner,
+      ...(owner ? {} : { hint: "the owner's console did not get it (the owner's wallet has not said hello to this server key yet, or the day's budget is spent): propose it again later" }),
+    });
+    return { ...delivery, version, owner, cards };
+  }
+
+  /**
+   * What became of a version proposed (12-grains §10, *From the app's console*): each of its `cards` updated in place
+   * to `text` with nothing to approve — once the name's record carries the package, that the version is published.
+   * A card that cannot be updated — its member's day's budget is spent, its relay is away — is left as it is: its
+   * offer ends by itself, and the owner's sheet says of a version already set that there is nothing to do.
+   */
+  async settleUpdate(cards: readonly ChatSent[], text: string): Promise<number> {
+    this.running();
+    let settled = 0;
+    for (const sent of cards) {
+      try {
+        await this.replace(sent, new Card().text(text));
+        settled++;
+      } catch (e) {
+        if (e instanceof ChatKeyNotRegistered) throw e;
+      }
+    }
+    this.log("info", "chat_update_settled", { cards: cards.length, settled });
+    return settled;
+  }
+
+  /** Write `card` unasked to each member who plays one of `roles`: what was sent — a member's card of `replaces`
+   *  updated in place, where there is one —, the cards themselves, and whether the owner got it. */
+  private async toTeam(
+    card: Card, roles: readonly TeamRole[], replaces: readonly ChatSent[] = [],
+  ): Promise<{ delivery: TeamDelivery; owner: boolean; cards: ChatSent[] }> {
     this.running();
     if (roles.length === 0 || roles.some((r) => r !== "owner" && r !== "developer" && r !== "viewer")) {
       throw new TypeError(`roles: some of ${["owner", "developer", "viewer"].join(", ")}`);
     }
-    const problem = chatMessageBoundsProblem(this.message(card, UNASKED));
+    const problem = chatMessageBoundsProblem(this.message(card, UNASKED), this.proposed);
     if (problem) throw new TypeError(`chat message: ${problem}`);
+    // The hellos being taken as this was asked for: their members are reachable, and welcomed, before they are written to.
+    await Promise.all([...this.hellos]);
     const result = { ...NO_DELIVERY };
     let owner = false;
+    const cards: ChatSent[] = [];
     for (const m of await this.team()) {
       if (!plays(m, roles)) continue;
       if (m.address === null) {
@@ -1344,7 +1527,8 @@ export class ChatServer {
         continue;
       }
       try {
-        await this.send(m.address, card, UNASKED);
+        const earlier = replaces.find((sent) => sent.user === m.address);
+        cards.push(await this.send(m.address, card, earlier ? { ...UNASKED, replaces: earlier.id } : UNASKED));
         result.sent++;
         if (m.owner) owner = true;
       } catch (e) {
@@ -1357,7 +1541,7 @@ export class ChatServer {
         ? { hint: "no one on the team has reached the app yet: it reaches each member once their wallet says hello or they write to it" }
         : {}),
     });
-    return { delivery: result, owner };
+    return { delivery: result, owner, cards };
   }
 
   /**
@@ -1556,7 +1740,7 @@ export class ChatServer {
    *  stops (and this throws `ChatKeyNotRegistered`), and whether the numbers are published follows the grain's access. */
   private async readRecord(): Promise<RegisteredGrain | null> {
     this.record = await this.view!.grain(this.slug);
-    if (this.judgeKey()) throw new ChatKeyNotRegistered(this.stopReason!, this.slug);
+    if (this.judgeKey()) throw new ChatKeyNotRegistered(this.stopReason!, this.slug, this.reached !== null);
     this.judgeAccess();
     return this.record;
   }
@@ -1663,10 +1847,21 @@ export class ChatServer {
       return;
     }
     // A hello is no request: it is taken (or not) on its own, and never reaches a handler, the numbers or a budget.
-    if ("hello" in frame) return this.onHello(frame.hello, f);
+    if ("hello" in frame) {
+      const taken = this.onHello(frame.hello, f);
+      const over: Promise<void> = taken.then(() => {}, () => {}).then(() => { this.hellos.delete(over); });
+      this.hellos.add(over);
+      return taken;
+    }
     if (!("request" in frame)) {
       this.log("warn", "chat_frame_dropped", { kind: Object.keys(frame)[0] });
       f.ack();
+      return;
+    }
+    // A server with no spec serves the console alone: a request is the app's own program's to answer, so it is left
+    // where it is kept — neither answered nor acknowledged by this connection, which may be a command's of a moment.
+    if (this.consoleAlone) {
+      this.log("info", "chat_request_left", {});
       return;
     }
     const signed = frame.request;

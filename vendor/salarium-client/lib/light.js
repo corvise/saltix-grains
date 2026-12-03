@@ -166,8 +166,9 @@ export class Light {
         return this.#call({ op: "publish_offer", offer });
     }
     /**
-     * The offer `offer` signed: its bytes and the link a wallet scans. {@link Refused} `signature` where that is not
-     * the server's key's over this offer, `size` where the link would be longer than a QR code carries.
+     * The offer `offer` signed: its bytes, the text a card of the app's console carries, and the link a wallet scans —
+     * none where it would be longer than a QR code carries. {@link Refused} `signature` where that is not the server's
+     * key's over this offer.
      */
     publishOfferSigned(offer, signature) {
         return this.#call({ op: "publish_offer", offer, signature });
@@ -181,6 +182,14 @@ export class Light {
      */
     publishOffered(link, now, judge) {
         return this.#call(judge === undefined ? { op: "publish_offered", link, now } : { op: "publish_offered", link, now, judge });
+    }
+    /**
+     * The same of an offer's `text`, as a card of the app's console carries it (22-grain-chats §11): the text whole,
+     * with no prefix and nothing around it, bounded by an offer's own form and by no code's size. {@link Refused} as
+     * {@link publishOffered} refuses, a link in a text's place `malformed`.
+     */
+    publishOfferedByText(text, now, judge) {
+        return this.#call(judge === undefined ? { op: "publish_offered", text, now } : { op: "publish_offered", text, now, judge });
     }
     /**
      * A member's proof held to all a reader holds it to before it reads anything of an account (specs/24-app-studio.md

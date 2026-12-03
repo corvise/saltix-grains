@@ -1,0 +1,189 @@
+{
+  "about": "An app's chat at the messenger's gate. A relay reads an app's server keys of the app's document of kind 1 and remembers them by the app's name: that an address is one of them is said for ten minutes after a read, that it is none of them is believed for one — asked later, the app is read again and the asker told to come again. A server's connection asks to serve its app (app_serve) and is answered app_serving, or app_refused with why; a user's key in an app is a grain alias whose registration names the app. What either sends that the gate holds passes whatever its sender's activation — a server's to anyone, a user's key's to its app's server keys alone — and leaves stamped with the app; while nothing the relay remembers answers, the frame is refused app_pending, named by its msgId where it carries one, to be sent again. A relay that delivers a stamped frame judges it by what its addressee's connection registered there, never by the stamp alone: that judgment is the relay's and is not in this file.",
+  "app": "tides",
+  "generator": "salarium/scripts/gen-vectors.sh app-chat-gate-v1",
+  "names": [
+    {
+      "reads": true,
+      "written": "tides"
+    },
+    {
+      "reads": true,
+      "written": "a"
+    },
+    {
+      "reads": true,
+      "written": "tide_tables_2026"
+    },
+    {
+      "reads": true,
+      "written": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "reads": false,
+      "written": ""
+    },
+    {
+      "reads": false,
+      "written": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "reads": false,
+      "written": "Tides"
+    },
+    {
+      "reads": false,
+      "written": "2tides"
+    },
+    {
+      "reads": false,
+      "written": "tides_"
+    },
+    {
+      "reads": false,
+      "written": "tide__tables"
+    },
+    {
+      "reads": false,
+      "written": "tides.app"
+    },
+    {
+      "reads": false,
+      "written": "приливы"
+    },
+    {
+      "reads": false,
+      "written": 7
+    },
+    {
+      "reads": false,
+      "written": null
+    },
+    {
+      "reads": false,
+      "written": {
+        "name": "tides"
+      }
+    }
+  ],
+  "pending": {
+    "a_servers": {
+      "detail": "message",
+      "message": "app_pending",
+      "msgId": "00112233445566778899aabbccddeeff",
+      "type": "error"
+    },
+    "a_users_keys": {
+      "as": "dsalt1qxsma0tdyz2jqj3rpxqavsdm2nmms3vu3j9vwaj",
+      "detail": "message",
+      "message": "app_pending",
+      "msgId": "00112233445566778899aabbccddeeff",
+      "type": "error"
+    },
+    "message": "app_pending",
+    "msg_id": "00112233445566778899aabbccddeeff",
+    "of_a_frame_with_no_id": {
+      "detail": "typing",
+      "message": "app_pending",
+      "type": "error"
+    }
+  },
+  "remembered": {
+    "a_no_for_ms": 60000,
+    "a_round_not_read_leaves_what_was_read_for_ms": 3600000,
+    "a_yes_for_ms": 600000,
+    "names_with_keys": 4096,
+    "names_with_none": 1024,
+    "round_ms": 30000,
+    "rounds": 8,
+    "waiting": 64
+  },
+  "serve": {
+    "a_second": 1,
+    "asks": {
+      "app": "tides",
+      "type": "app_serve"
+    },
+    "burst": 2,
+    "refused": [
+      {
+        "app": "tides",
+        "detail": "not_named",
+        "type": "app_refused"
+      },
+      {
+        "app": "tides",
+        "detail": "unavailable",
+        "type": "app_refused"
+      },
+      {
+        "app": null,
+        "detail": "bad_frame",
+        "type": "app_refused"
+      }
+    ],
+    "serving": {
+      "app": "tides",
+      "type": "app_serving"
+    }
+  },
+  "spec": "09-relay §13.3, §13.4 (An app's chat); 22-grain-chats §11",
+  "stamp": {
+    "field": "app",
+    "of_the_app": {
+      "name": "tides"
+    },
+    "read": [
+      {
+        "names": "tides",
+        "written": {
+          "name": "tides"
+        }
+      },
+      {
+        "names": "tides",
+        "written": {
+          "more": 1,
+          "name": "tides"
+        }
+      },
+      {
+        "names": null,
+        "written": {
+          "name": "Tides"
+        }
+      },
+      {
+        "names": null,
+        "written": {
+          "name": 5
+        }
+      },
+      {
+        "names": null,
+        "written": {}
+      },
+      {
+        "names": null,
+        "written": "tides"
+      },
+      {
+        "names": null,
+        "written": [
+          "tides"
+        ]
+      },
+      {
+        "names": null,
+        "written": null
+      }
+    ]
+  },
+  "users_key": {
+    "added_to_register_alias": {
+      "app": "tides",
+      "grain": true
+    },
+    "address": "dsalt1qxsma0tdyz2jqj3rpxqavsdm2nmms3vu3j9vwaj"
+  }
+}

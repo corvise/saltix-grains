@@ -260,8 +260,9 @@ What happens, step by step:
    at most 16 MiB), and the chain's own code makes the app's package of it, the icon and `grain.json`'s words, and
    checks it as every node that keeps one will. What the network would not keep is said here, before anything is paid.
 2. **Who signs.** Read off the chain, and said before anything is signed. An app its owner made in Saltix is that
-   account's: this project, paired with it (`grain pair`), shows a QR code its paired key signs, and the owner scans
-   it and confirms in Saltix ([Publish from a computer, confirm in
+   account's: this project, paired with it (`grain pair`), proposes the version by an offer its paired key signs —
+   in the app's chat in the owner's Saltix, or as a QR code they scan —, and the owner confirms it in Saltix
+   ([Publish from a computer, confirm in
    Saltix](how-it-works.md#publish-from-a-computer-confirm-in-saltix)); steps 3 and 4 are then the owner's phone's,
    and this command's part begins at step 5. Else a key file's account: it owns the name, or will, and signs a first
    publish only when `--key` names it — the way of a test network with no phone.
@@ -335,17 +336,20 @@ Stuck? `npx grain doctor` says where the project stands and the exact next step;
 ```
 
 **What you do.** Paste the prompt and let the agent set up the checkout and the app's own project beside it
-(`../{slug}`). Twice it shows you a QR code and waits:
+(`../{slug}`). Twice it waits for you:
 
 1. **To pair the computer**: `grain pair` with the command's three facts from the prompt (the app, your address, the
    network) shows a QR code (in its output, or `.grain/pair.html` in a browser) and a 6-digit code. Scan it with Saltix
    (the phone's camera, or **My apps → Pair a server**), check that Saltix shows the same code and confirm
    ([step 1](#1-a-project-paired-with-its-app-3-minutes) has the screens). The key is made on your computer and never
    goes through the agent's chat.
-2. **To publish a version**: `grain publish` shows a QR code (or `.grain/publish.html`). Scan it with Saltix: it shows
-   what the version changes, which paired computer proposes it and what its keeping costs, and one confirmation sets
-   it ([Publish from a computer, confirm in Saltix](how-it-works.md#publish-from-a-computer-confirm-in-saltix)). The
-   agent's command brings the files by itself, and the app opens in your Saltix by its name.
+2. **To publish a version**: `grain publish` proposes it to you, one way at a time. In Saltix 0.4.19 or later the
+   version arrives in the app's chat — the chat that came with the app —, as a card: tap **Review and approve**.
+   Where that chat has not reached the computer yet (an older Saltix, too), the command shows a QR code (or
+   `.grain/publish.html`): scan it with Saltix. Either way Saltix shows what the version changes, which paired
+   computer proposes it and what its keeping costs, and one confirmation sets it ([Publish from a computer, confirm
+   in Saltix](how-it-works.md#publish-from-a-computer-confirm-in-saltix)). The agent's command brings the files by
+   itself, and the app opens in your Saltix by its name.
 
 Nothing else is asked of you: the agent never needs a key, a token or an address the prompt did not give it, and
 nothing is paid from the computer — the name and the keeping are your account's, confirmed on your phone.
@@ -354,11 +358,12 @@ nothing is paid from the computer — the name and the keeping are your account'
 [AGENTS.md](../AGENTS.md#start-here-saltixs-brief-or-the-pairing-command), whose first section is for an agent given
 the prompt or the pairing command, makes the app's own project with `grain init`, pairs it (`grain status`, `grain
 pair`), builds the page and shows it in `grain dev`, asks you what the app should do, and publishes each version you
-ask for with `grain publish`, showing you its code. `grain doctor` tells it where the project stands at any moment. It
+ask for with `grain publish`, telling you where it waits for you: the app's chat, or a code it shows you. `grain doctor` tells it where the project stands at any moment. It
 never asks you for a key, a token or an address you did not give it.
 
 **The first test.** Ask for a first page — a title and one button will do —, look at it in the simulator the agent
-starts (`grain dev`), then let it publish: scan the code, confirm, and open the app in Saltix (**Apps → My apps**, or
+starts (`grain dev`), then let it publish: approve the version in the app's chat (or scan the code), confirm, and
+open the app in Saltix (**Apps → My apps**, or
 `@your_app` in Apps' field). A first change worth making is that page: edit it, publish again, and see Saltix show what
 the new version changes before you confirm it.
 

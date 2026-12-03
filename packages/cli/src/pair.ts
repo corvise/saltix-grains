@@ -31,6 +31,7 @@ import {
 } from "@saltix/grain-server";
 import { chainWords } from "./reach.js";
 import { UsageError } from "./args.js";
+import { HELLO_WAIT_MS, PAIRED_HELLO_MS, openConsole } from "./console.js";
 import { type DevLog, GRAIN_DIR, grainDir, reasonOf } from "./devlog.js";
 import { ICON_FILE, MANIFEST_FILE, type OwnWord, takeAppWords } from "./project.js";
 import { Waiting, elapsed } from "./wait.js";
@@ -362,6 +363,9 @@ export async function pair(o: PairOptions): Promise<number> {
     if (why === null && !o.fresh) {
       if (o.app === undefined || o.app === current.slug) {
         out(`This server is paired with @${current.slug} on ${where} (key ${keyFingerprint(current.publicKey)}): nothing to do.`);
+        // A key paired by an SDK from before the app's chat never greeted its network: it does now, and a hello its
+        // owner's Saltix left it meanwhile is given a moment to be handed over.
+        await greeted(o, dir, current, genesis, out, HELLO_WAIT_MS);
         out(`To pair a new key (to rotate it): grain pair --new${o.flags}`);
         o.log.step("paired_already", "ok");
         return 0;
@@ -571,8 +575,31 @@ async function finished(
   out(`Paired: key ${app.fingerprint} is named for @${target.slug} (owner ${target.owner}) on ${network}.`);
   out(`app.key (owner-only) and app.json are written; .gitignore keeps the keys and ${GRAIN_DIR}/ out of git.`);
   await ownWords(o, dir, target.slug, named, out);
+  await greeted(o, dir, AppKey.of(network, genesis, target.slug, secret), genesis, out, o.wait ? PAIRED_HELLO_MS : 0);
   out("Next: grain doctor says what is left.");
   return 0;
+}
+
+/**
+ * The key's first connection as its app's server (Saltix 12-grains §10, *From the app's console*): what a wallet
+ * seals a frame to a key by is the key's record, which the network holds once the key registered — so the paired
+ * key registers now, and its owner's Saltix, which says hello to a server key it has just paired, is given a moment
+ * to (`withinMs`). From then on `grain publish` proposes a version in the app's chat. Where no connection is made —
+ * the network does not carry an app's chat yet, or does not answer — nothing is said, and a version is proposed by a
+ * code.
+ */
+async function greeted(o: PairOptions, dir: string, key: AppKey, genesis: string, out: (line: string) => void, withinMs: number): Promise<void> {
+  const desk = await openConsole(dir, o.reached, key, fileAppHolds(join(dir, HOLDS_FILE), genesis), o.log);
+  if (desk === null) return;
+  try {
+    const heard = await desk.owner(withinMs);
+    o.log.step("console", "ok", heard ? "owner_reached" : "owner_not_yet");
+    out(heard
+      ? `The app's chat in its owner's Saltix reaches this computer: grain publish proposes each version there, for the owner to approve.`
+      : `Once its owner's Saltix opens @${key.slug}, the app's chat reaches this computer, and grain publish proposes each version there; until then it shows a code to scan.`);
+  } finally {
+    desk.close();
+  }
 }
 
 /** "its name", "its name and icon", "its name, description and icon". */

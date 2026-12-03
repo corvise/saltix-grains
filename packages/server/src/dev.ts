@@ -44,6 +44,8 @@ export type DevFrame = { type: string } & Record<string, unknown>;
 
 interface Session extends WebSocket {
   address?: string;
+  /** The app the connection serves (`app_serve`), once the relay said it does. */
+  serves?: string;
 }
 
 interface DevFile {
@@ -63,6 +65,15 @@ export interface DevRelay {
   sent: DevFrame[];
   /** The newest numbers of each grain its servers reported (`grain_stats`), by slug. */
   stats: Map<string, SignedGrainStats>;
+  /**
+   * The apps' server keys' addresses, by app (Saltix 09-relay §13.4, *An app's chat*): what a relay of the Salarium
+   * chain reads of an app's documents. An address named here is an app's server, and is held as a relay holds one:
+   * `app_serve` is answered by it (`app_serving`, or `app_refused` with `not_named`); what such an address sends
+   * before it serves is refused (`activation_required`: a server key has no messenger activation of its own); and
+   * its mailbox is handed over as it begins to serve, not as it registers. Empty: no address is an app's server, and
+   * the relay is a registry's, as before.
+   */
+  apps: Map<string, Set<string>>;
   /** `(id, offset, bytes) => status | undefined`: answer a piece with this status instead (404 also drops the file). */
   filePutHook: ((id: string, offset: number, bytes: number) => number | undefined) | null;
   /** The file routes on the relay's port: true when it answered. */
@@ -88,6 +99,9 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
   const mailboxes = new Map<string, Map<string, DevFrame>>();
   const files = new Map<string, DevFile>();
   const stats = new Map<string, SignedGrainStats>();
+  const apps = new Map<string, Set<string>>();
+  /** Whether `address` is some app's server key's: one the relay holds until its connection serves. */
+  const serverOf = (address: string): boolean => [...apps.values()].some((servers) => servers.has(address));
   const sent: DevFrame[] = [];
   const awaited: Array<{ type: string; resolve: (f: DevFrame) => void }> = [];
   const own = !options.server;
@@ -127,6 +141,8 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
       if (f.type === "register") return register(ws, f, nonce, sts);
       if (!ws.address) return send(ws, { type: "error", message: "not_registered", detail: f.type });
       switch (f.type) {
+        case "app_serve":
+          return appServe(ws, f);
         case "get_key":
           return send(ws, { type: "key_response", pubkey: f.pubkey, record: records.get(String(f.pubkey)) ?? null, encryptKey: null, managed: null, log: null });
         case "message":
@@ -142,6 +158,18 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
       }
     });
   });
+
+  // An app's server asks to speak as it (09-relay §13.4): admitted where the app names its address, told why not
+  // otherwise. As it begins to serve, its mailbox is handed over: what was kept for it waited for this.
+  function appServe(ws: Session, f: DevFrame) {
+    const app = typeof f.app === "string" ? f.app : null;
+    if (app === null) return send(ws, { type: "app_refused", app: null, detail: "bad_frame" });
+    if (!apps.get(app)?.has(ws.address!)) return send(ws, { type: "app_refused", app, detail: "not_named" });
+    const begins = ws.serves !== app;
+    ws.serves = app;
+    send(ws, { type: "app_serving", app });
+    if (begins) for (const frame of mailbox(ws.address!).values()) send(ws, frame);
+  }
 
   // An app's numbers (09-relay §3): the newest of each grain; the same ones again are taken again, older ones are stale.
   function grainStats(ws: Session, f: DevFrame) {
@@ -174,8 +202,8 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
     if (!sessions.has(address)) sessions.set(address, new Set());
     sessions.get(address)!.add(ws);
     send(ws, { type: "registered", pubkey: address, keyEpoch: r.key.keyEpoch, turn: null });
-    // The mailbox: every kept frame not yet acknowledged.
-    for (const frame of mailbox(address).values()) send(ws, frame);
+    // The mailbox: every kept frame not yet acknowledged — an app's server's once it serves (`appServe`).
+    if (!serverOf(address)) for (const frame of mailbox(address).values()) send(ws, frame);
   }
 
   function message(ws: Session, f: DevFrame) {
@@ -183,9 +211,12 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
       return send(ws, { type: "error", message: "bad_frame", detail: "message" });
     }
     if (f.payload.length > 64 * 1024) return send(ws, { type: "error", message: "payload_too_large" });
+    // An app's server key writes only as its app's server: its own address has no activation (09-relay §13.4).
+    if (serverOf(ws.address!) && !ws.serves) return send(ws, { type: "error", message: "activation_required", detail: "message" });
     const frame: DevFrame = { type: "message", to: f.to, from: ws.address, payload: f.payload, msgId: f.msgId, sts: Date.now(), ...(f.ephemeral ? { ephemeral: true } : {}) };
     if (!f.ephemeral) mailbox(f.to).set(f.msgId, frame);
-    const to = live(f.to);
+    // A frame for an app's server reaches a connection that serves: before that it is kept, and nothing more.
+    const to = live(f.to).filter((peer) => !serverOf(f.to as string) || peer.serves !== undefined);
     to.forEach((peer) => send(peer, frame));
     if (to.length === 0 && f.ephemeral) send(ws, { type: "peer-offline", pubkey: f.to, reason: "message" });
   }
@@ -260,7 +291,7 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
   }
 
   const relay: DevRelay = {
-    network, records, mailboxes, files, sent, stats,
+    network, records, mailboxes, files, sent, stats, apps,
     filePutHook: null,
     handle,
     endpoint: () => {

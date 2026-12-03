@@ -106,8 +106,9 @@ export declare class Light {
         expires_at: string;
     };
     /**
-     * The offer `offer` signed: its bytes and the link a wallet scans. {@link Refused} `signature` where that is not
-     * the server's key's over this offer, `size` where the link would be longer than a QR code carries.
+     * The offer `offer` signed: its bytes, the text a card of the app's console carries, and the link a wallet scans —
+     * none where it would be longer than a QR code carries. {@link Refused} `signature` where that is not the server's
+     * key's over this offer.
      */
     publishOfferSigned(offer: PublishOfferForm, signature: Hex): PublishOfferMade;
     /**
@@ -118,6 +119,15 @@ export declare class Light {
      * `unknown_network`, `key`, `slug`, `manifest`, `life`, `other_network`, `ahead`, `expired`, `signature`.
      */
     publishOffered(link: string, now: number, judge?: {
+        account: string;
+        record: PublishRecord | null;
+    }): PublishOffered;
+    /**
+     * The same of an offer's `text`, as a card of the app's console carries it (22-grain-chats §11): the text whole,
+     * with no prefix and nothing around it, bounded by an offer's own form and by no code's size. {@link Refused} as
+     * {@link publishOffered} refuses, a link in a text's place `malformed`.
+     */
+    publishOfferedByText(text: string, now: number, judge?: {
         account: string;
         record: PublishRecord | null;
     }): PublishOffered;

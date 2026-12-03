@@ -5,8 +5,9 @@
 > 2026-10-19), as of corvise/saltix `b9019fdf` (2026-10-19); the pool vocabulary (storage pools among a bundle's
 > keepers) as of corvise/saltix `e6448704` (2026-10-22); a profile's support address and the donations switch
 > (protocol version 9) as of corvise/saltix `6671fabb` (2026-10-28); §10's publishing from the wallet on the chain
-> of names as of corvise/saltix `c63300319` and the change that builds it (2026-12-03). Section numbers are the
-> specification's.
+> of names as of corvise/saltix `c63300319` and the change that builds it (2026-12-03), and its proposing in the
+> app's console there as of corvise/saltix `e1a1806bb` and the change that builds it (2026-12-03). Section numbers
+> are the specification's.
 
 A **grain** is an app that opens inside a Saltix wallet, from the Apps section, a chat or a link, with the wallet's
 identity, payments, storage and relays at hand and never its keys. Saltix calls grains *mini-apps* in what users read;
@@ -584,10 +585,37 @@ owner's phone sets it under the app's name by one transaction.
 4. **The tool watches the name's record** and, once it carries the package, brings the bytes and the app's documents
    to their keepers and opens the app back. Where the offer expires unscanned it shows a new one.
 
+**From the app's console, on the chain of names** (2026-12-03; [grain chats §11](grain-chats.md#11-on-the-chain-of-names)).
+The offer reaches its owner where the owner already is. A card with a `Publish` action in the app's chat carries
+what a link carries after `salt:grain-publish?o=`, and the owner's **Review and approve** opens this same flow at
+step 2: the same reading by the chain's client, the same sheet, one `setApp`.
+
+- **The tool proposes it itself, as the app's server.** With the key the computer was paired with, `grain publish`
+  connects to a relay as that key's address and asks to serve the app
+  ([relays](relays.md#an-apps-chat-on-the-chain-of-names), `app_serve`), takes the hellos the team's wallets left for
+  it ([grain chats §3a](grain-chats.md#3a-the-hello-the-team-introduces-itself): a wallet says hello to every server
+  key of an app its account is on the team of), welcomes them, and sends the card to the owner's key in the app. No
+  program need run: a page's project has none.
+- **One way at a time.** Where a relay took the card for the owner's key — kept it, or handed it to the owner's
+  phone —, the tool shows no code: it says that the update waits in the app's chat in the owner's Saltix, and watches
+  the name's record as in step 4. A code is shown only where no hello of the owner's was there to answer — a Saltix
+  older than the console, an app whose owner has not opened it since the pairing —, or where `--code` asks for one.
+- **A card carries more than a code.** A QR code holds 2 048 characters, and an app that says much of itself in many
+  languages does not fit; a card's `manifest` is the offer's text alone — what a link carries after its prefix —,
+  bounded by the offer's own form: one raw DEFLATE stream inflating to at most 17 408 bytes, in at most 23 220
+  characters. So such an app is published from its console, and the tool says so where a code would not carry it.
+- **Who sees it, and what it does** are [grain chats §4](grain-chats.md#4-messages-what-the-app-sends)'s: the team's
+  wallets alone show it, the owner's with **Review and approve**, which never reads a label of the app's; anyone
+  else on the team sees what is proposed. One card a version, a newer proposal of the same version in its place —
+  whatever its package, so that no card is left offering an earlier one —; a card of a version the name's record
+  moved past, and any card once a code is asked for in its place, says that it is no longer the one to approve; and
+  once the name's record carries the package and its bytes are brought, the card says that the version is published
+  and offers nothing.
+
 An offer and its judgement are the chain's client's to make and read: the SDK and the wallet carry that client and
-hold no reading of their own; `vectors/app-publish-v1.json` are its bytes. A manifest that says more than a QR code
-carries is not offered: `grain publish` says so. On a test network with no phone a key file publishes as before
-(`grain publish --key`), and nothing is scanned.
+hold no reading of their own; `vectors/app-publish-v1.json` are its bytes — a link's, an offer's text, and the cards
+that carry one. On a test network with no phone a key file publishes as before (`grain publish --key`), and nothing
+is scanned or approved.
 
 **Publishing from the wallet, a registry's flow** (for the record: `salt:grain-publish?m=`, which a wallet now reads
 only to say that it is from an older SDK). The owner of a grain is a wallet account; its key signs the manifest and

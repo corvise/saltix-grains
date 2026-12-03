@@ -1092,11 +1092,14 @@ export interface PublishOfferForm {
     key: Hex;
     created_at: Integer;
 }
-/** An offer made (`Light.publishOfferSigned`): its bytes, the link a wallet scans (at most 2 048 characters: what a
- * QR code carries), the package it proposes, and when it ends, in Unix ms. */
+/** An offer made (`Light.publishOfferSigned`): its bytes; its text, which a card of the app's console carries
+ * (22-grain-chats §11); the link a wallet scans — that text behind its prefix, at most 2 048 characters, what a QR
+ * code carries, and `null` where the offer says more than a code holds: such a version is proposed in the console
+ * alone —; the package it proposes; and when it ends, in Unix ms. */
 export interface PublishOfferMade {
     offer: Hex;
-    link: string;
+    text: string;
+    link: string | null;
     package: Hex;
     expires_at: string;
 }

@@ -179,7 +179,9 @@ test("the command's fields make the offer with the key's word; the app's documen
   assert.match(shown, /^ {2}network {6}devnet 5a5a5a5a5a5a5a5a$/m);
   assert.match(shown, /^ {2}code {9}\d{3} \d{3} /m, "the code to compare");
   assert.match(shown, /compare the code, confirm\./);
-  assert.doesNotMatch(shown, /relay|mailbox|registry/i, "no relay session, and no registry");
+  // Its words, that is: the page's path is the project's own, wherever a run keeps it — a directory named after a
+  // relay failed this check once (2026-12-03), and said nothing of the command.
+  assert.doesNotMatch(shown.replaceAll(dir, "<project>"), /relay|mailbox|registry/i, "no relay session, and no registry");
   // .gitignore keeps the keys and .grain/ out of git from the start.
   const ignore = readFileSync(join(dir, ".gitignore"), "utf8");
   for (const entry of ["app.key", "*.key", ".grain/"]) assert.ok(ignore.split("\n").includes(entry), entry);
@@ -631,4 +633,39 @@ test("the terminal's QR code has no escape codes off a terminal, and the log tak
   const quiet = project();
   new DevLog(quiet, "pair", "test", false).step("paired", "ok");
   assert.ok(!existsSync(join(quiet, ".grain", "log.jsonl")));
+});
+
+test("grain pair in a paired project greets the network: its key registers as its app's server, and it says what the app's chat waits for", { timeout: 60_000 }, async () => {
+  // Saltix 12-grains §10, *From the app's console*: a wallet seals a hello to a server key by the key's record, which
+  // the relays hold once the key registered. A project paired by an SDK from before the app's chat never did.
+  const { createDevRelay } = await import("../../../scripts/dev-relay.mjs");
+  const relay = await createDevRelay();
+  const chain = played();
+  const secret = fromHex("63".repeat(32), 32);
+  const key = AppKey.of("devnet", GENESIS, "access", secret);
+  const address = encodeAddress("devnet", accountId(ed25519.getPublicKey(secret)));
+  chain.app("access", [key.publicKey]);
+  relay.apps.set("access", new Set([address]));
+  const dir = project();
+  writeFileSync(join(dir, "app.key"), `${key.reveal()}\n`, { mode: 0o600 });
+  try {
+    // A chain reached through no relay that serves — as every test above —: nothing is said of the app's chat.
+    let again = run(dir, chain);
+    assert.equal(await again.done, 0);
+    assert.match(again.lines.join("\n"), /nothing to do\.\nTo pair a new key/);
+    assert.ok(!relay.records.has(address));
+    // Through a relay that carries an app's chat: the key registers there and serves, and — no phone having said
+    // hello to it — the command says what the app's chat waits for.
+    chain.reached.relays = [relay.endpoint()];
+    again = run(dir, chain);
+    assert.equal(await again.done, 0);
+    assert.match(again.lines.join("\n"),
+      /nothing to do\.\nOnce its owner's Saltix opens @access, the app's chat reaches this computer, and grain publish proposes each version there; until then it shows a code to scan\.\nTo pair a new key/);
+    assert.ok(relay.records.has(address), "the key's record is at the relay: what a wallet seals a hello to it by");
+    const steps = logOf(dir).filter((line) => line.step === "console").map((line) => `${line.outcome}:${line.reason}`);
+    assert.deepEqual(steps, ["ok:relay_serving", "ok:owner_not_yet"]);
+    assert.equal(readFileSync(join(dir, "app.key"), "utf8").trim(), key.reveal(), "app.key untouched");
+  } finally {
+    await relay.close();
+  }
 });

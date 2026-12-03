@@ -7,7 +7,7 @@ import { createServer } from "node:https";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { WebSocketServer } from "ws";
+import { WebSocket, WebSocketServer } from "ws";
 import { ed25519 } from "@noble/curves/ed25519";
 import { x25519 } from "@noble/curves/ed25519";
 import {
@@ -124,8 +124,9 @@ test("frames open only for their recipient, from their sender", () => {
   assert.equal(toHex(serverMessagingSecret(new Uint8Array(32).fill(1))), toHex(derive("Salarium grain server messaging key v1", new Uint8Array(32).fill(1))));
 });
 
-/** A relay that checks registrations like the node does and records what clients send. */
-async function fakeRelay({ network = "devnet", https } = {}) {
+/** A relay that checks registrations like the node does and records what clients send; `answers` are a test's own
+ *  answers to a type of frame, each handed the connection and the frame. */
+async function fakeRelay({ network = "devnet", https, answers = {} } = {}) {
   const relayKey = new Uint8Array(32).fill(9);
   const records = new Map();
   /** Managed addresses' records and logs, base64url, by address. */
@@ -161,7 +162,7 @@ async function fakeRelay({ network = "devnet", https } = {}) {
         const m = managed.get(f.pubkey);
         if (m) ws.send(JSON.stringify({ type: "key_response", pubkey: f.pubkey, record: null, encryptKey: null, managed: m.record, log: m.log }));
         else ws.send(JSON.stringify({ type: "key_response", pubkey: f.pubkey, record: records.get(f.pubkey) ?? null, encryptKey: null }));
-      }
+      } else answers[f.type]?.(ws, f);
     });
   });
   const port = () => (https ? https.address().port : wss.address().port);
@@ -182,6 +183,10 @@ async function fakeRelay({ network = "devnet", https } = {}) {
     },
     deliver(frame) {
       for (const ws of clients) if (ws.address === frame.to) ws.send(JSON.stringify(frame));
+    },
+    /** End every connection of `address`, as a relay that restarts does. */
+    kick(address) {
+      for (const ws of clients) if (ws.address === address) ws.terminate();
     },
     close: () => new Promise((r) => { for (const ws of clients) ws.terminate(); wss.close(() => r()); https?.close(); }),
   };
@@ -247,6 +252,349 @@ test("a server registers, seals frames to users and hears theirs", async () => {
   } finally {
     client.close();
     await relay.close();
+  }
+});
+
+/** Wait until `seen()` holds, at most `ms`: a wait that fails names what it waited for. */
+async function until(seen, what, ms = 8_000) {
+  const end = Date.now() + ms;
+  while (!seen()) {
+    if (Date.now() > end) assert.fail(`waited ${ms} ms for ${what}`);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+/** `promise`, or a failure that names it where it does not settle within `ms`. */
+function within(promise, what, ms = 8_000) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`waited ${ms} ms for ${what}`)), ms); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+/** What a client logged, by event. */
+function journal() {
+  const events = [];
+  return { events, log: (_level, event, meta) => events.push({ event, ...meta }), of: (event) => events.filter((e) => e.event === event) };
+}
+
+test("an app's server asks its relay to serve and is ready once the relay says it does; a refused frame comes again by its id", { timeout: 60_000 }, async () => {
+  // The relay as 09-relay 13.4 has it: it answers app_serve by its own read of the app's keys — here after a
+  // moment, as a read takes one — and refuses a frame while it reads them, naming it.
+  const refuse = { next: 0 };
+  const asked = [];
+  const relay = await fakeRelay({
+    answers: {
+      app_serve: (ws, f) => {
+        asked.push(f.app);
+        setTimeout(() => ws.send(JSON.stringify({ type: "app_serving", app: f.app })), 150);
+      },
+      message: (ws, f) => {
+        if (refuse.next-- > 0) ws.send(JSON.stringify({ type: "error", message: "app_pending", detail: "message", msgId: f.msgId }));
+      },
+    },
+  });
+  const secret = new Uint8Array(32).fill(0x63);
+  const said = journal();
+  const connecting = RelayClient.connect({ endpoints: [{ url: relay.url(), cert_sha256: null }], secret, network: "devnet", app: "tides", log: said.log });
+  let client = null;
+  void connecting.then((c) => (client = c));
+  await within(relay.next("app_serve"), "the client's app_serve");
+  assert.equal(client, null, "registered, and not ready: the relay has not said it serves");
+  client = await within(connecting, "the relay's app_serving");
+  try {
+    assert.deepEqual(asked, ["tides"]);
+    assert.deepEqual(relay.sent.map((f) => f.type).slice(0, 2), ["register", "app_serve"]);
+    assert.equal(said.of("relay_serving").length, 1);
+    const user = relay.user(0x41);
+
+    // A frame the relay refuses while it reads the keys is sent again, the same frame, a second on — once for each
+    // refusal that names it.
+    refuse.next = 1;
+    const messages = () => relay.sent.filter((f) => f.type === "message");
+    await client.send(user.address, new TextEncoder().encode("one"), { keep: true });
+    await until(() => messages().length === 1, "the frame sent");
+    const before = Date.now();
+    await until(() => messages().length === 2, "the refused frame sent again");
+    assert.deepEqual(messages()[1], messages()[0], "the frame the refusal named, as it was");
+    assert.ok(Date.now() - before >= 800, "a second on, not at once");
+    // A refusal that names a frame this connection did not send, or none, sends nothing again and is said.
+    const lost = new Promise((r) => client.once("relayError", r));
+    relay.deliver({ type: "error", message: "app_pending", detail: "message", msgId: "not-mine", to: client.address });
+    assert.deepEqual(await within(lost, "the lost refusal's event"), { message: "app_pending", detail: "lost" });
+    assert.equal(messages().length, 2);
+
+    // The mailbox handed over twice — as the connection registered, and as it began to serve — hands a frame on once.
+    const serverKey = messagingPublic(serverMessagingSecret(secret));
+    const kept = (id, text) => ({ type: "message", to: client.address, from: user.address, payload: toBase64Url(sealFrame(new TextEncoder().encode(text), serverKey, user.messaging)), msgId: id, sts: Date.now() });
+    const heard = [];
+    client.on("frame", (frame) => heard.push(new TextDecoder().decode(frame.payload)));
+    const acks = () => relay.sent.filter((f) => f.type === "message_ack").map((f) => f.msgId);
+    relay.deliver(kept("m-1", "hello"));
+    relay.deliver(kept("m-1", "hello"));
+    relay.deliver(kept("m-2", "again"));
+    await until(() => acks().length === 2, "both frames acknowledged");
+    assert.deepEqual(heard, ["hello", "again"]);
+    assert.deepEqual(acks(), ["m-1", "m-2"]);
+
+    // Its connection lost, it registers anew and asks to serve again; a frame not acknowledged there comes again.
+    relay.kick(client.address);
+    await until(() => asked.length === 2, "the client's app_serve on its new connection");
+    await within(client.ready(), "the client serving again");
+    assert.deepEqual(asked, ["tides", "tides"]);
+    relay.deliver(kept("m-1", "hello"));
+    await until(() => acks().length === 3, "the frame handed on again");
+    assert.deepEqual(heard, ["hello", "again", "hello"]);
+  } finally {
+    client.close();
+    await relay.close();
+  }
+});
+
+test("a key its relay does not take for the app's server is not ready, and a connection that serves no more is made anew", { timeout: 60_000 }, async () => {
+  // Not named: the connection is given up, counted with the relays that failed, and nothing is sent as a person.
+  const refusing = await fakeRelay({ answers: { app_serve: (ws, f) => ws.send(JSON.stringify({ type: "app_refused", app: f.app, detail: "not_named" })) } });
+  const said = journal();
+  await assert.rejects(
+    RelayClient.connect({ endpoints: [{ url: refusing.url(), cert_sha256: null }], secret: new Uint8Array(32).fill(0x63), network: "devnet", app: "tides", timeoutMs: 900, log: said.log }),
+    /said this key serves the app in time/,
+  );
+  assert.equal(said.of("relay_not_serving")[0].detail, "not_named");
+  assert.ok(said.of("relay_failed").some((e) => /does not take this key for the app's server: not_named/.test(e.reason)));
+  assert.equal(refusing.sent.filter((f) => f.type === "message").length, 0);
+  await refusing.close();
+
+  // Could not read: asked again of the same relay, on the same connection; then it serves. Told later that the app
+  // names its key no more, it leaves the connection and registers anew — which is what gathers its mailbox.
+  let asks = 0;
+  const relay = await fakeRelay({
+    answers: {
+      app_serve: (ws, f) => ws.send(JSON.stringify(++asks === 1 ? { type: "app_refused", app: f.app, detail: "unavailable" } : { type: "app_serving", app: f.app })),
+    },
+  });
+  const secret = new Uint8Array(32).fill(0x64);
+  const journalled = journal();
+  const client = await RelayClient.connect({ endpoints: [{ url: relay.url(), cert_sha256: null }], secret, network: "devnet", app: "tides", timeoutMs: 8_000, log: journalled.log });
+  try {
+    assert.equal(asks, 2);
+    assert.equal(relay.sent.filter((f) => f.type === "register").length, 1, "asked again on the connection it had");
+    const lost = new Promise((r) => client.once("serving", r));
+    relay.deliver({ type: "app_refused", app: "tides", detail: "not_named", to: client.address });
+    assert.equal(await within(lost, "the client told it serves no more"), false);
+    await until(() => asks === 3, "its registration anew and its asking again", 40_000);
+    await within(client.ready(), "the client serving again");
+    assert.equal(relay.sent.filter((f) => f.type === "register").length, 2);
+    // Typing is a frame the gate holds: said only while the connection serves.
+    client.typing(relay.user(0x41).address, true);
+    await until(() => relay.sent.some((f) => f.type === "typing" && f.typing === true), "the typing frame");
+  } finally {
+    client.close();
+    await relay.close();
+  }
+});
+
+test("frames that come before anybody listens are held, in their order, for the first who does", { timeout: 60_000 }, async () => {
+  // A relay hands a mailbox over the moment a connection registers, and whoever made the connection may still be
+  // reading what it needs before it listens (a chat server, its app of the chain): nothing is handed to nobody.
+  const relay = await fakeRelay();
+  const secret = new Uint8Array(32).fill(0x69);
+  const client = await RelayClient.connect({ endpoints: [{ url: relay.url(), cert_sha256: null }], secret, network: "devnet", ackKept: "by_handler", ...quiet });
+  try {
+    const user = relay.user(0x41);
+    const serverKey = messagingPublic(serverMessagingSecret(secret));
+    const frame = (id, text) => ({
+      type: "message", to: client.address, from: user.address, payload: toBase64Url(sealFrame(new TextEncoder().encode(text), serverKey, user.messaging)),
+      ...(id === null ? { ephemeral: true } : { msgId: id }), sts: Date.now(),
+    });
+    const acks = () => relay.sent.filter((f) => f.type === "message_ack").map((f) => f.msgId);
+    relay.deliver(frame("m-1", "one"));
+    relay.deliver(frame(null, "live"));
+    relay.deliver(frame("m-2", "two"));
+    relay.deliver(frame("m-1", "one"));
+    // Opened, and handed to nobody yet: nothing is acknowledged for a handler that has not seen it.
+    await until(() => relay.sent.filter((f) => f.type === "get_key").length === 1, "the sender's key asked for");
+    await new Promise((r) => setTimeout(r, 200));
+    assert.deepEqual(acks(), []);
+
+    // A listener that takes one frame and leaves gets the first; the rest wait for the next, in their order, once.
+    const first = await within(new Promise((r) => client.once("frame", r)), "the first frame held");
+    assert.equal(new TextDecoder().decode(first.payload), "one");
+    await new Promise((r) => setTimeout(r, 50));
+    const heard = [];
+    client.on("frame", (f) => { heard.push(new TextDecoder().decode(f.payload)); f.ack(); });
+    await until(() => heard.length === 2, "the frames held handed on");
+    assert.deepEqual(heard, ["live", "two"]);
+    first.ack();
+    await until(() => acks().length === 2, "the kept frames acknowledged by their handler");
+    assert.deepEqual(acks().sort(), ["m-1", "m-2"]);
+    // From then on a frame is handed on as it comes.
+    relay.deliver(frame("m-3", "three"));
+    await until(() => heard.length === 3, "a frame that comes while somebody listens");
+    assert.equal(heard[2], "three");
+
+    // A connection made anew is handed its mailbox again: what the old one held of it is held no more, so that a
+    // kept frame nobody had listened for is handed on once.
+    client.removeAllListeners("frame");
+    relay.deliver(frame("m-4", "four"));
+    await new Promise((r) => setTimeout(r, 200));
+    relay.kick(client.address);
+    await until(() => relay.sent.filter((f) => f.type === "register").length === 2, "the registration anew");
+    await within(client.ready(), "the client registered again");
+    relay.deliver(frame("m-4", "four"));
+    await new Promise((r) => setTimeout(r, 200));
+    const again = [];
+    client.on("frame", (f) => again.push(new TextDecoder().decode(f.payload)));
+    await until(() => again.length >= 1, "the frame of the new connection");
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual(again, ["four"]);
+  } finally {
+    client.close();
+    await relay.close();
+  }
+});
+
+test("an app's server speaks the protocol's own frames: app_serve, each of its answers, and the refusal that names a frame", { timeout: 60_000 }, async () => {
+  // vectors/app-chat-gate-v1.json (09-relay 13.4): what a server asks, what a relay answers, and what a relay says
+  // of a frame while it reads the app's keys. The relay here answers with the vectors' frames as they are.
+  const gate = goldenVectors("app-chat-gate-v1.json");
+  const endpointOf = (relay) => [{ url: relay.url(), cert_sha256: null }];
+  const secret = new Uint8Array(32).fill(0x66);
+
+  // Asked as the vectors ask, and ready on the vectors' answer.
+  const pending = { next: null };
+  const relay = await fakeRelay({
+    answers: {
+      app_serve: (ws) => ws.send(JSON.stringify(gate.serve.serving)),
+      message: (ws, f) => {
+        if (pending.next === null) return;
+        const refusal = pending.next(f);
+        pending.next = null;
+        ws.send(JSON.stringify(refusal));
+      },
+    },
+  });
+  const client = await within(RelayClient.connect({ endpoints: endpointOf(relay), secret, network: "devnet", app: gate.app, ...quiet }), "the vectors' app_serving");
+  try {
+    assert.deepEqual(relay.sent.find((f) => f.type === "app_serve"), gate.serve.asks);
+    // The refusal of a server's frame, as the vectors write it, names the frame by its id: that frame comes again.
+    const user = relay.user(0x41);
+    const messages = () => relay.sent.filter((f) => f.type === "message");
+    assert.deepEqual(Object.keys(gate.pending.a_servers).sort(), ["detail", "message", "msgId", "type"]);
+    pending.next = (f) => ({ ...gate.pending.a_servers, msgId: f.msgId });
+    await client.send(user.address, new TextEncoder().encode("one"), { keep: true });
+    await until(() => messages().length === 2, "the frame the refusal named, sent again");
+    assert.deepEqual(messages()[1], messages()[0]);
+    // The refusal of a frame that carries no id names none: nothing is sent again, and it is said.
+    const lost = new Promise((r) => client.once("relayError", r));
+    relay.deliver({ ...gate.pending.of_a_frame_with_no_id, to: client.address });
+    assert.deepEqual(await within(lost, "the refusal that names no frame"), { message: gate.pending.message, detail: "lost" });
+    assert.equal(messages().length, 2);
+  } finally {
+    client.close();
+    await relay.close();
+  }
+
+  // Each refusal the vectors hold: the app names no such key, or the frame was no name — the connection is given
+  // up —; the relay's read answered nothing — the same connection asks again.
+  assert.deepEqual(gate.serve.refused.map((frame) => frame.detail), ["not_named", "unavailable", "bad_frame"]);
+  for (const refused of gate.serve.refused) {
+    let asks = 0;
+    const refusing = await fakeRelay({ answers: { app_serve: (ws) => ws.send(JSON.stringify(++asks === 1 ? refused : gate.serve.serving)) } });
+    const said = journal();
+    const connecting = RelayClient.connect({ endpoints: endpointOf(refusing), secret, network: "devnet", app: gate.app, timeoutMs: 12_000, log: said.log });
+    try {
+      if (refused.detail === "unavailable") {
+        const again = await within(connecting, "the relay asked again", 15_000);
+        again.close();
+        assert.equal(refusing.sent.filter((f) => f.type === "register").length, 1, "on the connection it had");
+      } else {
+        await until(() => said.of("relay_failed").length > 0, `the connection given up on ${refused.detail}`);
+        assert.match(said.of("relay_failed")[0].reason, new RegExp(`does not take this key for the app's server: ${refused.detail}`));
+        (await within(connecting, "the next connection, which the relay takes", 15_000)).close();
+        assert.equal(refusing.sent.filter((f) => f.type === "register").length, 2, "registered anew");
+      }
+      assert.equal(asks, 2);
+      assert.deepEqual(said.of("relay_not_serving").map((e) => e.detail), [refused.detail]);
+    } finally {
+      await refusing.close();
+    }
+  }
+});
+
+test("the development relay answers app_serve in the protocol's own frames", { timeout: 60_000 }, async () => {
+  const gate = goldenVectors("app-chat-gate-v1.json");
+  const { createDevRelay } = await import("../../../scripts/dev-relay.mjs");
+  const relay = await createDevRelay();
+  const named = new Uint8Array(32).fill(0x67);
+  relay.apps.set(gate.app, new Set([encodeAddress("devnet", accountId(ed25519.getPublicKey(named)))]));
+  /** What the relay answers `asks`, sent on one connection registered as `secret`'s address, frame for frame. */
+  const answersOf = async (secret, asks) => {
+    const ws = new WebSocket(relay.endpoint().url);
+    const answers = [];
+    const registered = new Promise((resolve, reject) => {
+      ws.on("error", reject);
+      ws.on("message", (data) => {
+        const f = JSON.parse(data.toString());
+        if (f.type === "hello") {
+          const binding = signKeyBinding(secret, messagingPublic(serverMessagingSecret(secret)), f.sts);
+          const record = signAddressRecord(secret, binding, fromBase64Url(f.relay), fromBase64Url(f.nonce), f.sts);
+          ws.send(JSON.stringify({ type: "register", record: toBase64Url(encodeAddressRecord(record)) }));
+        } else if (f.type === "registered") resolve();
+        else if (typeof f.type === "string" && f.type.startsWith("app_")) answers.push(f);
+      });
+    });
+    try {
+      await within(registered, "the registration");
+      for (const frame of asks) ws.send(JSON.stringify(frame));
+      await until(() => answers.length === asks.length, "the relay's answers");
+      return answers;
+    } finally {
+      ws.terminate();
+    }
+  };
+  try {
+    assert.deepEqual(await answersOf(named, [gate.serve.asks]), [gate.serve.serving]);
+    const [notNamed, , badFrame] = gate.serve.refused;
+    assert.deepEqual(await answersOf(new Uint8Array(32).fill(0x68), [gate.serve.asks, { type: "app_serve", app: 5 }]), [notNamed, badFrame]);
+  } finally {
+    await relay.close();
+  }
+});
+
+test("an answer that names another app admits nobody", { timeout: 60_000 }, async () => {
+  // A relay that says it serves an app the connection did not ask for has said nothing of the one it did.
+  const relay = await fakeRelay({ answers: { app_serve: (ws) => ws.send(JSON.stringify({ type: "app_serving", app: "other" })) } });
+  const said = journal();
+  await assert.rejects(
+    RelayClient.connect({ endpoints: [{ url: relay.url(), cert_sha256: null }], secret: new Uint8Array(32).fill(0x6a), network: "devnet", app: "tides", timeoutMs: 900, log: said.log }),
+    /said this key serves the app in time/,
+  );
+  assert.equal(said.of("relay_serving").length, 0);
+  await relay.close();
+});
+
+test("a relay of a release that knows no app's server is left at once for the next", { timeout: 60_000 }, async () => {
+  // What a relay answers a frame its release does not know (09-relay: `unsupported`, the frame's type its detail).
+  const earlier = await fakeRelay({ answers: { app_serve: (ws) => ws.send(JSON.stringify({ type: "error", message: "unsupported", detail: "app_serve" })) } });
+  const serving = await fakeRelay({ answers: { app_serve: (ws, f) => ws.send(JSON.stringify({ type: "app_serving", app: f.app })) } });
+  const said = journal();
+  const started = Date.now();
+  const client = await within(
+    RelayClient.connect({
+      preferred: [{ url: earlier.url(), cert_sha256: null }], endpoints: [{ url: serving.url(), cert_sha256: null }],
+      secret: new Uint8Array(32).fill(0x65), network: "devnet", app: "tides", timeoutMs: 8_000, log: said.log,
+    }),
+    "the second relay's app_serving",
+  );
+  try {
+    assert.ok(Date.now() - started < 5_000, "not after the wait a silent relay is given");
+    assert.equal(earlier.sent.filter((f) => f.type === "app_serve").length, 1, "asked once, and not again");
+    assert.deepEqual(said.of("relay_not_serving").map((e) => e.detail), ["unsupported"]);
+    assert.ok(said.of("relay_failed").some((e) => /takes no app's server/.test(e.reason)));
+    assert.equal(said.of("relay_serving").length, 1);
+  } finally {
+    client.close();
+    await earlier.close();
+    await serving.close();
   }
 });
 

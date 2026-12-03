@@ -4,15 +4,17 @@
 > changes of 2026-10-15 to 2026-10-19), 10-storage §4 and 11-access §2–§5 (approved 2026-10-05), as of corvise/saltix
 > `7d3744c5` (2026-10-19); the pool vocabulary (a channel with a pool's exchange) as of corvise/saltix `e6448704`
 > (2026-10-22); finding relays without a public list from 41-transport §18 (the owner's rule of 2026-11-04, as two
-> reviews of the same day revised it; its vectors `vectors/relay-tickets-v1.json`). Only the client side an app's server
-> or a Connect page uses.
+> reviews of the same day revised it; its vectors `vectors/relay-tickets-v1.json`); an app's chat at the relays of
+> the Salarium chain from 09-relay §13.4 (*An app's chat*, 2026-12-03; its vectors `vectors/app-chat-gate-v1.json`), as
+> of corvise/saltix `e1a1806bb`. Only the client side an app's server or a Connect page uses.
 
 Relays carry messages between clients: Saltix wallets, grains' servers, Connect pages. Clients encrypt the content themselves; a relay cannot read it. Any relay is an entry point: a client connects to one,
 and relays pass frames to each other and keep mailboxes for addresses that are offline.
 
-The SDK: `RelayClient` (`@saltix/grain-server`) is a server's whole connection (register, keys, frames, acks, files,
-numbers, reconnecting to another relay), `ChatServer` uses it, and `@saltix/connect` opens link slots. The vectors:
-`vectors/relay-v1.json` (records, bindings, acks, the link code and payload).
+The SDK: `RelayClient` (`@saltix/grain-server`) is a server's whole connection (register, asking to serve its app,
+keys, frames, acks, files, numbers, reconnecting to another relay), `ChatServer` uses it, and `@saltix/connect` opens
+link slots. The vectors: `vectors/relay-v1.json` (records, bindings, acks, the link code and payload) and
+`vectors/app-chat-gate-v1.json` (an app's chat).
 
 ## Finding relays: relay tickets
 
@@ -215,6 +217,64 @@ request only once its answer is sent, so a request a server failed to answer com
 
 **Mailboxes** keep, per address, up to 500 frames and 1 MiB for 7 days.
 
+## An app's chat, on the chain of names
+
+On the Salarium chain a relay holds a frame to its sender's activation, and passes an app's chat whatever that is
+(Saltix 09-relay §13.4, *An app's chat*; [grain chats §11](grain-chats.md#11-on-the-chain-of-names)): a frame of an
+app's server, and a frame of a user's key in the app to that app's server. The app is named by the name it is
+opened by.
+
+**A server's connection.** Once registered, a server asks to speak as its app's:
+
+```text
+app_serve {app}                      app: the app's name, as it is written
+  → app_serving {app}                the connection's address is one of the app's server keys'
+  → app_refused {app, detail}        not_named: the app names no such key, or there is no such app
+                                     unavailable: the relay's read answered nothing — ask again
+                                     bad_frame: `app` is no name (then `app` is null)
+```
+
+- The relay reads the app's server keys of the app's own document ([apps §5.1](apps.md#51-the-server-keys-and-the-access)),
+  proven, and answers by it: no relay's word names a server.
+- A connection serves one app — a server key's word is for one —, and asks once a second at the most, with a burst
+  of two: past it, `error {message: "rate_limited", detail: "app_serve"}`.
+- While it serves, each frame it sends passes, stamped with the app by the relay as it leaves. The relay reads the
+  keys again as what it remembers runs out: a connection whose key they name no more is told `app_refused {app,
+  detail: "not_named"}` and is judged as any address from then on.
+- **As its address begins to be served**, the relay hands the address's mailbox over again, as at a registration:
+  what was kept for it as its app's was judged when it registered, before it served. A client may so be handed a
+  kept frame twice on one connection, and hands it on once.
+- A relay of a release from before an app's chat answers `error {message: "unsupported", detail: "app_serve"}`.
+
+**A user's key in the app** registers with the app it is the user's in, each time it registers — `register_alias
+{record, grain: true, app}` —, and its frames to the address of one of the app's server keys pass whatever its
+activation. To any other address it passes by its own activation.
+
+**While the relay reads.** Where nothing the relay remembers answers yet — its first frame of the app there, or a
+"no" older than a minute —, the frame is refused, and its read has begun:
+
+```text
+error {message: "app_pending", detail, as?, msgId?}    detail: the frame's type; as: the alias it was sent as;
+                                                       msgId: the frame's own, where it carries one
+```
+
+The same frame sent again in a second finds its answer. A sender whose several frames were refused sends again each
+that was named, and none twice.
+
+A stamp is a claim until the addressee's relay judges it, by what the addressee's connection registered there and
+its own read of the app's keys: a client never writes one (the relay drops it), and never trusts one — a wallet
+holds an app's message to the app's document of server keys it proved itself.
+
+**What the SDK does.** `RelayClient` with `app` set asks to serve as soon as it registers, again after a moment
+where the relay could not read or was asked past its rate, and counts as ready only once the relay says that it
+serves (`ready()`; its `serving` event says when that changes, `appRefused` why). A relay that does not take the
+key, or does not know the question, is left for the next. It keeps the frames it sent for a minute, by their ids,
+and sends one again where `app_pending` names it — a second on, five times at the most. A frame that comes before
+anybody listens for one (`frame`) is held, in its order, for the first listener: a mailbox is handed over the moment
+a connection serves, and whoever made the connection may still be reading its app of the chain. `ChatServer` started on a
+reached chain (`reached`) connects so, under its paired key, and `grain publish` does for as long as it runs
+([grains §10](grains.md#10-for-developers)).
+
 ## Presence: status
 
 ```text
@@ -368,6 +428,7 @@ the app's to do: the sponsor keeps WORK in its channel, and the certificate caps
 |---|---|
 | Frames per connection | 30 a second, burst 120; a connection over it more than 20 times is closed |
 | Connections per IP | 32 |
+| Connections an address begins (the Salarium chain's relays, 09-relay §13.4) | of those that are nobody's — no activated account's session, and every HTTP request's — 32 at once and 32 more every 10 seconds, shared by everything behind the address; one past it is closed before its TLS handshake. A client keeps its connection for its next request: `relayRequest` does, at most 4 to a relay |
 | A frame | 256 KiB; a message's `payload` 64 KiB |
 | `msgId` | 1–128 bytes for a kept message |
 | A mailbox | 500 frames and 1 MiB per address, 7 days |
@@ -379,8 +440,8 @@ the app's to do: the sponsor keeps WORK in its channel, and the certificate caps
 Errors are `error {message, detail?}`: `auth_failed`, `not_registered`, `already_registered`, `too_many_aliases`,
 `bad_frame`, `frame_too_large`, `payload_too_large`, `bad_address` (`to` is not of this network), `bad_proof`,
 `rate_limited` (`detail` names what was refused), `file_refused`, `payment_required`, `too_many_connections`, `busy`,
-`sid_taken`, `unsupported` (an unknown frame type, `detail` naming it). A frame refused for the rate is not served and
-not billed.
+`sid_taken`, `unsupported` (an unknown frame type, `detail` naming it), and on the Salarium chain `app_pending`
+([above](#an-apps-chat-on-the-chain-of-names)). A frame refused for the rate is not served and not billed.
 
 ## The wallet interface at a relay
 

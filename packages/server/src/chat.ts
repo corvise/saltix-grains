@@ -976,10 +976,16 @@ export const proposedManifest = (m: ChatMessage): string | null => {
 /** Whether wallets show `m` only to an account on the grain's team: it proposes an update (§4). */
 export const teamOnly = (m: ChatMessage): boolean => proposedManifest(m) !== null;
 
+/** The app a `publish` action's payload proposes a version of: a registry's reading of it — a manifest's text
+ *  (`readPublishText`). Throws where it does not read. */
+const manifestsSlug = (text: string): string => readPublishText(text).slug;
+
 /** What is out of bounds in `m` (§4), or null. An invoice must be this grain's; its signature is the payment sheet's to
- *  check (12-grains §5.2). A `publish` action, one at most, carries a manifest that reads (`readPublishText`) and is
- *  this grain's (`slug` otherwise): the whole message is refused, never shown without it. */
-export function chatMessageBoundsProblem(m: ChatMessage): ChatProblem | null {
+ *  check (12-grains §5.2). A `publish` action, one at most, carries a payload that reads and is this grain's (`slug`
+ *  otherwise): the whole message is refused, never shown without it. `proposed` reads the payload — the app it
+ *  proposes a version of, throwing where it does not read —: a registry's manifest text by default, and on the
+ *  Salarium chain an offer's text, which the chain's client alone reads (§11; `ChatServer` passes it). */
+export function chatMessageBoundsProblem(m: ChatMessage, proposed: (payload: string) => string = manifestsSlug): ChatProblem | null {
   if (!slugOk(m.slug)) return "slug";
   if (m.blocks.length < 1 || m.blocks.length > 16 || m.actions.length > 8) return "bounds:blocks and actions";
   if (!m.blocks.every((b) => blockOk(b, m.slug))) return "bounds:block";
@@ -988,7 +994,7 @@ export function chatMessageBoundsProblem(m: ChatMessage): ChatProblem | null {
   for (const a of proposals) {
     let slug: string;
     try {
-      slug = readPublishText((a.kind as { publish: { manifest: string } }).publish.manifest).slug;
+      slug = proposed((a.kind as { publish: { manifest: string } }).publish.manifest);
     } catch {
       return "bounds:action";
     }
@@ -1008,9 +1014,12 @@ export const chatMessageToSign = (m: ChatMessage, genesis: string): Uint8Array =
   derive(CHAT_MESSAGE_DOMAIN, fromHex(genesis, 32), encodeChatMessage(m));
 
 /** `m`, checked, signed with the server key `serverSecret` for the network of `genesis`: under the certificate `cert`
- *  for that key, or without one as a key the grain's registry record names (`ServerKey::Registered`). */
-export function signChatMessage(m: ChatMessage, serverSecret: Uint8Array, genesis: string, cert?: InvoiceKeyCert | null): SignedChatMessage {
-  const problem = chatMessageBoundsProblem(m);
+ *  for that key, or without one as a key the grain's registry record names (`ServerKey::Registered`). `proposed`
+ *  reads a `publish` action's payload where the network's is not a registry's (`chatMessageBoundsProblem`). */
+export function signChatMessage(
+  m: ChatMessage, serverSecret: Uint8Array, genesis: string, cert?: InvoiceKeyCert | null, proposed?: (payload: string) => string,
+): SignedChatMessage {
+  const problem = chatMessageBoundsProblem(m, proposed);
   if (problem) throw new TypeError(`chat message: ${problem}`);
   const key = toHex(ed25519.getPublicKey(serverSecret));
   if (cert && key !== cert.key) throw new TypeError("the certificate is not the server key's");
@@ -1023,17 +1032,21 @@ export function signChatMessage(m: ChatMessage, serverSecret: Uint8Array, genesi
  * server key's personal address `from`, the key speaks for the grain (`serverKeyHolds`: a certificate of the owner key,
  * unexpired, within 31 days; or one of `servers`, the registry record's server keys at the wallet's canonical beacon
  * block; either not revoked by the spec), the message is in bounds, timely at `now`, and signed. Whether it answers a
- * request or counts as unasked is the wallet's to judge. The problem, or null.
+ * request or counts as unasked is the wallet's to judge. The problem, or null. `proposed` reads a `publish` action's
+ * payload where the network's is not a registry's (`chatMessageBoundsProblem`).
  */
 export function chatMessageProblem(
   s: SignedChatMessage,
-  check: { chain: ChainParams; ownerKey: DeviceKey; servers?: readonly string[]; spec: GrainChatSpec; from: string; now: number },
+  check: {
+    chain: ChainParams; ownerKey: DeviceKey; servers?: readonly string[]; spec: GrainChatSpec; from: string; now: number;
+    proposed?: (payload: string) => string;
+  },
 ): ChatProblem | null {
   if (s.message.slug !== check.spec.slug) return "slug";
   const key = serverKeyOf(s.server);
   if (!isPersonalAddressOf(check.from, key, check.chain.network)) return "sender";
   if (!serverKeyHolds(s.server, check.spec.slug, check.ownerKey, check.servers ?? [], check.spec, check.now)) return "cert";
-  const bounds = chatMessageBoundsProblem(s.message);
+  const bounds = chatMessageBoundsProblem(s.message, check.proposed);
   if (bounds) return bounds;
   if (!messageTimely(s.message, check.now)) return "time";
   return verifies(key, chatMessageToSign(s.message, check.chain.genesis), s.signature) ? null : "signature";

@@ -4,12 +4,14 @@
 // The rules are the chain's own (`@saltix/grain-server`'s apps.ts and chain.ts over the chain's client); this module
 // reads the project, says each step in a person's words, logs the steps' codes, and keeps what the project last
 // published (`.grain/published.json`). A name's record is set by the account that holds the name: a key file here,
-// or its owner's Saltix, to which this computer's paired server key proposes the version by a QR code (`publishRun`).
+// or its owner's Saltix, to which this computer's paired server key proposes the version — in the app's chat, or by a
+// QR code (`publishRun`, console.ts).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
   APP_KEY_FILE, AppKey, CATEGORIES, CHAIN, DocumentRefused, NotPublished, appChain, categoryOf, chainModule, daysLeft, endpointText, fundApp,
-  handleProblem, coreOf, keptAt, keyFingerprint, madePackage, parseRoles, proposedOffer, publishApp, putDocument, reachChain, reachedNetwork,
+  fileAppHolds, handleProblem, coreOf, keptAt, keyFingerprint, madePackage, parseRoles, proposedOffer, publishApp, putDocument, reachChain,
+  reachedNetwork,
   registeredKeyStatus, roleNames, serverWord, standingOf,
   type AccountKey, type AppChain, type AppDocuments, type AppOwnWords, type AppWords, type NamedApp, type PackageCore, type HeldName, type Manifest,
   type PublishOptions, type PublishStep, type Published, type Reached, type Standing,
@@ -18,8 +20,9 @@ import { Refused, keyOf, readAddress, type AppHolds, type AppKeepView, type Docu
 import { UsageError } from "./args.js";
 import { type Bundle, makeBundle } from "./bundle.js";
 import { TEMPLATE_NEXT, stillTemplate } from "./connect.js";
+import { type Desk, keepProposed, openConsole, proposeNext, readProposed } from "./console.js";
 import { type DevLog, EXIT_WAITING, grainDir } from "./devlog.js";
-import { namedReads, namedServers, terminalQr } from "./pair.js";
+import { HOLDS_FILE, namedReads, namedServers, terminalQr } from "./pair.js";
 import { ICON_FILE, type OwnWord, namesNoIcon, readKey, readManifest, sameWords } from "./project.js";
 import { PUBLISH_PAGE_FILE, publishPage } from "./publish-flow.js";
 import { chainWords, keepReached, reachFor, relayWords } from "./reach.js";
@@ -158,9 +161,11 @@ function refusalWords(e: NotPublished, name: string, signer: string, key: string
       `grain pair --app ${name} --new${flags}, whose QR code the owner scans in Saltix, then grain publish${flags}`;
     case "other_key": return `grain.json names another key for the app's documents (app_key) than @${name} has: a version that names it would end every document of the app — ` +
       `its server keys, who may use it. Remove the app_key line from grain.json: grain publish writes the app's own`;
-    case "offer_size": return "the app says more of itself than a QR code carries (its names and descriptions, in every language, go into the code the owner scans): " +
-      "shorten the descriptions in grain.json, or drop a language, then grain publish again";
-    case "not_confirmed": return `not confirmed in Saltix yet: grain publish${flags} again shows a new code, and brings a version its owner confirmed meanwhile`;
+    case "offer_size": return `the app says more of itself than a QR code carries (its names and descriptions, in every language), and its owner's Saltix has not ` +
+      `reached this computer's key in the app's chat yet, where a version of any size is proposed: the owner opens @${name} in Saltix (0.4.19 or later) once, ` +
+      `then grain publish${flags} again — or shorten the descriptions in grain.json, or drop a language, for a code`;
+    case "not_confirmed": return `not confirmed in Saltix yet: grain publish${flags} again proposes it anew — its card in the app's chat replaced, or a new code — ` +
+      `and brings a version its owner confirmed meanwhile`;
     case "keeping_ended": return `the network holds this very package as @${name}, and its keeping ran out: nothing new is proposed. Its owner pays for more days on the app's page in Saltix — ` +
       `or anyone does, with a key file: grain fund --slug ${name} --key <key file>${flags}`;
     case "name_form": return `"${name}" is no name the network sells (its form, or a word it keeps): choose another slug in grain.json`;
@@ -255,6 +260,9 @@ export interface PublishRun {
   /** Where the owner's Saltix signs: whether its confirmation is waited for (`--no-wait`: the code is shown, and
    *  the command ends), and where the wait is said. */
   wait: boolean;
+  /** `--code`: propose the version by a QR code whatever the app's console could carry (12-grains §10: one way at a
+   *  time — the card in the owner's console, and the code only where the console did not get it, or where asked). */
+  code?: boolean;
   out: WaitOut;
   log: DevLog;
   print: (line: string) => void;
@@ -356,7 +364,8 @@ function pairedKey(dir: string, name: string, reached: Reached, flags: string): 
  *
  * **Who sets the name's record** is read off the chain before anything is made: a key file here, where `--key`
  * names it or its account holds the name; else the account that holds it, in its owner's Saltix — the app was made
- * there, and this computer, paired with it (`app.key`), proposes the version by a QR code (12-grains §10). Either
+ * there, and this computer, paired with it (`app.key`), proposes the version in the app's chat, or by a QR code where
+ * that chat has not reached it (12-grains §10). Either
  * way the rest is the same run: the bytes, the keepers, the documents, the app opened back.
  */
 export async function publishRun(run: PublishRun): Promise<number> {
@@ -371,6 +380,8 @@ export async function publishRun(run: PublishRun): Promise<number> {
   }
   const reached = await reachFor(project.dir, run.relays, log);
   let signerWords = "the name's owner";
+  // The app's console, where the owner confirms in Saltix: held while the command runs, closed as it ends.
+  let desk: Desk | null = null;
   try {
     // The opening goes through the other relays, where the release knows more than one: chosen when it is asked,
     // by the relay that reads then.
@@ -383,6 +394,9 @@ export async function publishRun(run: PublishRun): Promise<number> {
     let chain: AppChain;
     let proposing: PublishOptions["propose"];
     let waiting: Waiting | null = null;
+    // The version proposed in the app's console, by this run or by one before it: what a newer proposal takes the place of, and
+    // what is told that the version is published.
+    let proposed = readProposed(project.dir, project.name);
     if (signing.by === "key_file") {
       const { account, owns } = signing;
       signerWords = account.address;
@@ -420,28 +434,52 @@ export async function publishRun(run: PublishRun): Promise<number> {
       chain = appChain(reached, null, opening);
       const version = before.held!.version + 1;
       let shown = 0;
+      let carded = false;
       proposing = {
         offer: async (over, keep) => {
           // The name is read anew for each offer: the server keys and the package as they stand now.
-          const { link, until } = proposedOffer(reached, project.name, made.made, over, await reads(project.name), server.secret(), Date.now());
+          const { text, link, until } = proposedOffer(reached, project.name, made.made, over, await reads(project.name), server.secret(), Date.now());
           waiting?.done();
-          grainDir(project.dir);
-          writeFileSync(join(project.dir, PUBLISH_PAGE_FILE), await publishPage(link, project.name, version));
-          print(await terminalQr(link, run.out.tty));
-          print(shown === 0
-            ? `Publish @${project.name} v${version}: scan the QR code with the app owner's Saltix (0.4.18 or later: the phone's camera, or the scanner in Saltix), check what it shows and confirm. ${keepWords(keep, genesisMs)}`
-            : `nobody confirmed within the code's 30 minutes: a new code for @${project.name} v${version}`);
-          print(`  page  ${join(project.dir, PUBLISH_PAGE_FILE)} (the QR code for a browser)`);
-          print(`  link  ${link}`);
-          log.step("offer", "waiting", shown === 0 ? "shown" : "renewed");
+          // One way at a time (12-grains §10): the card in the app's console, where its owner's Saltix said hello
+          // to this computer's key; a code only where the console did not get the card, or where one is asked for —
+          // and then the console is reached only to tell the cards an earlier run left that they are approved no more.
+          if (!run.code || proposed !== null) {
+            desk ??= await openConsole(project.dir, reached, server, fileAppHolds(join(project.dir, HOLDS_FILE), reachedNetwork(reached).genesis), log);
+          }
+          const { way, kept } = await proposeNext(desk, { text, link }, { name: project.name, package: made.made.package, version }, proposed, run.code === true);
+          keepProposed(project.dir, proposed = kept);
+          carded = way.by === "card";
+          if (carded) {
+            print(shown === 0
+              ? `Publish @${project.name} v${version}: the update waits in the app's chat in its owner's Saltix (Apps → the chat of @${project.name} → Review and approve): ` +
+                `the owner checks what it shows and confirms. ${keepWords(keep, genesisMs)}`
+              : `nobody confirmed within the offer's 30 minutes: proposed again in the app's chat, in the same card's place`);
+            log.step("offer", "waiting", shown === 0 ? "carded" : "carded_again");
+          } else {
+            // No code is large enough for an app that says this much of itself: its console is its one way.
+            if (way.by !== "code" || link === null) throw new NotPublished("offer_size");
+            grainDir(project.dir);
+            writeFileSync(join(project.dir, PUBLISH_PAGE_FILE), await publishPage(link, project.name, version));
+            print(await terminalQr(link, run.out.tty));
+            print(shown === 0
+              ? `Publish @${project.name} v${version}: scan the QR code with the app owner's Saltix (0.4.18 or later: the phone's camera, or the scanner in Saltix), check what it shows and confirm. ${keepWords(keep, genesisMs)}`
+              : `nobody confirmed within the code's 30 minutes: a new code for @${project.name} v${version}`);
+            print(`  page  ${join(project.dir, PUBLISH_PAGE_FILE)} (the QR code for a browser)`);
+            print(`  link  ${link}`);
+            log.step("offer", "waiting", shown === 0 ? "shown" : "renewed");
+          }
           shown += 1;
           if (run.wait) {
-            print("Waiting for the owner's Saltix… (Ctrl-C stops; grain publish again shows a new code, and brings a version confirmed meanwhile)");
+            print(carded
+              ? "Waiting for the owner's Saltix… (Ctrl-C stops; grain publish again brings a version confirmed meanwhile)"
+              : "Waiting for the owner's Saltix… (Ctrl-C stops; grain publish again shows a new code, and brings a version confirmed meanwhile)");
             waiting = new Waiting(run.out, "waiting");
           }
           return until;
         },
-        looked: () => waiting?.at("the name's record does not carry the package yet (the owner scans the QR code and confirms)"),
+        looked: () => waiting?.at(carded
+          ? "the name's record does not carry the package yet (the owner approves it in the app's chat)"
+          : "the name's record does not carry the package yet (the owner scans the QR code and confirms)"),
         ...(run.wait ? {} : { waitMs: 0 }),
       };
     }
@@ -482,6 +520,15 @@ export async function publishRun(run: PublishRun): Promise<number> {
     }).finally(() => waiting?.done());
     keepReached(project.dir, reached);
     const until = dayEnds(genesisMs, done.paid);
+    // What was proposed in the app's console is told what became of it: this version is published, and a card of
+    // another proposal has nothing left to approve.
+    if (proposed !== null && proposed.cards.length > 0 && signing.by === "owner" && signing.server instanceof AppKey) {
+      desk ??= await openConsole(project.dir, reached, signing.server, fileAppHolds(join(project.dir, HOLDS_FILE), reachedNetwork(reached).genesis), log);
+      await desk?.settle(proposed.cards, proposed.package === done.package
+        ? `Version ${done.version} is published.`
+        : `Version ${done.version} is published: this proposal is no longer the one to approve.`);
+      if (desk !== null) keepProposed(project.dir, null);
+    }
     recordPublished(project.dir, done, until, coreOf(made.made));
     recordInManifest(run.manifestPath, done.version, project.sealed);
     log.step("published", "ok", done.changed ? "published" : "unchanged", { version: done.version, keepers: done.keepers });
@@ -499,6 +546,8 @@ export async function publishRun(run: PublishRun): Promise<number> {
       return waiting ? EXIT_WAITING : 1;
     }
     throw chainWords(e);
+  } finally {
+    (desk as Desk | null)?.close();
   }
 }
 
@@ -864,8 +913,8 @@ export async function doctorRun(
     const page = project !== null && !("chat" in project.words.entry);
     findings.push({
       ok: true, what: "program",
-      detail: "the app's chat, its payments and its notifications are not on this network yet: they are coming. Its server is paired by a scan " +
-        "in the owner's Saltix now (grain status says how it stands), and " +
+      detail: "the app's chat with its users, its payments and its notifications are not on this network yet: they are coming. Its server is paired by a scan " +
+        "in the owner's Saltix now (grain status says how it stands), its chat with its own team carries each version to its owner, and " +
         (page ? "its page is published now" : "its name and its record are published now — its chat answers once that part is there"),
     });
   }
@@ -913,7 +962,7 @@ export async function doctorRun(
           if (held!.kept === null) {
             findings.push({ ok: false, what: "publish", detail: refusalWords(new NotPublished("not_created"), project.name, owner, "", flags), next: "grain doctor again once the app is made" });
           } else if (held!.kept.package !== made.made.package) {
-            findings.push({ ok: false, what: "publish", detail: changedSince(held!.version), next: `grain publish${flags} (it shows a QR code: the app's owner confirms the version in Saltix)` });
+            findings.push({ ok: false, what: "publish", detail: changedSince(held!.version), next: `grain publish${flags} (the app's owner confirms the version in Saltix: in the app's chat there, or by a QR code the command shows)` });
           } else {
             const keepers = await keptAt(reached, project.name, held!.kept.package).catch(() => null);
             findings.push(...publishedFindings({

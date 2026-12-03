@@ -451,6 +451,16 @@ card().text("…").publish("Review", next);      // the same action on a card of
 - Saltix 0.1.51 and older do not know the action and drop the card: send it once the owner's Saltix is newer, or
   give them the link (`grain publish`, or `publishLink(next)`) as well.
 
+**On the Salarium chain** ([22-grain-chats §11](protocol/grain-chats.md#11-on-the-chain-of-names)) the card carries the
+paired key's signed offer, as text, where a registry's card carried the manifest, and **`grain publish` proposes it by
+itself**: it holds the app's console for as long as it runs, with no program
+([Publish from a computer, confirm in Saltix](how-it-works.md#publish-from-a-computer-confirm-in-saltix)). A server
+started on a reached chain (`ChatServer.start({ reached, … })`) proposes the same way: `proposeUpdate(text, { replaces
+})` with `proposedOffer`'s `text` — it returns the `cards` it sent, which the next proposal of that version takes the
+place of —, and `settleUpdate(cards, words)` once the version is published. A manifest alone proposes nothing there,
+and the bytes are `grain publish`'s to bring once the owner confirmed. The console is what is on the chain today: a
+user's chat with an app waits for the chat spec as a document of the app.
+
 ## The numbers an app reports
 
 With a registered key, the server signs `GrainStats` at most once an hour (`chat.publishStats()`, `chat.reported`):

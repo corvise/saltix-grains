@@ -502,38 +502,32 @@ export function madePackage(module: Module, words: AppWords, parts: { bundle?: U
  * *on the chain of names*): the offer the chain's client makes for it over `over`, the package the name carries
  * now, at the clock `now` — signed here by `serverSecret`, which is given to nothing else —, and judged by the
  * client as the owner's wallet will judge it, of the name as a proven read left it (`named`: `namedApp`). So an
- * offer is shown only where the wallet of the name's owner would sign for it: `link` is what its QR code holds,
- * `until` when it ends, in milliseconds since 1970.
+ * offer is proposed only where the wallet of the name's owner would sign for it: `text` is what a card of the app's
+ * console carries (Saltix 22-grain-chats §11), `link` what a QR code holds — that text behind its prefix, and null
+ * where the manifest says more than a code carries: such a version is proposed in the console alone —, `until` when
+ * the offer ends, in milliseconds since 1970.
  *
  * Throws `NotPublished` where no wallet would: `not_created`, `another_package` (the name's record changed since
- * `over` was read, or carries this package already), `unpaired`, `other_key`; and `offer_size` where the manifest
- * says more than a QR code carries. No rule is here: the offer's form, its link and its verdict are the client's.
+ * `over` was read, or carries this package already), `unpaired`, `other_key`. No rule is here: the offer's form, its
+ * text, its link and its verdict are the client's.
  */
 export function proposedOffer(
   reached: Reached, name: string, made: Package, over: string, named: NamedApp, serverSecret: Uint8Array, now: number,
-): { link: string; until: number } {
+): { text: string; link: string | null; until: number } {
   const form = { name, over: over as Hex, manifest: made.manifest, key: `0x${toHex(ed25519.getPublicKey(serverSecret))}` as Hex, created_at: String(now) };
-  let link: string;
-  let verdict: PublishVerdict | null;
-  let until: string;
-  try {
-    const asked = reached.light.publishOfferMessage(form);
-    const signature = ed25519.sign(Buffer.from(asked.message.slice(2), "hex"), serverSecret);
-    ({ link, expires_at: until } = reached.light.publishOfferSigned(form, `0x${toHex(signature)}`));
-    const record = named.record === null ? null : {
-      owner: `0x${named.record.owner}`,
-      package: named.package === null ? null : `0x${named.package}` as Hex,
-      app_key: named.appKey === null ? null : `0x${named.appKey}` as Hex,
-      servers: named.record.servers.map((key): Hex => `0x${key}`),
-    };
-    // Judged for the account that holds the name: what its own wallet will say of the offer it scans.
-    ({ verdict } = reached.light.publishOffered(link, now, { account: record?.owner ?? `0x${"00".repeat(20)}`, record }));
-  } catch (error) {
-    if (error instanceof Refused && error.refusal === "size") throw new NotPublished("offer_size");
-    throw error;
-  }
+  const asked = reached.light.publishOfferMessage(form);
+  const signature = ed25519.sign(Buffer.from(asked.message.slice(2), "hex"), serverSecret);
+  const { text, link, expires_at: until } = reached.light.publishOfferSigned(form, `0x${toHex(signature)}`);
+  const record = named.record === null ? null : {
+    owner: `0x${named.record.owner}`,
+    package: named.package === null ? null : `0x${named.package}` as Hex,
+    app_key: named.appKey === null ? null : `0x${named.appKey}` as Hex,
+    servers: named.record.servers.map((key): Hex => `0x${key}`),
+  };
+  // Judged for the account that holds the name: what its own wallet will say of the offer, scanned or carded.
+  const { verdict } = reached.light.publishOfferedByText(text, now, { account: record?.owner ?? `0x${"00".repeat(20)}`, record });
   switch (verdict) {
-    case "next": return { link, until: Number(until) };
+    case "next": return { text, link, until: Number(until) };
     case "no_app": throw new NotPublished("not_created");
     case "unpaired": throw new NotPublished("unpaired");
     case "other_key": throw new NotPublished("other_key");

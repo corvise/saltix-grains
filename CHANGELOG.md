@@ -2,6 +2,64 @@
 
 ## [Unreleased]
 
+- server, cli: **a version reaches its owner in the app's chat** (Saltix 12-grains §10, *From the app's console, on
+  the chain of names*; 22-grain-chats §11; 09-relay §13.4;
+  [how it works](docs/how-it-works.md#publish-from-a-computer-confirm-in-saltix)). The owner's word: an app's chat
+  comes with the app, and an update arrives there to be confirmed. Saltix shows the card from its release 0.4.19;
+  with an earlier one, and until the owner's Saltix has said hello to the computer, a version goes by a QR code as
+  before.
+  - `grain publish`, for an app its owner made in Saltix, connects to a relay as the project's paired key for as
+    long as it runs, asks to serve the app, takes the hello the owner's Saltix left for that key, and sends the
+    version as a card — the paired key's signed offer, as text. **One way at a time**: where the owner's console got
+    the card the command says that the update waits in the app's chat and shows no code; a code is shown only where
+    it did not, or where the new `--code` asks for one. An app that says more of itself than a code carries (2 048
+    characters) is proposed by its card alone, which carries the whole.
+  - **One card a version**: a proposal made again — after its offer's 30 minutes, or with another package — takes
+    the earlier card's place for each member of the team; a card it does not replace says that it is no longer the
+    one to approve; and once the bytes are brought the card says that the version is published
+    (`.grain/proposed.json` holds which cards were sent: an address in the app and an id each, no key).
+  - `grain pair`, once the app names the key, **greets the network**: the key registers as its app's server once,
+    so that the owner's Saltix can seal a hello to it, and the command says whether the app's chat reaches the
+    computer already. Run again in a paired project it says "nothing to do" and greets all the same: **a project
+    paired before this change runs `npx grain pair` once**, and its next versions can go by the app's chat.
+  - `RelayClient` takes `app`: the connection asks its relay to serve the app as it registers (`app_serve`), is
+    ready only once the relay says that it serves, asks again where the relay could not read or was asked past its
+    rate, and leaves at once a relay that does not take the key or whose release knows no app's server. A frame
+    refused while the relay reads the app's keys (`app_pending`) is sent again by its id, and a mailbox handed over
+    twice hands each kept frame on once. Its events: `serving`, `appRefused`. Held to the protocol's
+    `app-chat-gate-v1.json`, as the development relay is (`DevRelay.apps`).
+  - **A request to a relay no longer begins a connection of its own** (`relayRequest`): the relay's pinned
+    connection is kept 4 seconds for the next request, at most 4 to a relay; one its relay closed under a request
+    is replaced and the request made again; a handshake is given up with its request; a kept connection holds no
+    process open. Twelve requests in a row were twelve TLS handshakes, and a relay closes what an address begins
+    past 32 in ten seconds — a command that reads the chain met that bound, the more so with a phone behind the
+    same address; found by the rehearsal against real members. Every command that reaches the network is faster
+    for it.
+  - `ChatServer`: **what the app tells its team waits for the hellos being taken**, so that a member is welcomed
+    before they are written to — a wallet drops an app's unasked message until its hello was welcomed.
+  - `RelayClient` **holds a frame that comes before anybody listens** for the first listener of `frame`, in its
+    order (at most 1 024 frames and 2 MiB; a kept one not acknowledged meanwhile under `ackKept: "by_handler"`). A
+    mailbox handed over while a `ChatServer` given a connection of its own still read its app was emitted to
+    nobody and lost for that connection — on the chain, the owner's hello, so that a version went by a code; found
+    by the rehearsal against real members.
+  - `ChatServer` starts on the Salarium chain (`reached`): the console's server under a paired key — the team read
+    of the chain, hellos welcomed, `notifyTeam` and `report`, `proposeUpdate` with an offer's text (it returns the
+    cards it sent; `replaces` puts a proposal in an earlier one's place) and `settleUpdate`. With no `spec` it
+    serves the console alone and leaves a user's request in the mailbox. A user's chat with an app waits for the
+    chat spec as a document of the app.
+  - `proposedOffer` gives an offer's `text` with its `link`, the link null where the offer is wider than a code;
+    the chat's bounds read a `Publish` payload by the reader they are handed (`chatMessageBoundsProblem`'s
+    `proposed`): an offer's text by the chain's client, never by a codec of the SDK's.
+  - The steps' log names what the console did (`console`: a relay serving or not, a hello welcomed or why it was
+    dropped, a version proposed and settled) and how a version was proposed (`offer`: `carded`, `shown`); never an
+    address, a key or what was said.
+  - Lived against the chain's own members by Saltix's rehearsal of the SDK: the pairing's greeting, a phone's
+    hello kept while nothing ran, the command's console taking it, the version proposed and proposed again in one
+    card, approved from that card, and the card told that the version is published. 40 of 40 mutants of these rules
+    are caught, in the built code: the serving handshake, a refused frame sent again, a mailbox handed over twice
+    and before anybody listens, a relay's kept connection and its pin, the console's server, one way at a time and
+    one card a version.
+
 - server, cli: **a project paired with an app takes the app's own words where it has none** — the names, the
   descriptions and the icon its owner gave it in Saltix. `grain init` writes a project's manifest with the slug for
   its English name, no description and no icon, so the first version from a computer renamed an app made in Saltix

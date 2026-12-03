@@ -35,8 +35,9 @@ The slug is the app's name on the network — people open it as `@my_game_2026` 
 first, 8 characters or more to be bought at once (10 SALT). Every next version is `npx grain publish`. **What is on the
 network today is this path**, and an app's own word on who serves it and who may use it — its server keys and its
 access, documents the app's key signs (`grain configure`, `grain access`) —, a server paired by a scan (`grain
-pair`), and a version of an app made in Saltix confirmed there by its owner (`grain publish` shows a QR code). An
-app's chat, its payments and notifications are being moved onto it, and a
+pair`), and a version of an app made in Saltix confirmed there by its owner (`grain publish` proposes it in the
+app's chat in their Saltix, or shows a QR code). An
+app's chat with its users, its payments and notifications are being moved onto it, and a
 command whose part has not moved says so when run
 ([The network today](docs/how-it-works.md#the-network-today); the steps without a phone:
 [No phone, test network](docs/how-it-works.md#no-phone-test-network)). Servers, keys and pairing are for an app with a
@@ -187,6 +188,7 @@ npx grain publish --key owner.key        # the first time: public/ sealed, the n
                                           # of keeping, the bytes brought to the nodes, the app opened back
 npx grain publish                         # every next version; with nothing changed, "nothing to publish"
 npx grain publish --days 365              # more days of keeping paid; --no-buy: never buy the name
+npx grain publish --code                  # an app made in Saltix: a QR code for its owner, where the app's chat would have carried the version
 npx grain show                            # what the chain holds of the app, each fact proven (--slug S: of any name)
 npx grain fund                            # 30 days more of the app's keeping, paid by owner.key's account
 npx grain fund --slug chess --days 365    # or of anyone's app: anyone may pay for any app's keeping
@@ -313,13 +315,19 @@ npx grain access --slug dice --public --node http://127.0.0.1:30334   # a regist
   what each version was.
 - Who sets the name's record is read off the chain and said before anything is signed. **An app its owner made in
   Saltix** is that account's, and no key of it is on the computer: the project, paired with the app (`grain pair`),
-  proposes the version as a QR code — in the terminal, and `.grain/publish.html` — signed by its paired key; the
-  owner scans it with Saltix (0.4.18 or later), sees what the version changes, which server proposes it and what its
-  keeping costs, and confirms; the command waits, with a new code every 30 minutes, and goes on once the record
-  carries the package (`--no-wait`: it shows the code and exits 75; run it again once confirmed). It buys and pays
-  nothing itself. **A key file** owns an app on a test network with no phone: it signs a first publish only when
-  `--key` names it, and every later one by itself. The words a QR code carries are the app's own: one described at
-  length in many languages does not fit a code, and `grain publish` says so before it shows one.
+  proposes the version by an offer its paired key signs, one way at a time: **in the app's chat in the owner's
+  Saltix** (0.4.19 or later) where that chat reaches this computer — the command connects to a relay as the paired
+  key while it runs, sends the offer as a card and says that the update waits there; the owner taps **Review and
+  approve** —, or **as a QR code** where it does not, and where `--code` asks for one — in the terminal, and
+  `.grain/publish.html` —, which the owner scans with Saltix (0.4.18 or later). Either way the owner sees what the
+  version changes, which server proposes it and what its keeping costs, and confirms; the command waits, proposing
+  again every 30 minutes — the same card replaced, or a new code —, and goes on once the record carries the package
+  (`--no-wait`: it proposes and exits 75; run it again once confirmed). It buys and pays nothing itself, and keeps
+  which cards it sent in `.grain/proposed.json`, so that a next proposal takes their place and a published version
+  says so there. **A key file** owns an app on a test network with no phone: it signs a first publish only when
+  `--key` names it, and every later one by itself. The words an offer carries are the app's own: one described at
+  length in many languages does not fit a code (2 048 characters) and is proposed in the app's chat alone, where a
+  card carries the whole; `grain publish` says so where that chat does not reach the computer yet.
 - **`app_key` in `grain.json` is the key that signs the app's documents** — its server keys, who may use it —, its
   public half: `grain publish` writes the publishing key file's own there at a first publish, and uses whatever the
   file names after. It is part of the package: commit it, so that the project makes the same package wherever it is

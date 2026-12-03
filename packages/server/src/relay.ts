@@ -96,6 +96,14 @@ export interface RelayOptions {
   network: NetworkName;
   /** The X25519 secret users seal frames to you with; by default `serverMessagingSecret(secret)`. */
   messagingSecret?: Uint8Array;
+  /**
+   * The app this address is a server of, by its name on the network (Saltix 09-relay §13.4, *An app's chat*): once
+   * registered the client asks its relay to speak as the app's server (`app_serve`), and is ready only when the relay
+   * says it does — by its own read of the app's server keys, the app's document of them. A server's frames then pass
+   * whatever its own address's messenger activation, and what its users wrote while it was away is handed to it.
+   * Without it the address is a person's to the relays: what it sends is held to its activation.
+   */
+  app?: string;
   /** Events worth logging (no keys, no payloads). */
   log?: (level: "info" | "warn", event: string, meta?: Record<string, unknown>) => void;
   /** How long `send` waits for a connection, ms. */
@@ -162,6 +170,26 @@ const KEY_TIMEOUT_MS = 10_000;
 /** How long a relay's TLS and WebSocket handshake may take. */
 const HANDSHAKE_MS = 10_000;
 const PING_MS = 30_000;
+/** A relay that could not read an app's server keys is asked again this often (it takes one ask a second, 09-relay
+ *  §13.4), this many times; then the connection is given up for the next relay's. */
+const SERVE_AGAIN_MS = 3_000;
+const SERVE_TRIES = 10;
+/** How long a relay's answer to `app_serve` is waited for: its node's round of the app's keepers is at most 30 s. */
+const SERVE_ANSWER_MS = 40_000;
+/** A frame refused while its relay reads the app's keys comes again this much later (09-relay §13.4: "in a second"),
+ *  this many times at the most. */
+const PENDING_AGAIN_MS = 1_000;
+const PENDING_TRIES = 5;
+/** The frames sent that a relay may yet name in a refusal, at the most, and for how long each is kept. */
+const SENT_KEPT = 256;
+const SENT_KEPT_MS = 60_000;
+/** The kept frames of one connection remembered by their ids, at the most: a mailbox handed over twice — as the
+ *  connection registered and as it began to serve — hands each frame on once. */
+const SEEN_KEPT = 4_096;
+/** The frames held for a listener that is yet to come, at the most, and their bytes: twice what a mailbox holds
+ *  (09-relay §6: 500 frames and 1 MiB an address). */
+const UNHEARD_KEPT = 1_024;
+const UNHEARD_BYTES = 2 * 1024 * 1024;
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /** Whether the client dials `endpoint`: `wss://` (pinned by `cert_sha256`, or a CA's certificate), or plain `ws://` on loopback only. */
@@ -240,9 +268,28 @@ export class RelayClient extends EventEmitter {
   private bindingAfter = 0;
   private readonly keys = new Map<string, { key: Uint8Array | null; until: number }>();
   private readonly asked = new Map<string, { resolvers: Array<(key: Uint8Array | null) => void>; timer: NodeJS.Timeout }>();
-  private waiters: Array<(error?: Error) => void> = [];
+  /** Who waits for the connection: `serving` for one frames may be sent on (`usable`), else for one registered. */
+  private waiters: Array<{ serving: boolean; done: (error?: Error) => void }> = [];
   /** The endpoint of the registered connection. */
   private current: RelayEndpoint | null = null;
+  /** Whether the registered connection serves `options.app` (always false without one). */
+  private serves = false;
+  /** Frames sent on the registered connection, by `msgId`: what a refusal that names one sends again. */
+  private readonly sent = new Map<string, { frame: object; tries: number; at: number }>();
+  /** The kept frames the registered connection handed on, by sender and `msgId`. */
+  private readonly seen = new Set<string>();
+  /**
+   * The frames opened while nobody listened for one yet. A relay hands a mailbox over the moment a connection
+   * registers, and again the moment it begins to serve its app, while whoever made the connection may still be
+   * reading what it needs before it listens — a chat server its app's record, of a network that takes its time. A
+   * frame emitted to nobody would be gone for the connection, a kept one remembered as handed on: they wait here, in
+   * their order, for the first listener.
+   */
+  private unheard: RelayFrame[] = [];
+  private unheardBytes = 0;
+  /** The wait for the relay's answer to `app_serve`, and how often this connection was told to ask again. */
+  private serveTimer: NodeJS.Timeout | undefined;
+  private serveTries = 0;
   private readonly slots = new Map<string, { resolve: (slot: FileSlot) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
   /** The newest numbers the app reported: sent again whenever the client registers. */
   private stats: SignedGrainStats | null = null;
@@ -257,6 +304,40 @@ export class RelayClient extends EventEmitter {
     this.accountKey = ed25519.getPublicKey(options.secret);
     this.address = encodeAddress(options.network, accountId(this.accountKey));
     this.log = options.log ?? (() => {});
+    // What waited for a listener is handed to the first one, once it is added — the event comes before that.
+    this.on("newListener", (event) => {
+      if (event === "frame" && this.unheard.length > 0) queueMicrotask(() => this.hand());
+    });
+  }
+
+  /** Hand `frame` on to who listens, or hold it for the first who will. A frame there is no room to hold is given
+   *  up, and a kept one forgotten with it: it stays in the mailbox, and is handed on when it comes again. */
+  private heard(frame: RelayFrame): void {
+    if (this.listenerCount("frame") > 0) {
+      this.emit("frame", frame);
+    } else if (this.unheard.length < UNHEARD_KEPT && this.unheardBytes + frame.payload.length <= UNHEARD_BYTES) {
+      this.unheard.push(frame);
+      this.unheardBytes += frame.payload.length;
+    } else {
+      if (frame.kept) this.seen.delete(`${frame.from} ${frame.msgId}`);
+      this.log("warn", "relay_frame_unheard", { held: this.unheard.length, bytes: this.unheardBytes });
+    }
+  }
+
+  /** One frame at a time, while somebody listens: a listener that takes one frame and leaves (`once`) leaves the
+   *  rest held for the next. */
+  private hand(): void {
+    while (this.unheard.length > 0 && this.listenerCount("frame") > 0) {
+      const frame = this.unheard.shift()!;
+      this.unheardBytes -= frame.payload.length;
+      this.emit("frame", frame);
+    }
+  }
+
+  /** Hold no more of what `gone` says is gone. */
+  private unhold(gone: (frame: RelayFrame) => boolean): void {
+    this.unheard = this.unheard.filter((frame) => !gone(frame));
+    this.unheardBytes = this.unheard.reduce((sum, frame) => sum + frame.payload.length, 0);
   }
 
   /** Connect and register; resolves once a relay took the registration. */
@@ -272,29 +353,55 @@ export class RelayClient extends EventEmitter {
     return client;
   }
 
-  /** Resolves while registered at a relay; rejects after `timeoutMs` without one. */
+  /** Whether a frame may be sent now: registered at a relay, and — an app's server — serving there. */
+  private get usable(): boolean {
+    return this.ws !== null && (this.options.app === undefined || this.serves);
+  }
+
+  /** Resolves while registered at a relay — an app's server: while it serves there —; rejects after `timeoutMs`
+   *  without one. */
   ready(): Promise<void> {
-    if (this.ws) return Promise.resolve();
+    return this.waitFor(true);
+  }
+
+  /** Resolves while registered at a relay, serving there too where `serving` asks it; rejects after `timeoutMs`. What
+   *  a relay answers any registered address — an address's key — waits for no more than the registration. */
+  private waitFor(serving: boolean): Promise<void> {
+    if (serving ? this.usable : this.ws !== null) return Promise.resolve();
     if (this.closed) return Promise.reject(new Error("relay client closed"));
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.waiters = this.waiters.filter((w) => w !== done);
-        reject(new Error("no relay took the registration in time"));
+        this.waiters = this.waiters.filter((w) => w !== waiter);
+        reject(new Error(serving && this.options.app !== undefined
+          ? "no relay took the registration and said this key serves the app in time"
+          : "no relay took the registration in time"));
       }, this.options.timeoutMs ?? 15_000);
-      const done = (error?: Error) => {
-        clearTimeout(timer);
-        if (error) reject(error);
-        else resolve();
+      const waiter = {
+        serving,
+        done: (error?: Error) => {
+          clearTimeout(timer);
+          if (error) reject(error);
+          else resolve();
+        },
       };
-      this.waiters.push(done);
+      this.waiters.push(waiter);
     });
+  }
+
+  /** Those who waited for what the connection has become are told: all of them once frames may be sent, else those
+   *  who waited for the registration alone. */
+  private arrived(): void {
+    const usable = this.usable;
+    const told = this.waiters.filter((w) => usable || !w.serving);
+    this.waiters = this.waiters.filter((w) => !told.includes(w));
+    told.forEach((w) => w.done());
   }
 
   /** The checked messaging key of `address`, or null when no relay knows a valid record of it. */
   async keyOf(address: string): Promise<Uint8Array | null> {
     const known = this.keys.get(address);
     if (known && Date.now() < known.until) return known.key;
-    await this.ready();
+    await this.waitFor(false);
     return new Promise((resolve) => {
       const pending = this.asked.get(address);
       if (pending) {
@@ -318,7 +425,36 @@ export class RelayClient extends EventEmitter {
     if (sealed.length > MAX_PAYLOAD_TEXT) throw new RangeError("payload too large for a relay frame");
     await this.ready();
     const msgId = toHex(randomBytes(16));
-    this.write({ type: "message", to, payload: sealed, msgId, ...(options.keep ? {} : { ephemeral: true }) });
+    const frame = { type: "message", to, payload: sealed, msgId, ...(options.keep ? {} : { ephemeral: true }) };
+    this.write(frame);
+    this.remember(msgId, frame);
+  }
+
+  /** Keep a frame sent, by its id, for the refusal that may name it (`app_pending`): the newest `SENT_KEPT`, each for
+   *  a minute. */
+  private remember(msgId: string, frame: object): void {
+    const now = Date.now();
+    for (const [id, kept] of this.sent) {
+      if (now - kept.at < SENT_KEPT_MS && this.sent.size < SENT_KEPT) break;
+      this.sent.delete(id);
+    }
+    this.sent.set(msgId, { frame, tries: 0, at: now });
+  }
+
+  /** A frame the relay refused while it reads the app's server keys (09-relay §13.4) comes again in a second — the
+   *  one the refusal names, and no other; one named no more, or refused `PENDING_TRIES` times, is said to be lost. */
+  private again(ws: WebSocket, msgId: string | null, endpoint: RelayEndpoint): void {
+    const kept = msgId === null ? undefined : this.sent.get(msgId);
+    if (!kept || kept.tries >= PENDING_TRIES) {
+      if (msgId !== null) this.sent.delete(msgId);
+      this.log("warn", "relay_pending_lost", { relay: relayName(endpoint), known: kept !== undefined });
+      this.emit("relayError", { message: "app_pending", detail: "lost" });
+      return;
+    }
+    kept.tries++;
+    setTimeout(() => {
+      if (this.ws === ws && this.usable) ws.send(JSON.stringify(kept.frame));
+    }, PENDING_AGAIN_MS).unref();
   }
 
   /** The endpoint of the relay this client is registered at, or null between connections. */
@@ -378,7 +514,7 @@ export class RelayClient extends EventEmitter {
    * names one). Live only and best effort: nothing is sent without a connection.
    */
   typing(to: string, on: boolean, activity?: string): void {
-    if (!this.ws) return;
+    if (!this.usable) return;
     this.write({ type: "typing", to, typing: on, ...(activity ? { activity } : {}) });
   }
 
@@ -391,15 +527,18 @@ export class RelayClient extends EventEmitter {
 
   close(): void {
     this.closed = true;
+    clearTimeout(this.serveTimer);
     this.ws?.close();
     this.ws = null;
+    this.serves = false;
+    this.unhold(() => true);
     this.dialing?.terminate();
     this.wake?.();
     for (const address of [...this.asked.keys()]) this.answerKey(address, null, false);
     for (const ref of [...this.slots.keys()]) this.answerSlot(ref, new Error("relay client closed"));
     const waiters = this.waiters;
     this.waiters = [];
-    waiters.forEach((w) => w(new Error("relay client closed")));
+    waiters.forEach((w) => w.done(new Error("relay client closed")));
   }
 
   private answerSlot(ref: string, outcome: FileSlot | Error): void {
@@ -490,7 +629,7 @@ export class RelayClient extends EventEmitter {
     }
   }
 
-  /** One connection: resolves when it ends, with whether it registered. */
+  /** One connection: resolves when it ends, with whether it came to what it was made for. */
   private session(endpoint: RelayEndpoint): Promise<boolean> {
     return new Promise((resolve, reject) => {
       const pinned = endpoint.cert_sha256?.toLowerCase() ?? null;
@@ -500,6 +639,10 @@ export class RelayClient extends EventEmitter {
       this.dialing = ws;
       let trusted = !endpoint.url.startsWith("wss:") || pinned === null;
       let registered = false;
+      // Whether the connection came to what it was made for: registered, and — an app's server — serving. One that
+      // never did counts with the relays that failed, so that a key no relay takes for the app's is not offered to
+      // each of them every other second.
+      let useful = false;
       let ping: NodeJS.Timeout | undefined;
       ws.on("upgrade", (response: IncomingMessage) => {
         if (pinned === null) return;
@@ -524,12 +667,23 @@ export class RelayClient extends EventEmitter {
           this.dialing = null;
           this.ws = ws;
           this.current = endpoint;
+          // What a connection remembers is its own: whether it serves, the frames it sent, the kept ones it handed on.
+          this.serves = false;
+          this.serveTries = 0;
+          this.sent.clear();
+          this.seen.clear();
+          // A kept frame nobody listened for comes again with this connection's mailbox: held twice, it would be
+          // handed on twice.
+          this.unhold((frame) => frame.kept);
           ping = setInterval(() => ws.ping(), PING_MS);
           this.log("info", "relay_registered", { relay: relayName(endpoint), address: this.address });
           if (this.stats) this.sendStats(ws, this.stats);
-          const waiters = this.waiters;
-          this.waiters = [];
-          waiters.forEach((w) => w());
+          if (this.options.app === undefined) useful = true;
+          else this.askToServe(ws, endpoint);
+          this.arrived();
+        } else if (r === "served") {
+          useful = true;
+          this.arrived();
         } else if (r instanceof Error) {
           ws.close();
           reject(r);
@@ -544,18 +698,43 @@ export class RelayClient extends EventEmitter {
         if (this.ws === ws) {
           this.ws = null;
           this.current = null;
+          this.serves = false;
+          clearTimeout(this.serveTimer);
           this.log("warn", "relay_lost", { relay: relayName(endpoint) });
           for (const address of [...this.asked.keys()]) this.answerKey(address, null, false);
           // A reservation is the connection's: one whose answer did not come is not coming.
           for (const ref of [...this.slots.keys()]) this.answerSlot(ref, new Error("the relay connection was lost"));
         }
-        resolve(registered);
+        resolve(useful);
       });
     });
   }
 
-  /** Handle one frame from the relay; `"registered"` or an Error for the connection's outcome. */
-  private onFrame(ws: WebSocket, f: Record<string, unknown>, endpoint: RelayEndpoint): "registered" | Error | void {
+  /** Ask once more in a while: the relay could not read the app's keys, or was asked past its rate. */
+  private askAgain(ws: WebSocket, endpoint: RelayEndpoint): void {
+    clearTimeout(this.serveTimer);
+    this.serveTimer = setTimeout(() => {
+      if (this.ws === ws && !this.serves) this.askToServe(ws, endpoint);
+    }, SERVE_AGAIN_MS);
+    this.serveTimer.unref();
+  }
+
+  /** Ask the relay to take this connection for the server of `options.app` (09-relay §13.4), and wait for its answer
+   *  no longer than its node's read of the app's keys may take: a relay that says nothing is left for the next. */
+  private askToServe(ws: WebSocket, endpoint: RelayEndpoint): void {
+    clearTimeout(this.serveTimer);
+    ws.send(JSON.stringify({ type: "app_serve", app: this.options.app }));
+    this.serveTimer = setTimeout(() => {
+      if (this.ws !== ws || this.serves) return;
+      this.log("warn", "relay_serve_unanswered", { relay: relayName(endpoint) });
+      ws.terminate();
+    }, SERVE_ANSWER_MS);
+    this.serveTimer.unref();
+  }
+
+  /** Handle one frame from the relay; `"registered"`, `"served"` — the relay took the connection for its app's
+   *  server — or an Error for the connection's outcome. */
+  private onFrame(ws: WebSocket, f: Record<string, unknown>, endpoint: RelayEndpoint): "registered" | "served" | Error | void {
     switch (f.type) {
       case "hello": {
         if (f.network !== this.options.network) return new Error(`the relay is on ${String(f.network)}, not ${this.options.network}`);
@@ -568,7 +747,50 @@ export class RelayClient extends EventEmitter {
       }
       case "registered":
         return "registered";
+      case "app_serving": {
+        // 09-relay §13.4: the relay read the app's server keys, and this address is one of them.
+        if (ws !== this.ws || f.app !== this.options.app) return;
+        clearTimeout(this.serveTimer);
+        if (this.serves) return;
+        this.serves = true;
+        this.log("info", "relay_serving", { relay: relayName(endpoint) });
+        this.emit("serving", true);
+        return "served";
+      }
+      case "app_refused": {
+        if (ws !== this.ws || this.options.app === undefined) return;
+        clearTimeout(this.serveTimer);
+        const detail = String(f.detail);
+        const served = this.serves;
+        this.serves = false;
+        this.log("warn", "relay_not_serving", { relay: relayName(endpoint), detail, served });
+        if (served) this.emit("serving", false);
+        // Its node could not read the app's keys: the same relay is asked again. Told so too often, or told that the
+        // app does not name this key — at the start, or of a connection that served —, the connection is given up:
+        // the next relay reads for itself, and a registration anew is what a relay gathers a server's mailbox by.
+        if (detail === "unavailable" && !served && ++this.serveTries < SERVE_TRIES) {
+          this.askAgain(ws, endpoint);
+          return;
+        }
+        this.emit("appRefused", { detail });
+        return new Error(`the relay does not take this key for the app's server: ${detail}`);
+      }
       case "error": {
+        if (f.message === "app_pending") {
+          this.again(ws, typeof f.msgId === "string" ? f.msgId : null, endpoint);
+          return;
+        }
+        if (f.message === "rate_limited" && f.detail === "app_serve" && this.options.app !== undefined && ws === this.ws && !this.serves) {
+          this.askAgain(ws, endpoint);
+          return;
+        }
+        if (f.message === "unsupported" && f.detail === "app_serve" && this.options.app !== undefined && ws === this.ws && !this.serves) {
+          // A relay of a release from before an app's server was asked for: it will never say that it serves, so the
+          // next relay is tried now rather than after the wait a silent one is given.
+          clearTimeout(this.serveTimer);
+          this.log("warn", "relay_not_serving", { relay: relayName(endpoint), detail: "unsupported", served: false });
+          return new Error("the relay takes no app's server: its release is from before one was asked for");
+        }
         if (f.message === "auth_failed" && f.detail === "stale" && this.binding) {
           // The relays know a later binding of ours (another relay's clock was ahead): sign one after it.
           this.bindingAfter = Math.max(Number(f.keyIssuedAt ?? 0), Number(f.issuedAt ?? 0), this.binding.issuedAt) + 1;
@@ -653,6 +875,15 @@ export class RelayClient extends EventEmitter {
     const from = f.from;
     const kept = f.ephemeral !== true && typeof f.msgId === "string";
     const msgId = typeof f.msgId === "string" ? f.msgId : null;
+    if (kept) {
+      // A relay hands a server's mailbox over as it registers and again as it begins to serve (09-relay §13.4): a
+      // frame that came by both is handed on once. A connection's memory only — after the next registration a frame
+      // not acknowledged comes again, as it must.
+      const id = `${from} ${msgId}`;
+      if (this.seen.has(id)) return;
+      if (this.seen.size >= SEEN_KEPT) this.seen.clear();
+      this.seen.add(id);
+    }
     let payload: Uint8Array | null = null;
     try {
       const key = await this.keyOf(from);
@@ -673,6 +904,6 @@ export class RelayClient extends EventEmitter {
       this.log("warn", "relay_unopened", { from });
       return;
     }
-    this.emit("frame", { from, payload, kept, msgId, ack } satisfies RelayFrame);
+    this.heard({ from, payload, kept, msgId, ack });
   }
 }
