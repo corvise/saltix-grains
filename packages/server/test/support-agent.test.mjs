@@ -107,8 +107,8 @@ test("without a model: the notes answer, a person takes the rest, every card to 
       ["support_answer", "person", "asked"], ["support_answer", "person", "asked"],
     ]);
     // Row by row, so that a failure names the row and the field that held it — never the text itself, which may be
-    // a key. Four digits of the order's number, looked for as they were until 2026-12-04, failed twice with nothing
-    // to say where they were found: a log holds keys in hex and times in digits.
+    // a key. Four digits of the order's number, looked for in the whole log as they were until 2026-12-04, the log
+    // spells by itself now and then: in its time in milliseconds, in its key in hex.
     const rows = [...events, ...t.logs];
     const never = { "the user's words": secret, "the number in them": number, "a word of them": "zebra", "the user's key": t.as("stranger").key,
       "the user's address": t.as("stranger").address, "the question asked": "payments work" };
