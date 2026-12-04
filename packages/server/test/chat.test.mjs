@@ -21,6 +21,8 @@ import {
   UNOWNED, encodeChatHello, encodeSignedChatHello, decodeSignedChatHello, chatHelloToSign, signChatHello, chatHelloProblem, helloTimely,
   encodeChatWelcome, encodeSignedChatWelcome, decodeSignedChatWelcome, chatWelcomeToSign, signChatWelcome, chatWelcomeProblem,
   introductionProblem, HELLO_LIFE_MS, HELLO_RETRY_MS, WELCOME_EVERY_MS, ROLES,
+  encodeSignedChatSpecAsk, chatSpecAskToSign, signChatSpecAsk, chatSpecAskProblem, namedChatSpecProblem, askTimely, ASK_LIFE_MS,
+  ASK_EVERY_MS,
 } from "../dist/index.js";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
 
@@ -783,8 +785,8 @@ test("frames: the magic, the size, and nothing but a frame", () => {
   other[3] = 0x32;
   assert.throws(() => decodeChatFrame(other), /grain-chat frame/, "SGC2");
   const tag = frame.slice();
-  tag[4] = 6;
-  assert.throws(() => decodeChatFrame(tag), /grain-chat frame/, "no such frame: tags 0–5 (a hello is 4, a welcome 5)");
+  tag[4] = 7;
+  assert.throws(() => decodeChatFrame(tag), /grain-chat frame/, "no such frame: tags 0–6 (a hello is 4, a welcome 5, an ask 6)");
   assert.throws(() => decodeChatFrame(Uint8Array.of(...frame, 0)), /left over/);
   assert.throws(() => decodeChatFrame(frame.subarray(0, frame.length - 1)), /short/);
   const big = new Uint8Array(MAX_FRAME_BYTES + 1);
@@ -878,4 +880,56 @@ test("a file reference out of bounds is refused", () => {
   assert.throws(() => fileRefFromJson({ ...json, relay: 7 }), /relay/);
   assert.throws(() => fileRefFromJson({ ...json, name: "a/b" }), /name/);
   assert.throws(() => fileRefFromJson([]), /object/);
+});
+
+test("on the chain of names, a user's ask and the spec a named key signs are the node's, and what the file refuses is refused", () => {
+  // 22-grain-chats §11, *A user's chat*: the app's name holds `_`; the spec its server serves is signed by the key the
+  // app's document of server keys names, every command free, no key revoked; a user's wallet asks for it.
+  const n = v.named;
+  assert.equal(n.name, "fly_swatter");
+  assert.equal(String(ASK_LIFE_MS), n.ask_life_ms);
+  assert.equal(String(ASK_EVERY_MS), n.ask_every_ms);
+  const named = n.servers_hex;
+  const signed = decodeSignedChatSpec(fromHex(n.spec.signed_hex));
+  assert.equal(toHex(encodeSignedChatSpec(signed)), n.spec.signed_hex);
+  assert.equal(toHex(encodeChatSpec(signed.spec)), n.spec.borsh_hex);
+  assert.equal(namedChatSpecProblem(signed, n.name, named), null);
+  // The same spec signed again here is the file's, byte for byte.
+  assert.equal(toHex(encodeSignedChatSpec(signChatSpecAsServer(signed.spec, SERVER))), n.spec.signed_hex);
+  assert.deepEqual(decodeChatFrame(fromHex(n.spec.frame_hex)), { spec: { spec: signed, cert: null } });
+  assert.equal(namedChatSpecProblem(signed, "other_app", named), "slug");
+  assert.equal(namedChatSpecProblem(signed, n.name, []), "cert");
+  // The ask: the user's, signed under the chain; a public app's user names nobody.
+  const frame = decodeChatFrame(fromHex(n.ask.frame_hex));
+  assert.ok("ask" in frame);
+  const ask = frame.ask;
+  assert.equal(toHex(encodeSignedChatSpecAsk(ask)), n.ask.signed_hex);
+  assert.equal(toHex(chatSpecAskToSign(ask.ask, chain.genesis)), n.ask.message_hex);
+  assert.equal(ask.ask.member, null);
+  assert.deepEqual(signChatSpecAsk(ask.ask, USER, chain.genesis), ask);
+  assert.equal(toHex(encodeChatFrame({ ask })), n.ask.frame_hex);
+  const from = address(USER);
+  assert.equal(chatSpecAskProblem(ask, { chain, slug: n.name, from, now: NOW }), null);
+  assert.equal(chatSpecAskProblem(ask, { chain, slug: n.name, from: address(SERVER), now: NOW }), "sender");
+  assert.equal(chatSpecAskProblem(ask, { chain, slug: n.name, from, now: NOW + ASK_LIFE_MS + 1 }), "time");
+  assert.equal(chatSpecAskProblem(ask, { chain, slug: n.name, from, now: NOW - MESSAGE_AHEAD_MS - 1 }), "time");
+  assert.equal(askTimely(ask.ask, NOW), true);
+  // A member of a private app asks with its proof, for this app and the ask's key.
+  const memberFrame = decodeChatFrame(fromHex(n.member_ask.frame_hex));
+  assert.equal(toHex(encodeSignedChatSpecAsk(memberFrame.ask)), n.member_ask.signed_hex);
+  assert.equal(memberFrame.ask.ask.member.proof.slug, n.name);
+  assert.equal(memberFrame.ask.ask.member.proof.grain_key, memberFrame.ask.key);
+  assert.equal(chatSpecAskProblem(memberFrame.ask, { chain, slug: n.name, from, now: NOW }), null);
+  // What the file says is refused, refused for its reason.
+  const refusal = (prefix) => {
+    const c = n.refused.find((r) => r.why.startsWith(prefix));
+    assert.ok(c, prefix);
+    return decodeChatFrame(fromHex(c.frame_hex));
+  };
+  assert.equal(namedChatSpecProblem(refusal("a spec of another app").spec.spec, n.name, named), "slug");
+  assert.equal(namedChatSpecProblem(refusal("a spec that revokes a key").spec.spec, n.name, named), "bounds:revoked");
+  assert.equal(namedChatSpecProblem(refusal("a spec signed by a key the document does not name").spec.spec, n.name, named), "cert");
+  assert.equal(namedChatSpecProblem(refusal("a spec with a price").spec.spec, n.name, named), "server_price");
+  assert.equal(chatSpecAskProblem(refusal("an ask for another app").ask, { chain, slug: n.name, from, now: NOW }), "slug");
+  assert.equal(chatSpecAskProblem(refusal("an ask a day and more behind").ask, { chain, slug: n.name, from, now: NOW }), "time");
 });

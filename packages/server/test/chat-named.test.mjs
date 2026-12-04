@@ -11,7 +11,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 import { Refused } from "@salarium/client";
 import {
   ChatKeyNotRegistered, ChatServer, ChatSetupError, AppKey, ROLES, accountId, card, chatMessageProblem, consoleSpec, encodeAddress, fromHex,
-  setupCannotWork, toHex,
+  namedChatSpecProblem, setupCannotWork, toHex,
 } from "../dist/index.js";
 import { createDevRelay } from "../../../scripts/dev-relay.mjs";
 import { OWNER, SERVER, chain, ownerKey, serverKey, wallet } from "./chat-helpers.mjs";
@@ -22,7 +22,7 @@ const STRANGER = fromHex("66".repeat(32), 32);
 const serverAddress = encodeAddress("devnet", accountId(ed25519.getPublicKey(SERVER)));
 
 /** What the client's task `app` came to: the name's record, and what the app's documents say. */
-function opened({ servers = [serverKey], members = [{ account: `0x${accountOf(DEV)}`, roles: ROLES.developer }] } = {}) {
+function opened({ servers = [serverKey], members = [{ account: `0x${accountOf(DEV)}`, roles: ROLES.developer }], open = true } = {}) {
   return {
     height: 77,
     record: { owner: `0x${accountOf(OWNER)}`, version: 3, issued: "42" },
@@ -32,7 +32,7 @@ function opened({ servers = [serverKey], members = [{ account: `0x${accountOf(DE
     manifest: { bytes: "0x0102", name: { en: "Access" }, icon: null, entry: "chat" },
     blobs: [],
     documents: [],
-    said: { servers: { keys: servers.map((key) => `0x${key}`), category: 0 }, access: { owner: `0x${accountOf(OWNER)}`, public: true, members }, silent: [] },
+    said: { servers: { keys: servers.map((key) => `0x${key}`), category: 0 }, access: { owner: `0x${accountOf(OWNER)}`, public: open, members }, silent: [] },
   };
 }
 
@@ -301,5 +301,70 @@ test("a server whose app names its key no more stops, by its own read of the cha
     await assert.rejects(server.notifyTeam(card().text("x")), (error) => error instanceof ChatKeyNotRegistered && /@access does not name this server key/.test(error.message));
   } finally {
     await close();
+  }
+});
+
+/** The spec a server of the app `access` serves on the chain: one command, no key revoked; the server signs it. */
+const accessSpec = () => ({
+  slug: "access", version: 2, intro: { en: "Ask for a key." }, commands: [{
+    name: "key", title: { en: "Key" }, help: { en: "A key for a site." }, params: [], confirm: false, price: 0n,
+  }], revoked: [], keeps: 0, ai: false,
+});
+
+test("a user of a public app of the chain asks for its spec and is given it once an hour; a private app's goes to its members alone; a server of the console alone gives none", { timeout: 60_000 }, async () => {
+  const MEMBER_USER = fromHex("67".repeat(32), 32);
+  // A public app: a stranger's wallet asks with no proof, and is given the spec its server signed.
+  const open = await named({ spec: accessSpec() });
+  try {
+    const user = await wallet(open.relay, 0x91, serverAddress, [serverKey]);
+    await user.sendAsk(user.ask());
+    await user.until(() => user.specs().length === 1, 8_000);
+    const [given] = user.specs();
+    assert.equal(given.cert, null);
+    assert.equal(namedChatSpecProblem(given.spec, "access", [serverKey]), null, "a spec the named key signed, which a wallet takes");
+    assert.equal(given.spec.spec.version, 2);
+    // Asked again within the hour: nothing more, said once in the log, never who asked.
+    await user.sendAsk(user.ask());
+    await until(() => open.events.some((e) => e.event === "chat_ask_dropped" && e.reason === "repeated"), "the second ask dropped");
+    assert.equal(user.specs().length, 1);
+    assert.equal(open.events.filter((e) => e.event === "chat_ask_answered").length, 1);
+    assert.ok(open.events.every((e) => !JSON.stringify(e).includes(user.key) && !JSON.stringify(e).includes(user.address)), "the log names nobody");
+    // Another app's ask is dropped for its name.
+    await user.sendAsk(user.ask(null, { slug: "other_app" }));
+    await until(() => open.events.some((e) => e.event === "chat_ask_dropped" && e.reason === "slug"), "another app's ask dropped");
+    // The user then asks by the spec's command, as a pseudonym: answered by the app's own handler.
+    open.server.command("key", () => card().text("Your key: 1234"));
+    const request = user.request("key");
+    await user.send(request);
+    await user.until(() => user.answers(request.request.id).length === 1, 8_000);
+    assert.equal(user.problem(user.answers(request.request.id)[0], given.spec.spec, [serverKey]), null, "the answer a wallet shows");
+  } finally {
+    await open.close();
+  }
+
+  // A private app: a stranger is given nothing; its member, by its proof, is given the spec.
+  const members = [{ account: `0x${accountOf(DEV)}`, roles: ROLES.developer }, { account: `0x${accountOf(MEMBER_USER)}`, roles: ROLES.user }];
+  const closed = await named({ spec: accessSpec() }, { app: () => opened({ members, open: false }), known: [OWNER, DEV, MEMBER_USER] });
+  try {
+    const stranger = await wallet(closed.relay, 0x92, serverAddress, [serverKey]);
+    await stranger.sendAsk(stranger.ask());
+    await until(() => closed.events.some((e) => e.event === "chat_ask_dropped" && e.reason === "member:missing"), "a stranger's ask refused");
+    const member = await wallet(closed.relay, 0x93, serverAddress, [serverKey]);
+    await member.sendAsk(member.ask(MEMBER_USER));
+    await member.until(() => member.specs().length === 1, 8_000);
+    assert.equal(stranger.specs().length, 0, "a private app's spec goes to its members alone");
+  } finally {
+    await closed.close();
+  }
+
+  // A server that serves the console alone has no spec: an ask is answered with nothing.
+  const consoleOnly = await named();
+  try {
+    const user = await wallet(consoleOnly.relay, 0x94, serverAddress, [serverKey]);
+    await user.sendAsk(user.ask());
+    await until(() => consoleOnly.events.some((e) => e.event === "chat_ask_dropped" && e.reason === "console_alone"), "the console's server answers no ask");
+    assert.equal(user.specs().length, 0);
+  } finally {
+    await consoleOnly.close();
   }
 });

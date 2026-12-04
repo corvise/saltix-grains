@@ -458,8 +458,11 @@ itself**: it holds the app's console for as long as it runs, with no program
 started on a reached chain (`ChatServer.start({ reached, … })`) proposes the same way: `proposeUpdate(text, { replaces
 })` with `proposedOffer`'s `text` — it returns the `cards` it sent, which the next proposal of that version takes the
 place of —, and `settleUpdate(cards, words)` once the version is published. A manifest alone proposes nothing there,
-and the bytes are `grain publish`'s to bring once the owner confirmed. The console is what is on the chain today: a
-user's chat with an app waits for the chat spec as a document of the app.
+and the bytes are `grain publish`'s to bring once the owner confirmed. **Users chat with the app too** once its
+server serves a `spec` (`chat.json`: every command free): a user's Saltix asks the server for it when the chat opens
+(`Ask`, [22-grain-chats §11](protocol/grain-chats.md#11-on-the-chain-of-names)), the server answers with the spec its key
+signs, and the user's requests reach your handlers as on a registry — anyone's in a public app, a member's (with its
+proof) in a private one. A server with no `spec` serves the console alone.
 
 ## The numbers an app reports
 

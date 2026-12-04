@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- server, docs: **a user's chat with an app of the Salarium chain** (Saltix 22-grain-chats §11, *A user's chat*;
+  [the chat's page](docs/protocol/grain-chats.md)). A server given a `spec` answers a user's `Ask` (ChatFrame 6,
+  `ChatSpecAsk`, signed by the user's grain key) with the spec its key signs — anyone in a public app, a member by its
+  proof in a private one, once an hour a key —, and answers users' requests by its handlers. `chatSpecAskProblem`,
+  `signChatSpecAsk`, `namedChatSpecProblem` (a spec a wallet takes on the chain: signed by a named key, every command
+  free, no key revoked, the app's name with `_` allowed); `vectors/grain-chats-v1.json`'s `named`.
 - docs, server: **a card of an app whose name holds an underscore is taken, and the guides say what the owner
   taps** (Saltix 22-grain-chats §11; [the chat's page](docs/protocol/grain-chats.md)). The protocol's check of a
   message of an app of the chain held its slug to a registry's rule of a slug — no `_`, nothing under three

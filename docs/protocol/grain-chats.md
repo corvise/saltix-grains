@@ -350,6 +350,7 @@ ChatFrame = 0 Request(SignedChatRequest)
           | 3 Stats(SignedGrainStats)                                           server → user only
           | 4 Hello(SignedChatHello)                                            user → server only (§3a)
           | 5 Welcome(SignedChatWelcome)                                        server → user only (§3a)
+          | 6 Ask(SignedChatSpecAsk)                                            user → server only (§11)
 
 GrainStats       { slug: String, at: u64 (Unix ms), users_1d: u32, users_30d: u32, requests_30d: u64 }
 SignedGrainStats { stats, key: [u8; 32] (a registered server key), signature: [u8; 64] }
@@ -493,7 +494,9 @@ each thing it reads comes from. A rule of §1–§10 stands unless a row says wh
 | a relay's word for a server's address and a grain alias | [relays](relays.md#an-apps-chat-on-the-chain-of-names): `app_serve`, an alias registered with its `app` |
 | a `Publish` action's `manifest` (§4) | **an offer's text**: what a publishing link carries after `salt:grain-publish?o=` — the paired key's signed offer ([grains §10](grains.md#10-for-developers)), read by the chain's client alone. At most 23 220 characters: the canonical base64url without padding of one raw DEFLATE stream with nothing after it, inflating to at most 17 408 bytes that are an offer's one encoding, with no prefix and nothing around it. The offer's app is the message's, and the message carries no other `Publish`; otherwise the message is out of bounds and refused whole. What the offer is worth — its network, its life, its key's signature, the name's record — is the publishing sheet's to check. A payload is one network's: a registry's manifest is no offer's text, nor an offer's text a manifest (`vectors/app-publish-v1.json`, `cards`) |
 | the registry's version, for a card's "from … to" | the count the name's record holds, and one above |
-| the chat spec (§2), commands and requests (§3), an app's numbers (§4) | wait, below |
+| the chat spec (§2) | the spec a server key the app's document of server keys names signs (a named key's price-free specs are among what it may sign), its `slug` the app's name: sent in the chat (`Spec`) to a wallet that asks for it (`Ask`, *A user's chat*, below) and to every user it serves whenever it is newer |
+| commands and requests (§3) | as §3 has them; a member's proof by the row above |
+| an app's numbers (§4) | wait: no node of this chain publishes them |
 
 **What is carried first: the console** — the team's chat with its own app, whole: the hello and the welcome (§3a),
 the app's messages with their cards (§4, §5a) and the `Publish` action, Saltix's own notices, and what awaits the
@@ -520,14 +523,34 @@ owner. It needs no chat spec: a spec declares what users may ask, and the consol
   worth is the publishing sheet's to say when the owner opens it, and a proposal made again takes the card's place.
 - **Unasked messages** keep §4's budgets: the team's hundred a day, counted by the wallet.
 
-**What waits.** A user's chat with an app — the chat spec, commands and requests, files and invoices in answers, an
-app's numbers — reads a document the chain does not hold yet: the chat spec, which §2 fetched from the app's origin
-or a server key signed, becomes a document of the app's own kind. Until it is, an app that is its chat alone opens
-to its page, and Saltix says that chats with mini-apps come with an update. The relays' part is the same for both
-and is built whole: what a user's chat adds is the spec and the wallet's forms, not another way through the network.
+**A user's chat** (2026-12-04): an app made public is found and used by anyone. The console's rules stand where they
+say nothing of the team; what a user's chat adds is below, and the relays' part is the console's.
+- **Who chats**: any account in an app its document of access opens to all (or that has none); in a private app its
+  members, each request and ask with its proof (§3); nobody else. A public app's user is a pseudonym to the app.
+- **The spec is asked of the server** by a frame a user's wallet sends:
+
+  ```text
+  ChatFrame = … | 6 Ask(SignedChatSpecAsk)                                    user → server only
+  ChatSpecAsk { slug: String (the app's name), id: [u8; 16], at: u64 (Unix ms),
+                member: Option<SignedMemberProof> (a member's, as a request's), lang: String (as a request's) }
+  SignedChatSpecAsk { ask, key: [u8; 32] (the user's grain key), signature by key over
+      derive("Salarium grain chat ask v1", genesis_hash ‖ Borsh(ask)) }
+  ```
+
+  A wallet sends one to every key the app's document of server keys names when the chat is opened with no spec held,
+  or with one held a day: at most one an hour a key. A server answers it with `Spec` — the spec it serves, its key's
+  signature, every command free, its `slug` the app's name, no `cert` — where the asker may use the app, and with
+  nothing otherwise; at most one answer a grain key an hour; an ask more than five minutes ahead or a day behind is
+  dropped. A server that serves the console alone answers none. An older server drops the frame.
+- **A wallet takes a spec** signed by a key the app's document names (by the document it proved), every command
+  free, its `slug` the app's name, `revoked` empty — the document says which keys speak —, and a `version` above the
+  one it holds.
+- **Requests** go to the chat's address (§1) by §3's rules; the answers and messages by §4's.
 
 **The SDK**: `ChatServer` started with a reached chain (`reached`) is the console's server — the team read of the
 chain (`NamedView`), hellos welcomed, `proposeUpdate` with an offer's text, `settleUpdate` once the version is
 published, error reports and `notifyTeam` to the team; with no `spec` it serves the console alone and leaves a
-user's request in the mailbox. `grain publish` holds such a server for as long as it runs
+user's request in the mailbox. **Given a `spec`** (`chat.json`, every command free) it serves users too: it signs the
+spec with its key at start, answers a user's `Ask` with it (`chat_ask_answered`; `chat_ask_dropped` with why: `slug`,
+`time`, `repeated`, `member:<why>`, `console_alone`), and answers requests by the handlers as on a registry. `grain publish` holds such a server for as long as it runs
 ([How a mini-app works](../how-it-works.md#publish-from-a-computer-confirm-in-saltix)).

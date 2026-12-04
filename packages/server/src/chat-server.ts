@@ -15,10 +15,10 @@ import { ID_BYTES, accountId, decodeAddress, encodeAddress } from "./address.js"
 import { AppKey, AppKeyError } from "./app-key.js";
 import { fromHex, toBase64, toHex } from "./bytes.js";
 import {
-  CHAT_CERT_LIFE_MS, CHAT_FRAME_MAGIC, CHAT_UNASKED_PER_DAY, CHAT_UNASKED_TEAM_PER_DAY, MAX_FRAME_BYTES, WELCOME_EVERY_MS,
+  ASK_EVERY_MS, CHAT_CERT_LIFE_MS, CHAT_FRAME_MAGIC, CHAT_UNASKED_PER_DAY, CHAT_UNASKED_TEAM_PER_DAY, MAX_FRAME_BYTES, WELCOME_EVERY_MS,
   type ChainParams, type ChatDocument, type ChatMessage, type ChatRequest, type GrainChatSpec, type SignedChatHello,
-  type SignedChatRequest, type SignedGrainChatSpec, chatCertHolds, chatDocumentOf, chatHelloProblem, chatMessageBoundsProblem,
-  chatRequestProblem, chatSpecProblem, commandOf, decodeChatFrame, decodeSignedChatSpec, encodeChatFrame, encodeChatSpec, newChatId,
+  type SignedChatRequest, type SignedChatSpecAsk, type SignedGrainChatSpec, chatCertHolds, chatDocumentOf, chatHelloProblem,
+  chatMessageBoundsProblem, chatRequestProblem, chatSpecAskProblem, chatSpecProblem, commandOf, decodeChatFrame, decodeSignedChatSpec, encodeChatFrame, encodeChatSpec, newChatId,
   signChatMessage, signChatSpecAsServer, signChatWelcome, signedChatSpecProblem,
 } from "./chat.js";
 import { type Args, Card, argOf } from "./chat-card.js";
@@ -618,6 +618,8 @@ export class ChatServer {
   private readonly redactions: ReadonlyArray<string | RegExp>;
   /** When each team key was last welcomed, for an hour (`WELCOME_EVERY_MS`). */
   private readonly welcomed = new Map<string, number>();
+  /** When each grain key's ask for the spec was last answered, for an hour (`ASK_EVERY_MS`, 22-grain-chats §11). */
+  private readonly specAsked = new Map<string, number>();
   /** The hellos checked against the node in the current minute, and how many were dropped past the cap. */
   private readonly helloWindow = { start: 0, checks: 0, dropped: 0 };
   /**
@@ -1692,6 +1694,7 @@ export class ChatServer {
     const now = this.now();
     for (const [user, at] of this.statsSent) if (now - at >= DAY_MS || at > now) this.statsSent.delete(user);
     for (const [key, at] of this.welcomed) if (now - at >= WELCOME_EVERY_MS || at > now) this.welcomed.delete(key);
+    for (const [key, at] of this.specAsked) if (now - at >= ASK_EVERY_MS || at > now) this.specAsked.delete(key);
     try {
       await this.publishStats();
     } catch (e) {
@@ -1706,22 +1709,24 @@ export class ChatServer {
    * way, a proof from the grain's team says where that member's chat is (§4): a public grain knows its team, and only
    * its team.
    */
-  private async admit(signed: SignedChatRequest, now: number): Promise<{ member: ChatMember | null } | { refused: MemberProblem }> {
+  /** Whether the grain key `key` (hex) may use the app, by the member's proof it sent (`proof`): anyone in a public app
+   *  — a team member's proof teaching the server where that member is —, a member by its proof in a private one. What
+   *  a request is judged by, and an ask for the spec (22-grain-chats §11). */
+  private async admit(key: string, proof: SignedMemberProof | null, now: number): Promise<{ member: ChatMember | null } | { refused: MemberProblem }> {
     if (!this.view) return { member: null };
     const g = await this.readRecord();
     if (!g) return { member: null };
     const access = accessOf(g);
-    const proof = signed.request.member;
-    const check = { key: signed.key, proof, now };
+    const check = { key, proof, now };
     if (access.public) {
       const account = await this.learnTeam(access, check);
       return { member: account === null ? null : { account, roles: rolesOf(access, account) } };
     }
     // A private app: the proof for this app and the request's key, alive, signed — each with nothing read —, from an
     // account that may use the app; only then is the network asked whether its key speaks for the account.
-    const asked = this.asked(signed.key, now);
+    const asked = this.asked(key, now);
     const problem: MemberProblem | null = !proof ? "missing"
-      : proof.proof.slug !== this.slug || proof.proof.grain_key !== signed.key ? "mismatch"
+      : proof.proof.slug !== this.slug || proof.proof.grain_key !== key ? "mismatch"
       : !memberProofTimely(proof.proof.expires_at, now) ? "expired"
       : !(await this.view.holds(proof, asked)) ? "signature"
       : !mayUse(access, proof.proof.account) ? "not_member"
@@ -1732,7 +1737,7 @@ export class ChatServer {
       return { refused: problem };
     }
     const account = proof!.proof.account;
-    if (onTeam(access, account)) await this.remember(access, account, signed.key);
+    if (onTeam(access, account)) await this.remember(access, account, key);
     return { member: { account, roles: rolesOf(access, account) } };
   }
 
@@ -1835,6 +1840,50 @@ export class ChatServer {
     f.ack();
   }
 
+  /**
+   * A user's ask for the spec (22-grain-chats §11, *A user's chat*): checked as a hello is — for this app, from its
+   * key's address, signed, timely —, the asker admitted as a request's sender is — anyone in a public app, a member
+   * by its proof in a private one —, and answered with the spec this server serves (`pushSpec`), once an hour a grain
+   * key at the most. An app of a registry has no ask, and a server that serves the console alone no spec to give:
+   * neither answers. The log says why, never who.
+   */
+  private async onSpecAsk(signed: SignedChatSpecAsk, f: RelayFrame): Promise<void> {
+    const now = this.now();
+    const drop = (reason: string): void => {
+      this.log("info", "chat_ask_dropped", { reason });
+      f.ack();
+    };
+    const problem = chatSpecAskProblem(signed, { chain: this.chain, slug: this.slug, from: f.from, now });
+    if (problem) return drop(problem);
+    if (this.reached === null) return drop("registry");
+    if (this.consoleAlone) return drop("console_alone");
+    const last = this.specAsked.get(signed.key);
+    if (last !== undefined && now >= last && now - last < ASK_EVERY_MS) return drop("repeated");
+    let admitted;
+    try {
+      admitted = await this.admit(signed.key, signed.ask.member, now);
+    } catch (e) {
+      // Stopped: the frame stays in the mailbox, unanswered by this key.
+      if (e instanceof ChatKeyNotRegistered) return;
+      this.log("warn", "chat_ask_unchecked", { reason: (e as Error).message });
+      f.ack();
+      return;
+    }
+    if ("refused" in admitted) return drop(`member:${admitted.refused}`);
+    // Reserved before it goes, so that a copy of the ask meanwhile is within the hour.
+    if (this.specAsked.size >= MAX_WELCOMED) this.specAsked.delete(this.specAsked.keys().next().value!);
+    this.specAsked.set(signed.key, now);
+    try {
+      await this.pushSpec(f.from);
+    } catch (e) {
+      // Not answered: the frame stays in the mailbox and comes again.
+      if (this.specAsked.get(signed.key) === now) this.specAsked.delete(signed.key);
+      throw e;
+    }
+    this.log("info", "chat_ask_answered", {});
+    f.ack();
+  }
+
   private async onFrame(f: RelayFrame): Promise<void> {
     if (this.stopReason) return;
     let frame;
@@ -1853,6 +1902,7 @@ export class ChatServer {
       this.hellos.add(over);
       return taken;
     }
+    if ("ask" in frame) return this.onSpecAsk(frame.ask, f);
     if (!("request" in frame)) {
       this.log("warn", "chat_frame_dropped", { kind: Object.keys(frame)[0] });
       f.ack();
@@ -1892,7 +1942,7 @@ export class ChatServer {
       taken = true;
       let admitted;
       try {
-        admitted = await this.admit(signed, now);
+        admitted = await this.admit(signed.key, signed.request.member, now);
       } catch (e) {
         if (e instanceof ChatKeyNotRegistered) {
           // Stopped: the frame stays in the mailbox, unanswered by this key.

@@ -28,6 +28,8 @@ export const CHAT_SPEC_DOMAIN = "Salarium grain chat spec v1";
 export const CHAT_REQUEST_DOMAIN = "Salarium grain chat request v1";
 export const CHAT_MESSAGE_DOMAIN = "Salarium grain chat message v1";
 export const CHAT_HELLO_DOMAIN = "Salarium grain chat hello v1";
+/** What a user's grain key signs an ask for an app's spec under, on the Salarium chain (§11, *A user's chat*). */
+export const CHAT_ASK_DOMAIN = "Salarium grain chat ask v1";
 export const CHAT_WELCOME_DOMAIN = "Salarium grain chat welcome v1";
 /** What a grain-chat frame's plaintext starts with (§4). */
 export const CHAT_FRAME_MAGIC = new TextEncoder().encode("SGC1");
@@ -54,6 +56,10 @@ export const HELLO_LIFE_MS = 7 * 86_400_000;
 export const HELLO_RETRY_MS = 6 * 3_600_000;
 /** How often a server welcomes one grain key at most, ms (§3a). */
 export const WELCOME_EVERY_MS = 3_600_000;
+/** How old an ask a server still answers may be: a day (§11). */
+export const ASK_LIFE_MS = 86_400_000;
+/** How often a wallet asks one server key, and a server answers one grain key, at most: an hour (§11). */
+export const ASK_EVERY_MS = 3_600_000;
 
 /** The network a request or message is signed for: its genesis hash (hex) and its kind (for addresses). */
 export interface ChainParams {
@@ -275,6 +281,29 @@ export interface SignedChatWelcome {
   signature: string;
 }
 
+/**
+ * A user's wallet asking an app of the Salarium chain for the spec its server serves (§11, *A user's chat*): answered
+ * with a `spec` frame where the asker may use the app. A member of a private app asks with its proof, as its requests
+ * carry one (§3); a public app's user asks with none, and stays a pseudonym to the app. Not the handler's `ChatAsk`,
+ * which is a request being answered.
+ */
+export interface ChatSpecAsk {
+  /** The app's name, as it is written. */
+  slug: string;
+  id: string;
+  at: number;
+  member: SignedMemberProof | null;
+  /** As a request's (`requestLangOk`): no reader takes another form. */
+  lang: string;
+}
+
+export interface SignedChatSpecAsk {
+  ask: ChatSpecAsk;
+  /** The user's grain key (hex). */
+  key: string;
+  signature: string;
+}
+
 /** The plaintext of a grain-chat frame, after "SGC1" (§4). `spec`, `stats` and `welcome` go from the server to users
  *  only, `request` and `hello` from users to the server only; a spec frame carries the server key's certificate when the
  *  grain's keys are certified rather than registered. */
@@ -284,7 +313,8 @@ export type ChatFrame =
   | { spec: { spec: SignedGrainChatSpec; cert: InvoiceKeyCert | null } }
   | { stats: SignedGrainStats }
   | { hello: SignedChatHello }
-  | { welcome: SignedChatWelcome };
+  | { welcome: SignedChatWelcome }
+  | { ask: SignedChatSpecAsk };
 
 /**
  * Why a check failed, as the reference names it: `slug`, `version`, `bounds:<what>` (`text`, `languages`, `intro`,
@@ -690,6 +720,24 @@ function readHello(r: Reader): ChatHello {
 
 export const encodeChatHello = (h: ChatHello): Uint8Array => writeHello(new Writer(), h).done();
 
+function writeSpecAsk(w: Writer, a: ChatSpecAsk): Writer {
+  return u64Safe(id16(w.string(a.slug), a.id), a.at).option(a.member, writeSignedMemberProof).string(a.lang);
+}
+
+function readSpecAsk(r: Reader): ChatSpecAsk {
+  return { slug: r.string(), id: toHex(r.fixed(16)), at: r.u64n(), member: r.option(readSignedMemberProof), lang: readRequestLang(r) };
+}
+
+export const encodeChatSpecAsk = (a: ChatSpecAsk): Uint8Array => writeSpecAsk(new Writer(), a).done();
+
+function writeSignedSpecAsk(w: Writer, s: SignedChatSpecAsk): Writer {
+  return writeSpecAsk(w, s.ask).fixed(fromHex(s.key, 32), 32).fixed(fromHex(s.signature, 64), 64);
+}
+
+const readSignedSpecAsk = (r: Reader): SignedChatSpecAsk => ({ ask: readSpecAsk(r), key: toHex(r.fixed(32)), signature: toHex(r.fixed(64)) });
+
+export const encodeSignedChatSpecAsk = (s: SignedChatSpecAsk): Uint8Array => writeSignedSpecAsk(new Writer(), s).done();
+
 function writeSignedHello(w: Writer, s: SignedChatHello): Writer {
   return writeHello(w, s.hello).fixed(fromHex(s.key, 32), 32).fixed(fromHex(s.signature, 64), 64);
 }
@@ -741,6 +789,7 @@ export function encodeChatFrame(frame: ChatFrame): Uint8Array {
   else if ("stats" in frame) writeSignedGrainStats(w.u8(3), frame.stats);
   else if ("hello" in frame) writeSignedHello(w.u8(4), frame.hello);
   else if ("welcome" in frame) writeSignedWelcome(w.u8(5), frame.welcome);
+  else if ("ask" in frame) writeSignedSpecAsk(w.u8(6), frame.ask);
   else throw new TypeError("a frame's kind");
   return w.done();
 }
@@ -760,6 +809,7 @@ export function decodeChatFrame(bytes: Uint8Array): ChatFrame {
     case 3: frame = { stats: readSignedGrainStats(r) }; break;
     case 4: frame = { hello: readSignedHello(r) }; break;
     case 5: frame = { welcome: readSignedWelcome(r) }; break;
+    case 6: frame = { ask: readSignedSpecAsk(r) }; break;
     default: throw new TypeError("not a grain-chat frame");
   }
   r.end();
@@ -834,6 +884,23 @@ export function signedChatSpecProblem(signed: SignedGrainChatSpec, slug: string,
   const problem = chatSpecProblem(signed.spec);
   if (problem) return problem;
   return ok ? null : "signature";
+}
+
+/**
+ * Why a wallet would refuse `signed` as the spec of the app `name` of the Salarium chain (§11, *A user's chat*), or
+ * null, in the reference's order: for `name`; signed by a key of `servers` — the app's document of server keys as the
+ * wallet proved it, hex: a named key's price-free specs are among what it may sign (54-apps §6.1) — (`cert`), every
+ * command free (`server_price`), no key revoked (`bounds:revoked`: the document says which keys speak), in bounds; and
+ * the signature holds. No owner key signs one there.
+ */
+export function namedChatSpecProblem(signed: SignedGrainChatSpec, name: string, servers: readonly string[]): ChatProblem | null {
+  if (signed.spec.slug !== name) return "slug";
+  if (signed.server === null || !servers.includes(signed.server)) return "cert";
+  if (signed.spec.commands.some((c) => c.price !== 0n)) return "server_price";
+  if (signed.spec.revoked.length > 0) return "bounds:revoked";
+  const problem = chatSpecProblem(signed.spec);
+  if (problem) return problem;
+  return verifies(signed.server, chatSpecToSign(signed.spec), signed.signature) ? null : "signature";
 }
 
 /** The keys a chat spec revokes: a spec, or `{ revoked: [] }` while a wallet holds none yet. */
@@ -1057,6 +1124,33 @@ export function chatMessageProblem(
 /** Whether a server whose clock reads `now` takes `h`: dated at most 5 minutes ahead and at most `HELLO_LIFE_MS`
  *  behind. */
 export const helloTimely = (h: ChatHello, now: number): boolean => h.at <= now + MESSAGE_AHEAD_MS && now - h.at <= HELLO_LIFE_MS;
+
+/** Whether a server whose clock reads `now` takes `a`: dated at most 5 minutes ahead and at most `ASK_LIFE_MS` behind. */
+export const askTimely = (a: ChatSpecAsk, now: number): boolean => a.at <= now + MESSAGE_AHEAD_MS && now - a.at <= ASK_LIFE_MS;
+
+/** What the user's grain key signs: the ask on the network of `genesis` (hex). */
+export const chatSpecAskToSign = (a: ChatSpecAsk, genesis: string): Uint8Array =>
+  derive(CHAT_ASK_DOMAIN, fromHex(genesis, 32), encodeChatSpecAsk(a));
+
+/** `a` signed by the user's grain key (`grainSecret`): what a user's wallet sends. For tests and TypeScript clients. */
+export function signChatSpecAsk(a: ChatSpecAsk, grainSecret: Uint8Array, genesis: string): SignedChatSpecAsk {
+  if (!requestLangOk(a.lang)) throw new TypeError("ask: lang is \"\" or 2–8 of [a-z-]");
+  return { ask: a, key: toHex(ed25519.getPublicKey(grainSecret)), signature: toHex(ed25519.sign(chatSpecAskToSign(a, genesis), grainSecret)) };
+}
+
+/**
+ * What a server checks of an ask itself (§11), in the reference's order: for the app `slug` it serves, it came from
+ * the signing key's personal address `from`, its language is in form, the signature holds on this chain, and it is
+ * timely at `now`. Whether the asker may use the app is the server's to judge next, as a request's. The problem, or
+ * null.
+ */
+export function chatSpecAskProblem(s: SignedChatSpecAsk, check: { chain: ChainParams; slug: string; from: string; now: number }): ChatProblem | null {
+  if (s.ask.slug !== check.slug) return "slug";
+  if (!isPersonalAddressOf(check.from, s.key, check.chain.network)) return "sender";
+  if (!requestLangOk(s.ask.lang)) return "language";
+  if (!verifies(s.key, chatSpecAskToSign(s.ask, check.chain.genesis), s.signature)) return "signature";
+  return askTimely(s.ask, check.now) ? null : "time";
+}
 
 /** What the user's grain key signs: the hello on the network of `genesis` (hex). */
 export const chatHelloToSign = (h: ChatHello, genesis: string): Uint8Array =>

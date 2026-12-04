@@ -4,7 +4,7 @@
 import { ed25519 } from "@noble/curves/ed25519";
 import {
   fromHex, toHex, accountId, encodeAddress, issueInvoiceKeyCert, signChatSpec, signChatRequest, encodeChatFrame, decodeChatFrame,
-  chatMessageProblem, newChatId, RelayClient, ChatServer, derive, signManifest, AppKey, signChatHello, signMemberProof,
+  chatMessageProblem, newChatId, RelayClient, ChatServer, derive, signManifest, AppKey, signChatHello, signMemberProof, signChatSpecAsk,
 } from "../dist/index.js";
 import { createDevRelay } from "../../../scripts/dev-relay.mjs";
 
@@ -150,6 +150,21 @@ export async function wallet(relay, seed, serverAddress, servers = []) {
       return signChatHello({ slug: "access", id: newChatId(), at, member, lang: "en", ...over }, secret, chain.genesis);
     },
     sendHello: (signed) => client.send(serverAddress, encodeChatFrame({ hello: signed }), { keep: true }),
+    /**
+     * An ask for the app's spec (22-grain-chats §11, *A user's chat*), signed by this wallet's grain key: with the
+     * member proof of the account whose key is `accountSecret` where one is given — a private app's member's —, with
+     * none otherwise. `over` changes the ask before it is signed.
+     */
+    ask(accountSecret = null, over = {}) {
+      const at = over.at ?? Date.now();
+      const member = accountSecret === null ? null : signMemberProof({
+        slug: "access", account: toHex(accountId(ed25519.getPublicKey(accountSecret))), grain_key: key, expires_at: at + DAY,
+      }, accountSecret, chain.genesis);
+      return signChatSpecAsk({ slug: "access", id: newChatId(), at, member, lang: "en", ...over }, secret, chain.genesis);
+    },
+    sendAsk: (signed) => client.send(serverAddress, encodeChatFrame({ ask: signed }), { keep: true }),
+    /** The specs the server sent so far. */
+    specs: () => frames.filter((f) => f.spec).map((f) => f.spec),
     /** The welcomes so far. */
     welcomes: () => frames.filter((f) => f.welcome).map((f) => f.welcome),
     /** The messages so far that answer `id`. */
