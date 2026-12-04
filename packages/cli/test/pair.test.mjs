@@ -628,7 +628,8 @@ test("the terminal's QR code has no escape codes off a terminal, and the log tak
   log.step("a step with words", "ok");
   const lines = logOf(dir);
   assert.deepEqual(lines.map((l) => [l.step, l.reason]), [["record", "other"], ["other", undefined]]);
-  assert.ok(!readFileSync(join(dir, ".grain", "log.jsonl"), "utf8").includes("6161"));
+  // Sixteen of the key's characters, never four: a line's own time may hold "6161" by itself.
+  assert.ok(!readFileSync(join(dir, ".grain", "log.jsonl"), "utf8").includes("61".repeat(8)));
   // Off when asked.
   const quiet = project();
   new DevLog(quiet, "pair", "test", false).step("paired", "ok");

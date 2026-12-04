@@ -80,7 +80,10 @@ test("matching: a word finds the words it starts, a short word only itself, and 
 test("without a model: the notes answer, a person takes the rest, every card to the standard, and the log names no one", async () => {
   const { t, events } = await start();
   try {
-    const secret = "my order 4471-zebra";
+    // What a user wrote, with a number and a word that no key, time or count can spell by chance: each is looked for
+    // in the log by itself, so that a part of the words — only the digits, say — is found as the whole is.
+    const number = "447100237719";
+    const secret = `my order ${number}-zebra`;
     const answer = await t.say("How do payments work?");
     assert.equal(answer.text, notes.find((n) => n.id === "pay").answer.en);
     assert.deepEqual(answer.actions.map((a) => [a.label, a.kind]), [["Talk to a person", { run: { command: "human", args: [] } }]]);
@@ -103,8 +106,19 @@ test("without a model: the notes answer, a person takes the rest, every card to 
       ["support_answer", "rules", "pay"], ["support_answer", "rules", "pay"], ["support_answer", "person", "unknown"],
       ["support_answer", "person", "asked"], ["support_answer", "person", "asked"],
     ]);
-    const logged = JSON.stringify([...events, ...t.logs]);
-    for (const never of [secret, "4471", t.as("stranger").key, t.as("stranger").address, "payments work"]) assert.ok(!logged.includes(never), never);
+    // Row by row, so that a failure names the row and the field that held it — never the text itself, which may be
+    // a key. Four digits of the order's number, looked for as they were until 2026-12-04, failed twice with nothing
+    // to say where they were found: a log holds keys in hex and times in digits.
+    const rows = [...events, ...t.logs];
+    const never = { "the user's words": secret, "the number in them": number, "a word of them": "zebra", "the user's key": t.as("stranger").key,
+      "the user's address": t.as("stranger").address, "the question asked": "payments work" };
+    for (const [what, text] of Object.entries(never)) {
+      for (const row of rows) {
+        const held = Object.entries(row.meta ?? {}).filter(([, value]) => JSON.stringify(value).includes(text)).map(([field]) => field);
+        assert.deepEqual(held, [], `the log's row ${row.event} holds ${what} in ${held.join(", ")}`);
+        assert.ok(!String(row.event).includes(text), `the log's row is named with ${what}`);
+      }
+    }
   } finally {
     await t.close();
   }
