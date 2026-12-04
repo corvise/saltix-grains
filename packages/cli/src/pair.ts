@@ -31,7 +31,7 @@ import {
 } from "@saltix/grain-server";
 import { chainWords } from "./reach.js";
 import { UsageError } from "./args.js";
-import { HELLO_WAIT_MS, PAIRED_HELLO_MS, openConsole } from "./console.js";
+import { HELLO_WAIT_MS, PAIRED_HELLO_MS, openConsole, ownerIntroduces } from "./console.js";
 import { type DevLog, GRAIN_DIR, grainDir, reasonOf } from "./devlog.js";
 import { ICON_FILE, MANIFEST_FILE, type OwnWord, takeAppWords } from "./project.js";
 import { Waiting, elapsed } from "./wait.js";
@@ -596,7 +596,8 @@ async function greeted(o: PairOptions, dir: string, key: AppKey, genesis: string
     o.log.step("console", "ok", heard ? "owner_reached" : "owner_not_yet");
     out(heard
       ? `The app's chat in its owner's Saltix reaches this computer: grain publish proposes each version there, for the owner to approve.`
-      : `Once its owner's Saltix opens @${key.slug}, the app's chat reaches this computer, and grain publish proposes each version there; until then it shows a code to scan.`);
+      : `Its owner's Saltix has not introduced itself to this computer yet: ${ownerIntroduces(key.slug)}. Until then the app sees nobody of its ` +
+        "team here, and grain publish shows a code to scan in the chat's place.");
   } finally {
     desk.close();
   }

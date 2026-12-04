@@ -661,7 +661,7 @@ test("grain pair in a paired project greets the network: its key registers as it
     again = run(dir, chain);
     assert.equal(await again.done, 0);
     assert.match(again.lines.join("\n"),
-      /nothing to do\.\nOnce its owner's Saltix opens @access, the app's chat reaches this computer, and grain publish proposes each version there; until then it shows a code to scan\.\nTo pair a new key/);
+      /nothing to do\.\nIts owner's Saltix has not introduced itself to this computer yet: its owner opens @access's chat in Saltix and taps «Introduce this phone» there \(«Представить телефон»: Saltix asks for it where the owner's account signs with a PIN or a signing device\)\. Until then the app sees nobody of its team here, and grain publish shows a code to scan in the chat's place\.\nTo pair a new key/);
     assert.ok(relay.records.has(address), "the key's record is at the relay: what a wallet seals a hello to it by");
     const steps = logOf(dir).filter((line) => line.step === "console").map((line) => `${line.outcome}:${line.reason}`);
     assert.deepEqual(steps, ["ok:relay_serving", "ok:owner_not_yet"]);

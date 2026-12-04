@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- cli: **the owner's step is said in words an agent passes on** (`ownerIntroduces`): where the owner's Saltix has not
+  reached this computer's key in the app's chat — an account that signs with a PIN or a signing device introduces the
+  phone only on its holder's tap —, `grain pair`, `grain publish` beside a code shown in the chat's place, and a
+  version too large for a code say what the owner does: open the app's chat in Saltix and tap «Introduce this phone»
+  («Представить телефон»). It said "once its owner's Saltix opens @app", and an owner's coding agent could only report
+  that the app saw nobody of its team (2026-12-04).
 - cli, server: **`grain retire` takes an app off the Salarium chain** (Saltix S1 §9.6; [how it works](docs/how-it-works.md)):
   the key file that owns the name sends `clear_app` — the record names no package from then, nobody opens the app and
   the nodes keep it no more, the name kept with what its record holds of the keeping for its next app —, or with

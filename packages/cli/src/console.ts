@@ -76,6 +76,14 @@ export interface Desk {
   close(): void;
 }
 
+/** What the owner of `slug` does where their Saltix has not reached this computer's key in the app's chat (22-grain-chats
+ *  §11): where the account signs with a PIN or a signing device, Saltix introduces the phone to the app's server only on
+ *  the person's tap — asked in the app's chat, and on the screen where they confirmed the pairing. The words a coding
+ *  agent passes on (the owner, 2026-12-04: his agent could only say that the app saw nobody of its team). */
+export const ownerIntroduces = (slug: string): string =>
+  `its owner opens @${slug}'s chat in Saltix and taps «Introduce this phone» there («Представить телефон»: Saltix asks for it ` +
+  "where the owner's account signs with a PIN or a signing device)";
+
 /** How a version reached its owner: by the card in the app's console, by a code to scan, or by neither — an offer no
  *  code is large enough for, with no console to carry it. `cards` are those sent, the owner's among them or not. */
 export type Way = { by: "card"; cards: ChatSent[] } | { by: "code"; link: string; cards: ChatSent[] } | { by: "none"; cards: ChatSent[] };

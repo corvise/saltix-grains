@@ -20,7 +20,7 @@ import { Refused, keyOf, readAddress, type AppHolds, type AppKeepView, type Docu
 import { UsageError } from "./args.js";
 import { type Bundle, makeBundle } from "./bundle.js";
 import { TEMPLATE_NEXT, stillTemplate } from "./connect.js";
-import { type Desk, keepProposed, openConsole, proposeNext, readProposed } from "./console.js";
+import { type Desk, keepProposed, openConsole, ownerIntroduces, proposeNext, readProposed } from "./console.js";
 import { type DevLog, EXIT_WAITING, grainDir } from "./devlog.js";
 import { HOLDS_FILE, namedReads, namedServers, terminalQr } from "./pair.js";
 import { ICON_FILE, type OwnWord, namesNoIcon, readKey, readManifest, sameWords } from "./project.js";
@@ -162,7 +162,7 @@ function refusalWords(e: NotPublished, name: string, signer: string, key: string
     case "other_key": return `grain.json names another key for the app's documents (app_key) than @${name} has: a version that names it would end every document of the app — ` +
       `its server keys, who may use it. Remove the app_key line from grain.json: grain publish writes the app's own`;
     case "offer_size": return `the app says more of itself than a QR code carries (its names and descriptions, in every language), and its owner's Saltix has not ` +
-      `reached this computer's key in the app's chat yet, where a version of any size is proposed: the owner opens @${name} in Saltix (0.4.19 or later) once, ` +
+      `reached this computer's key in the app's chat yet, where a version of any size is proposed: ${ownerIntroduces(name)}, ` +
       `then grain publish${flags} again — or shorten the descriptions in grain.json, or drop a language, for a code`;
     case "not_confirmed": return `not confirmed in Saltix yet: grain publish${flags} again proposes it anew — its card in the app's chat replaced, or a new code — ` +
       `and brings a version its owner confirmed meanwhile`;
@@ -466,6 +466,8 @@ export async function publishRun(run: PublishRun): Promise<number> {
               : `nobody confirmed within the code's 30 minutes: a new code for @${project.name} v${version}`);
             print(`  page  ${join(project.dir, PUBLISH_PAGE_FILE)} (the QR code for a browser)`);
             print(`  link  ${link}`);
+            // Where the console was there to carry it, the one thing that keeps a version from coming to the chat.
+            if (shown === 0 && desk !== null) print(`  chat  the app's chat carries a version in the code's place once ${ownerIntroduces(project.name)}`);
             log.step("offer", "waiting", shown === 0 ? "shown" : "renewed");
           }
           shown += 1;
