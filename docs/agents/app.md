@@ -122,8 +122,11 @@ by itself, since its account then holds the name. **An app its owner made in Sal
 account's key stays on the phone, and `npx grain publish` in the paired project proposes each version to the owner —
 a card in the app's chat in their Saltix, or a QR code they scan — for them to confirm
 ([Publish from a computer, confirm in Saltix](../how-it-works.md#publish-from-a-computer-confirm-in-saltix)) —
-never make a key file for such an app, and never ask its owner for one. The registry's calls (`retire`, `rate`,
-`profile`, `bind`, `app-key`) are being moved onto the network: each says so when run, and makes or signs nothing.
+never make a key file for such an app, and never ask its owner for one. `npx grain retire` takes an app a key file
+owns off the network (`--release`: the name too) — **an app you published to test something is taken off once the
+test is done**, since what is public on a network is what its people see; an app its owner made in Saltix is taken
+off there. The registry's calls (`rate`, `profile`, `bind`, `app-key`) are being moved onto the network: each says so
+when run, and makes or signs nothing.
 
 `grain dev` listens on this computer alone (`127.0.0.1`; the Android emulator reaches it at `10.0.2.2`, the host's
 loopback): it signs with `owner.key` and takes writes to its development registry. `--host 0.0.0.0` on purpose, for a

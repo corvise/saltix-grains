@@ -251,7 +251,9 @@ owner made in Saltix.** **An app's keeping is paid by the day**: `grain show` sa
 30 days more cost, a package past its last paid day is kept a week longer, `grain publish` then pays for 30 days
 more, and **anyone may pay for any app's keeping** — `grain fund` (30 days more of the project's app; `--slug <name>
 --days N` for anyone's), which is why nobody can switch a published app off. Say so to the user rather than promise
-that an app is kept for good: it is kept while somebody pays for it.
+that an app is kept for good: it is kept while somebody pays for it. **Its owner takes it off**: `grain retire` (the
+name kept for its next app; `--release` gives the name up too) — and **an app published to test something is taken
+off once the test is done**: what is public on a network is what its people see in their Marketplace.
 A manifest whose entry is `hosted` is for a page the user hosts at their own origin, on purpose.
 
 **The icon** is a 512 × 512 opaque PNG, sRGB, no metadata, at most 64 KiB, its mark inside the keyline circle
@@ -273,8 +275,8 @@ header h1 { min-height: max(48px, var(--saltix-controls-height)); display: flex;
 main { padding-bottom: calc(16px + var(--saltix-safe-bottom)); }
 ```
 
-The `grain` command line needs no node and nothing configured: `grain publish`, `grain fund`, `grain show`, `grain
-doctor` and `grain faucet` read the Salarium chain through the network's relays by the chain's own client, which checks every
+The `grain` command line needs no node and nothing configured: `grain publish`, `grain fund`, `grain retire`, `grain
+show`, `grain doctor` and `grain faucet` read the Salarium chain through the network's relays by the chain's own client, which checks every
 answer — a header by the committee's certificate, a record by its proof, a transaction by its receipt — so that no
 relay's word is taken. A release of the SDK is of one network, as a build of Saltix is: its entry points, each pinned
 by its certificate, are in the package only obfuscated, tried in an order drawn anew each run, and a relay that does

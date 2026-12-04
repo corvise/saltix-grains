@@ -128,7 +128,7 @@ and the program that runs Saltix's own apps vendors the built `dist/` with a syn
 ### 4. The command line without a node
 
 `grain show`, `publish` (its QR code too: it quotes the deposit and watches the registry), `configure`, `access`,
-`bind`, `rate`, `retire`, `sponsor` and `app-key make` need `--node`, a node's interface over plain HTTP. The node is
+`bind`, `rate`, `retire` (before the chain), `sponsor` and `app-key make` need `--node`, a node's interface over plain HTTP. The node is
 published for Linux x86-64 only, and the test network's nodes are not reachable that way, so a developer on a Mac needs a
 Linux server and an SSH tunnel. Yet every relay serves the wallet interface at `POST /rpc` (Saltix 09-relay §10.7),
 `transaction_submit`, `faucet_request`, `grain_get` and `handle_get` included, and `ChatServer` and `grain app-key`

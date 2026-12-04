@@ -13,7 +13,7 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
 
 | | On the network now | Being moved onto it |
 |---|---|---|
-| A page that works on its own | made, tried, published and kept, with no server: `grain init`, `grain dev`, `grain lint`, `grain icon`, `grain publish`, `grain show`, `grain doctor`, its keeping paid for by anyone with `grain fund`, and test SALT from `grain faucet`; **a version of an app made in Saltix, confirmed there**: `grain publish` in the paired project proposes it to the owner — in the app's chat in their Saltix (0.4.19 or later), or by a QR code their Saltix (0.4.18 or later) scans —, the owner's Saltix sets the name's record, and the command brings the bytes ([below](#publish-from-a-computer-confirm-in-saltix)) | opening the app in Saltix's Apps tab, which arrives with the Saltix release that follows |
+| A page that works on its own | made, tried, published and kept, with no server: `grain init`, `grain dev`, `grain lint`, `grain icon`, `grain publish`, `grain show`, `grain doctor`, its keeping paid for by anyone with `grain fund`, taken off by its owner with `grain retire`, and test SALT from `grain faucet`; **a version of an app made in Saltix, confirmed there**: `grain publish` in the paired project proposes it to the owner — in the app's chat in their Saltix (0.4.19 or later), or by a QR code their Saltix (0.4.18 or later) scans —, the owner's Saltix sets the name's record, and the command brings the bytes ([below](#publish-from-a-computer-confirm-in-saltix)) | opening the app in Saltix's Apps tab, which arrives with the Saltix release that follows |
 | An app's program | who serves it and who may use it, as documents the app's key signs: its **server keys**, each named by its own word (`grain configure`), and its **access** — anyone, or its owner and members with their roles (`grain access`); a server reads both, proven, and checks a team's sign-in by them (`NamedView`, `Members`); **its server, paired by a scan**: `grain pair` shows a QR code, the owner's Saltix (0.4.18 or later) scans it and names the server's key in the app's documents, `grain status` says where that stands; **its console** — the app's chat with its own team: a paired key serves the app at the network's relays, the team's Saltix (0.4.19 or later) says hello to it, and what it says reaches them there, a version to approve first (`grain publish`) | its chat with its users — commands, requests, the chat spec —, payments it delivers on, notifications, a team's sign-in from Saltix: the sections below say how they work, and their commands say plainly when their part has not moved |
 | What the network keeps of an app | its manifest, icon and bundle (a page of up to 16 MiB) at 8 nodes, and with them its documents — its server keys, its access — as its key signed them | files of any size beside the bundle, kept as fragments at 30 nodes; the Connect profile as a document the app signs |
 
@@ -245,6 +245,12 @@ What `grain publish` does, in its order — each line it prints is one of these:
   may pay for any app's keeping**, so an app its users want kept does not end with its owner: `grain fund` pays for
   30 days more of the project's app, `grain fund --slug <name> --days N` for N days of anyone's — the days asked are
   the days bought, and the app, its owner and its version stay as they are.
+- **Taking it off.** `grain retire`, by the key file that owns the name: the record names no package from then —
+  nobody opens the app, and the nodes keep it no more —, and the name stays the owner's with what its record holds of
+  the keeping, for its next app (`grain publish` puts one under it again). `--release` gives the name up too: anyone may
+  buy it once its cooldown is past, and what its record holds goes to the network. An app published to test something
+  is taken off once the test is done — the Marketplace lists every public app. An app its owner made in Saltix is taken
+  off there (My apps → the app → Retire).
 - **Who signs, said first.** `grain publish` reads whose the name is and says who sets its record before anything is
   signed: its owner's Saltix, for an app made there ([Publish from a computer, confirm in
   Saltix](#publish-from-a-computer-confirm-in-saltix)); else a key file, which signs a first publish only when

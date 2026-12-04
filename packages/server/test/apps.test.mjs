@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { ed25519 } from "@noble/curves/ed25519";
 import { Refused, load, wasmUrl } from "@salarium/client";
-import { DocumentRefused, NotPublished, appChain, coreOf, daysLeft, fundApp, madePackage, proposedOffer, publishApp, reachChain, slugOk, toHex } from "../dist/index.js";
+import { DocumentRefused, NotPublished, appChain, coreOf, daysLeft, fundApp, madePackage, proposedOffer, publishApp, reachChain, retireApp, slugOk, toHex } from "../dist/index.js";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
 
 const module = await load(await readFile(wasmUrl));
@@ -129,7 +129,7 @@ function chainOf(world = {}) {
       const [kind] = Object.keys(call);
       asked.sent.push({ kind, value, nonce: standing.account.nonce, ...call[kind] });
       asked.order.push(`sent:${kind}`);
-      if (w.failing === kind) return { applied: false, reason: "keep_days" };
+      if (w.failing === kind) return { applied: false, reason: w.failingReason ?? "keep_days" };
       if (w.account.spendable < value + FEE) return { applied: false, reason: "balance" };
       w.account = { nonce: w.account.nonce + 1, spendable: w.account.spendable - value - FEE };
       if (kind === "buy_name") w.names.set(call.buy_name.name, { owner: ME.hex, version: 0, kept: null });
@@ -147,6 +147,9 @@ function chainOf(world = {}) {
         const rate = mebibytes(held.kept.size) * RATE;
         held.kept = { ...held.kept, paid: Math.max(held.kept.paid, w.today - 1) + Number(value / rate) };
       }
+      // An app taken off leaves its name the owner's, its count as it was; a name released is nobody's.
+      if (kind === "clear_app") w.names.get(call.clear_app.name).kept = null;
+      if (kind === "release_name") w.names.delete(call.release_name.name);
       return { applied: true, reason: null };
     },
     async put(name, pack, blob, bytes) {
@@ -651,6 +654,47 @@ test("an app's keeping is not paid where there is no app, no keeping, no coins f
     return sent;
   };
   await assert.rejects(fundApp(silent.chain, "notes2026", 30), (error) => refusedAs("call_failed")(error) && /did not show the call/.test(error.detail.reason));
+});
+
+test("an app is taken off by the account that owns its name: the name kept, or given up with --release; what is not there is said", async () => {
+  const app = packaged();
+  const own = (world = {}) =>
+    chainOf({ names: new Map([["notes2026", { owner: ME.hex, version: 2, kept: { package: app.made.package, size: app.made.size, paid: 420, class: 0 } }]]), ...world });
+  // Taken off: one call of the names' module, carrying nothing, judged and paid for by the owner's account; the
+  // record then names no package, and the name is the owner's still, its count as it was.
+  const kept = own();
+  assert.deepEqual(await retireApp(kept.chain, "notes2026", false), { name: "notes2026", did: "cleared", version: 2 });
+  assert.deepEqual(kept.asked.sent.map((sent) => [sent.kind, sent.name, sent.value, sent.nonce]), [["clear_app", "notes2026", 0n, "3"]]);
+  assert.deepEqual(kept.asked.fees, ["clear_app"]);
+  assert.deepEqual(kept.world.names.get("notes2026"), { owner: ME.hex, version: 2, kept: null });
+  // Run again: nothing to take off, and nothing sent.
+  assert.deepEqual(await retireApp(kept.chain, "notes2026", false), { name: "notes2026", did: "no_app", version: 2 });
+  assert.equal(kept.asked.sent.length, 1);
+  // Given up: the name is nobody's; run again, it says so and sends nothing. A name with no app is given up too.
+  const given = own();
+  assert.deepEqual(await retireApp(given.chain, "notes2026", true), { name: "notes2026", did: "released", version: 2 });
+  assert.deepEqual(given.asked.sent.map((sent) => [sent.kind, sent.name, sent.value]), [["release_name", "notes2026", 0n]]);
+  assert.equal(given.world.names.has("notes2026"), false);
+  assert.deepEqual(await retireApp(given.chain, "notes2026", true), { name: "notes2026", did: "not_held", version: 0 });
+  const bare = chainOf({ names: new Map([["notes2026", { owner: ME.hex, version: 0, kept: null }]]) });
+  assert.deepEqual(await retireApp(bare.chain, "notes2026", true), { name: "notes2026", did: "released", version: 0 });
+  // Another account's name: its owner's to take off, and nothing is sent.
+  const theirs = carrying(app, 420);
+  await assert.rejects(retireApp(theirs.chain, "notes2026", false), refusedAs("name_taken"));
+  await assert.rejects(retireApp(theirs.chain, "notes2026", true), refusedAs("name_taken"));
+  // An account that cannot pay the call's fee sends nothing.
+  const short = own({ account: { nonce: 3, spendable: FEE - 1n } });
+  await assert.rejects(retireApp(short.chain, "notes2026", false), (error) => refusedAs("funds")(error) && error.detail.need === FEE.toString());
+  // A call the network refused or failed is said as the call's, with its reason: an app whose days are owed past its
+  // paid end, which taking it off pays first from what its record holds.
+  const owed = own({ failing: "clear_app", failingReason: "keep_owed" });
+  await assert.rejects(retireApp(owed.chain, "notes2026", false),
+    (error) => refusedAs("call_failed")(error) && error.detail.call === "clear_app" && error.detail.reason === "keep_owed");
+  for (const made of [theirs, short]) assert.deepEqual(made.asked.sent, []);
+  // A record that does not show the call within its wait is no app said as taken off.
+  const silent = own();
+  silent.chain.send = async () => ({ applied: true, reason: null });
+  await assert.rejects(retireApp(silent.chain, "notes2026", false), (error) => refusedAs("call_failed")(error) && /did not show the call/.test(error.detail.reason));
 });
 
 // ── A version its owner confirms in Saltix (12-grains §10, on the chain of names) ──

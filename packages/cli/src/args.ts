@@ -36,7 +36,7 @@ export const FLAGS: Readonly<Record<string, readonly string[]>> = {
   bundle: ["sources", "start", "connect", "out", "dir", "manifest"],
   publish: ["manifest", "key", "relay", "days", "no-buy", "timeout", "no-wait", "code"],
   fund: ["slug", "days", "manifest", "key", "relay"],
-  retire: ["slug", ...KEYED],
+  retire: ["slug", "release", "manifest", ...KEYED],
   show: ["slug", "manifest", "relay", "json"],
   "chat-spec": ["spec", "cert", "out", "manifest", "key"],
   cert: ["server", "server-key", "slug", "days", "out", "manifest", "key"],

@@ -430,6 +430,41 @@ export async function fundApp(chain: AppChain, name: string, days: number, tell:
   return { name, version: after.held!.version, value: asked.keep.value, days: bought, paid: kept.paid, today };
 }
 
+/** What taking an app off the network came to: the app taken off and the name kept (`cleared`), the name given up
+ *  too (`released`), or nothing to take off — a name that carries no app (`no_app`), or that nobody holds
+ *  (`not_held`). `version` is the record's count of the app's packages as it was read; 0 of a name nobody held. */
+export interface Retired {
+  name: string;
+  did: "cleared" | "released" | "no_app" | "not_held";
+  version: number;
+}
+
+/**
+ * The app `name` carries taken off the network by the name's owner, the account of `chain` (S1 §9.6; 54-apps §5):
+ * its record names no package from then — nobody opens the app, and its keepers keep it no more —, and the name stays
+ * the owner's with what its record holds of the keeping, for the name's next app (`clear_app`). With `release` the
+ * name is given up too: anyone may buy it once its cooldown is past, and what its record holds goes to the network
+ * (`release_name`). What is not there to take off is said so (`no_app`, `not_held`), so that a run cut short is
+ * finished by the next and one run twice says so. Throws `NotPublished` — `name_taken` (another account holds the name), `funds`,
+ * `call_failed` with the call's own reason (`keep_owed`: the app's days owed past its paid end, which `clear_app` pays
+ * first from what the record holds) — with nothing sent where the call could not be carried out.
+ */
+export async function retireApp(chain: AppChain, name: string, release: boolean): Promise<Retired> {
+  const asked = await chain.standing(name, null, 1);
+  const held = asked.held;
+  if (held === null) return { name, did: "not_held", version: 0 };
+  if (!release && held.kept === null) return { name, did: "no_app", version: held.version };
+  // Only the name's owner takes its app off: another account's name is its owner's.
+  if (held.owner.toLowerCase() !== chain.signer?.hex.toLowerCase()) throw new NotPublished("name_taken");
+  const call: Call = release ? { release_name: { name } } : { clear_app: { name } };
+  await funded(chain, asked, [[call, 0n]]);
+  const sent = await chain.send(call, 0n, asked);
+  if (!sent.applied) throw new NotPublished("call_failed", { call: release ? "release_name" : "clear_app", reason: sent.reason ?? "" });
+  // The record shows what the call did a block or two after its receipt.
+  await settled(chain, name, null, 1, (now) => (release ? now.held === null : now.held?.kept === null));
+  return { name, did: release ? "released" : "cleared", version: held.version };
+}
+
 /** Refuses where the account cannot carry `calls` — each with its value and its fee at the most —, by what it
  *  needs and what it has: nothing is sent whose rest would fail for want of coins. */
 async function funded(chain: AppChain, standing: Standing, calls: ReadonlyArray<readonly [Call, bigint]>): Promise<void> {

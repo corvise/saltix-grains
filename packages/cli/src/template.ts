@@ -312,6 +312,9 @@ const PAGE_COMMANDS = `- \`npm install\` once: it links the \`grain\` command (a
   anyone may pay for it** — \`npx grain fund\` pays for 30 days more (\`--days N\`; \`--slug <name>\` for anyone's app),
   which is why nobody can switch a published app off: say so to the user rather than promise that an app is kept
   for good.
+- \`npx grain retire\`: the app taken off the network by the key file that owns its name — nobody opens it, the
+  nodes keep it no more, the name kept for its next app (\`--release\` gives the name up too). **An app published to
+  test something is taken off once the test is done**: the Marketplace lists every public app.
 - These commands read the chain through the network's relays by the chain's own client, which checks every answer:
   no node, nothing to configure. If a command says this release of the SDK is behind the network, update the SDK as
   it says and run it again. Never write a relay's address into the app.
@@ -603,7 +606,7 @@ ${signIn ? `- Check first, render after: \`public/index.html\` shows only a spla
   nothing changed, it says so and sends nothing; a change is the next version.
 - **Keeping is paid by the day, and anyone may pay for it** — which is why nobody can switch a published app off:
   \`grain show\` says the day it is paid through, \`grain fund\` pays for 30 days more (\`--slug\` for someone else's
-  app).
+  app). Its owner takes it off with \`grain retire\` — a test's app once the test is done.
 - An app's chat with its users, its payments and notifications, and its Connect profile as the network holds it
   are being moved onto the network: \`grain profile\` and the like say so when run. A server of the app's own is paired by a QR
   code its owner scans: \`grain pair\`.

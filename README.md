@@ -153,7 +153,10 @@ and `git pull && npm install && npm run build` in its checkout brings it up.
 - **A server is paired there too**: `grain pair` reads the app's name and its documents by the same client, shows its
   offer for the owner's Saltix to scan, and watches the app's documents until they name the server's key; `grain
   status` says where that stands ([app studio §3a](docs/protocol/app-studio.md#3a-pairing-a-server-by-qr-code)).
-- **The commands of the registry** — `profile`, `bind`, `rate`, `retire`, `sponsor` and `app-key` — ask the registry
+- **An app is taken off the network by the account that owns its name**: `grain retire` — its record names no package
+  from then, nobody opens it and the nodes keep it no more, the name kept for its next app; `--release` gives the name
+  up too. A test's app is taken off once the test is done: what a test leaves public, people see.
+- **The commands of the registry** — `profile`, `bind`, `rate`, `sponsor` and `app-key` — ask the registry
   of the network before, whose part is being moved onto the chain: on the release's network they say so, ask nobody,
   and make or sign nothing. `--relay` and `--node` still take them
   to a node of that kind of your own, with relays found by tickets as before
@@ -202,7 +205,8 @@ npx grain support dsalt1q… --consent support-consent.json   # a Saltix address
 SALTIX_SUPPORT_KEY=… npx grain support consent --slug dice   # the holder's side: its consent, the key from the environment
 npx grain connect-profile --origin https://dex.example --name "Example DEX" --category finance --key site.key
                                           # a website's profile, for /.well-known/salarium-connect (docs/connect.md)
-npx grain retire --slug dice              # close the slug for good; the deposit returns 30 days later
+npx grain retire                          # take the project's app off the network; the name stays the owner's
+npx grain retire --slug dice --release    # and give the name up too: anyone may buy it once its cooldown is past
 npx grain cert init && npx grain cert     # server.key, and cert.json: the owner key certifies it (31 days for chats)
 npx grain chat-spec --cert cert.json      # chat.json → chat.signed.json, served at /.well-known/saltix-grain-chat
 npx grain init ../coach --chat            # a chat-only grain: grain.json, chat.json, server.mjs (npm start), no page
@@ -237,11 +241,11 @@ npx grain access --slug dice --public --node http://127.0.0.1:30334   # a regist
   for. A server key is named with **its own word** that it serves this app: a key file on this computer signs it
   here, and a server elsewhere gives it as `<key>:<proof>` (64 and 128 hex digits, both public). `--slug S` names
   another app than the project's; `--node URL` sends the call to a registry of your own instead.
-- **The other commands of the registry are being moved onto the chain** (`retire`, `rate`, `bind`,
+- **The other commands of the registry are being moved onto the chain** (`rate`, `bind`,
   `profile`, `pair`, `sponsor`, `app-key`): on the release's network each says so at once — it asks nobody, and makes
   or signs nothing —; what this page says of them below, and of `configure` and `access` with `--node`, is how they
   work at a node of the registry's kind, and will work once moved.
-- A registry call signed with a key file (`retire`, `configure`, `access`, `rate`, `bind`, `profile`)
+- A registry call signed with a key file (`configure`, `access`, `rate`, `bind`, `profile`, and `retire` with `--node`)
   returns once its transaction landed and the registry holds what it makes: **about 1.5 to 2.5 minutes** at such a
   node (it gives up after 6 minutes a transaction, and the next run goes on). Meanwhile it says what it waits for, for how
   long and for how long at most (`in the pool, waiting for a shard block (1:39 of up to 6:00)`): one line rewritten on a

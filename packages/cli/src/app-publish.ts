@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
-  APP_KEY_FILE, AppKey, CATEGORIES, CHAIN, DocumentRefused, NotPublished, appChain, categoryOf, chainModule, daysLeft, endpointText, fundApp,
+  APP_KEY_FILE, AppKey, CATEGORIES, CHAIN, DocumentRefused, NotPublished, appChain, categoryOf, chainModule, daysLeft, endpointText, fundApp, retireApp,
   fileAppHolds, handleProblem, coreOf, keptAt, keyFingerprint, madePackage, parseRoles, proposedOffer, publishApp, putDocument, reachChain,
   reachedNetwork,
   registeredKeyStatus, roleNames, serverWord, standingOf,
@@ -675,6 +675,64 @@ export async function fundRun(run: FundRun): Promise<number> {
       log.step("funded", nothing ? "ok" : waiting ? "waiting" : "refused", e.why);
       print(refusalWords(e, name, signer.address, ` --key ${run.keyPath}`));
       return nothing ? 0 : waiting ? EXIT_WAITING : 1;
+    }
+    throw chainWords(e);
+  }
+}
+
+export interface RetireRun {
+  dir: string;
+  name: string;
+  keyPath: string;
+  /** Whether the name is given up too. */
+  release: boolean;
+  relays: readonly string[];
+  log: DevLog;
+  print: (line: string) => void;
+}
+
+/**
+ * `grain retire`: the app a key file's account owns taken off the network — its record names no package from then:
+ * nobody opens it, and its keepers keep it no more — with the name kept, and what its record holds of the keeping, for
+ * its next app; with `release`, the name given up too. An app its owner made in Saltix is taken off there. Exit 0 once
+ * the record shows it (or where there is nothing to take off), 1 where something is to do, said with nothing sent.
+ */
+export async function retireRun(run: RetireRun): Promise<number> {
+  const { log, print, name } = run;
+  if (handleProblem({ name }) !== null) throw new UsageError(`--slug: "${name}" is no name of the network (a-z, 0-9 and _, a letter first)`);
+  if (!existsSync(run.keyPath)) {
+    log.step("signer", "refused", "no_key_file");
+    throw new Error(`${run.keyPath}: no key file. An app is taken off by the account that owns its name: name its key file with --key ` +
+      "— an app its owner made in Saltix is taken off there (My apps → the app → Retire)");
+  }
+  const reached = await reachFor(run.dir, run.relays, log);
+  const secret = readKey(run.keyPath);
+  const signer = keyOf(reached.module, `0x${Buffer.from(secret).toString("hex")}` as Hex, CHAIN.prefix);
+  // What it does, and whose call it is, said before anything is signed.
+  print(`@${name} on ${networkWords()}: ` + (run.release
+    ? "its app taken off and its name given up — anyone may buy it once its cooldown is past"
+    : "its app taken off — nobody opens it, and the nodes keep it no more —, the name kept with what its record holds of the keeping") +
+    `; signed by ${run.keyPath} (${signer.address})`);
+  try {
+    const done = await retireApp(appChain(reached, { address: signer.address, hex: signer.hex, key: signer.public, secret }), name, run.release);
+    keepReached(run.dir, reached);
+    log.step("retired", "ok", done.did, { version: done.version });
+    print(done.did === "not_held" ? `nothing to take off: nobody holds @${name} on ${networkWords()}`
+      : done.did === "no_app" ? `nothing to take off: @${name} carries no app — its name is the account's still (grain retire --release gives it up)`
+      : done.did === "released" ? `released: @${name} is nobody's now, and its app (v${done.version}) is opened by nobody and kept no more`
+      : `taken off: @${name} v${done.version} is opened by nobody and kept no more; the name is still ${signer.address}'s, and grain publish ` +
+        "puts an app under it again, what its record holds of the keeping counted");
+    return 0;
+  } catch (e) {
+    keepReached(run.dir, reached);
+    if (e instanceof NotPublished) {
+      log.step("retired", "refused", e.why === "call_failed" ? e.detail.reason || e.why : e.why);
+      print(e.why === "name_taken" ? `@${name} is held by another account than ${signer.address}: only its owner takes its app off — name the owner's key file with --key`
+        : e.why === "call_failed" && e.detail.reason === "keep_owed"
+          ? `@${name}'s keeping is owed for days past its last paid one, which taking its app off pays first from what its record holds, and it holds too little: ` +
+            `grain fund --slug ${name} --days 1 --key ${run.keyPath}, then grain retire again — or give the name up, which owes nothing: grain retire --release`
+          : refusalWords(e, name, signer.address, ` --key ${run.keyPath}`));
+      return 1;
     }
     throw chainWords(e);
   }

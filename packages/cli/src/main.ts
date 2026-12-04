@@ -42,7 +42,7 @@ import {
   type SentRecord, accessDecided, forgetSent, placeholderHosted, recordOf, recordSent,
 } from "./publish-flow.js";
 import { type Fit, IconError, parseColour, runIcon } from "./icon.js";
-import { accessRun, appNameOf, configureRun, doctorRun, faucetRun, fundRun, lintApp, publishRun, showRun } from "./app-publish.js";
+import { accessRun, appNameOf, configureRun, doctorRun, faucetRun, fundRun, lintApp, publishRun, retireRun, showRun } from "./app-publish.js";
 import { gitignoreOk } from "./pair.js";
 import { chainWords, keepReached, reachFor, relayWords } from "./reach.js";
 
@@ -139,7 +139,18 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            holds counted; the app, its owner and its version stay as they are.
                                            Exit 0: paid, or nothing to pay; 1: something to do; 75: only the
                                            network is waited for
-  grain retire --slug S                    close the slug for good; the deposit returns 30 days later
+  grain retire [--slug S] [--release] [--key F]
+                                           take an app off the network: the project's app, or S. Its record names
+                                           no package from then — nobody opens it, and the nodes keep it no more —,
+                                           and the name stays the key file's account's with what its record holds of
+                                           the keeping, for its next app (grain publish puts one under it again).
+                                           --release gives the name up too: anyone may buy it once its cooldown is
+                                           past, and what its record holds goes to the network. Signed by the key
+                                           file that owns the name (owner.key unless --key names another); an app its
+                                           owner made in Saltix is taken off there (My apps → the app → Retire). A
+                                           test's app is taken off once the test is done. Exit 0: taken off, or
+                                           nothing to take off; 1: something to do. With --node, a registry of your
+                                           own: the slug closed for good, its deposit back 30 days later
   grain show [--slug S] [--json]           what the chain holds of a name, the project's or S, each fact proven by
                                            the chain's own client: its owner, its app's version and package, the
                                            day its keeping is paid through and what 30 days more cost, and how
@@ -240,7 +251,7 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            and whether its network's registry names it; never the secret
   grain app-key make --slug S [--server server.key] [--out app.key]
                                            a developer key for a server key file, written owner-only (test networks)
-  The registry's commands (profile, bind, rate, retire, app-key, sponsor, and support for a username or an
+  The registry's commands (profile, bind, rate, app-key, sponsor, and support for a username or an
     address) ask a part of the network that is being moved onto the Salarium chain: profiles, usernames,
     ratings. On the release's network each says so, and makes or signs nothing; with --node, of a network of
     your own, they do what is said here.
@@ -316,7 +327,7 @@ class NotMovedYet extends Error {
   constructor(command: string) {
     super(`grain ${command} asks the registry of profiles, usernames and ratings, and that part of the network has not moved to the Salarium ` +
       "chain yet: it is coming. What the network does today: grain publish (an app's page), grain pair and grain status (its server, paired by a scan in " +
-      "the owner's Saltix), grain configure and grain access (its server keys, who may use it), grain fund, grain show, grain faucet, grain doctor — and " +
+      "the owner's Saltix), grain configure and grain access (its server keys, who may use it), grain fund, grain retire, grain show, grain faucet, grain doctor — and " +
       "everything on this computer: init, dev, lint, icon, bundle");
     this.name = "NotMovedYet";
   }
@@ -679,10 +690,18 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       });
     }
     case "retire": {
-      const r = reach();
-      const slug = text(flags, "slug");
-      const secret = readKey(keyPath);
-      return keyCall(() => retireCall(slug, r.node, secret), secret, flags, r, (sent) => `retire ${slug}: transaction ${sent.id} (fee ${salt(sent.fee)} SALT)`, log);
+      // With --node, a registry of one's own: the slug closed for good, its deposit back 30 days later.
+      if (flags.get("node") !== undefined) {
+        const r = reach();
+        const slug = text(flags, "slug");
+        const secret = readKey(keyPath);
+        return keyCall(() => retireCall(slug, r.node, secret), secret, flags, r, (sent) => `retire ${slug}: transaction ${sent.id} (fee ${salt(sent.fee)} SALT)`, log);
+      }
+      const name = nameGiven() ?? appNameOf(readManifest(manifestPath).manifest);
+      return retireRun({
+        dir: dirname(resolve(manifestPath)), name, keyPath, release: flags.get("release") === true, relays: all("relay"), log,
+        print: (line) => console.log(line),
+      });
     }
     case "show": {
       const slug = nameGiven() ?? appNameOf(readManifest(manifestPath).manifest);

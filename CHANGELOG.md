@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- cli, server: **`grain retire` takes an app off the Salarium chain** (Saltix S1 §9.6; [how it works](docs/how-it-works.md)):
+  the key file that owns the name sends `clear_app` — the record names no package from then, nobody opens the app and
+  the nodes keep it no more, the name kept with what its record holds of the keeping for its next app —, or with
+  `--release` gives the name up too (`release_name`: anyone may buy it once its cooldown is past). Judged by the
+  network's own rule before it is signed, the account's fee counted first, the record read until it shows the call;
+  what is not there to take off is said so, exit 0, and a name another account holds is refused with nothing sent.
+  `retireApp` (`Retired`) in `@saltix/grain-server`. The registry's `retire` stays behind `--node`. Why: two apps
+  published to test the SDK on 2026-12-02 stood in the test network's Marketplace beside the owner's own two days
+  later, and nothing in the SDK could take them off — the guides now say that a test's app is taken off once the test
+  is done.
 - server, docs: **a user's chat with an app of the Salarium chain** (Saltix 22-grain-chats §11, *A user's chat*;
   [the chat's page](docs/protocol/grain-chats.md)). A server given a `spec` answers a user's `Ask` (ChatFrame 6,
   `ChatSpecAsk`, signed by the user's grain key) with the spec its key signs — anyone in a public app, a member by its
