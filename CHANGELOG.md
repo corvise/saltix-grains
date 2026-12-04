@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+- docs, server: **a card of an app whose name holds an underscore is taken, and the guides say what the owner
+  taps** (Saltix 22-grain-chats §11; [the chat's page](docs/protocol/grain-chats.md)). The protocol's check of a
+  message of an app of the chain held its slug to a registry's rule of a slug — no `_`, nothing under three
+  letters —, so a wallet that kept the protocol to the letter would have refused every card of such an app; a
+  name is held to what an offer holds its own app's to, and the vectors carry three cards more
+  (`app-publish-v1.json`: 12 cards, pinned by `apps.test.mjs`). The SDK's own check of the cards it sends moves
+  onto the chain's client's reading of a card with the next sync of that client. The brief Saltix copies for a
+  coding agent, [first-app.md](docs/first-app.md), `AGENTS.md` and the agents' pages now say both ways a version
+  reaches its owner — the app's chat first, a QR code where the chat got no card — and that an owner whose
+  account signs with a PIN or a signing device taps **Introduce this phone** in the app's chat once, after which
+  versions come there.
+
 - server, cli: **a version reaches its owner in the app's chat** (Saltix 12-grains §10, *From the app's console, on
   the chain of names*; 22-grain-chats §11; 09-relay §13.4;
   [how it works](docs/how-it-works.md#publish-from-a-computer-confirm-in-saltix)). The owner's word: an app's chat

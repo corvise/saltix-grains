@@ -237,8 +237,8 @@ computer** ([Publish from a computer, confirm in Saltix](docs/how-it-works.md#pu
 the owner makes the app in Saltix (My apps → New app), the project is paired with it once (`grain pair`), and `npx
 grain publish` then proposes each version by an offer this computer's paired key signs, one way at a time. **In the
 app's chat in the owner's Saltix** (0.4.19 or later), where that chat reaches this computer — Saltix says hello to a
-computer paired with an app by itself —: the command says that the update waits there, and the owner taps **Review
-and approve**. **As a QR code** where it does not, or where `--code` asks for one — in the terminal, and
+computer paired with an app; where the owner's account signs with a PIN or a signing device, they tap **Introduce this phone** in the app's chat once —: the
+command says that the update waits there, and the owner taps **Review and approve**. **As a QR code** where it does not, or where `--code` asks for one — in the terminal, and
 `.grain/publish.html` for a browser: **show the user the code and wait**, and they scan it with Saltix (0.4.18 or
 later). Either way they check what Saltix shows — what the version changes, which server proposes it, what its
 keeping costs — and confirm; the command, watching the name's record, then brings the bytes and the app's documents

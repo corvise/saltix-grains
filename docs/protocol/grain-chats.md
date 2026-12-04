@@ -2,8 +2,8 @@
 
 > Reflects Saltix 22-grain-chats (approved 2026-10-15; the user's language, the team's hello and welcome, `Publish`,
 > the `Code` and `Poll` blocks and the card standard, 2026-10-15 to 2026-10-16), as of corvise/saltix `7d3744c5`
-> (2026-10-19); §11, the chat on the chain of names, as of corvise/saltix `e1a1806bb` and the change that builds it
-> (2026-12-03). Section numbers are the specification's.
+> (2026-10-19); §11, the chat on the chain of names, as of corvise/saltix `1886ee4a1` and the change that brings the
+> console to Saltix (2026-12-03). Section numbers are the specification's.
 
 A **grain chat** is a conversation between a user and a grain's server:
 
@@ -483,7 +483,7 @@ each thing it reads comes from. A rule of §1–§10 stands unless a row says wh
 
 | What §1–§10 read | On the chain of names |
 |---|---|
-| the grain's registry record, its `slug` | the name's record and the package it carries ([apps §1](apps.md#1-an-app-is-a-package-and-a-record)); an app is named by its name, which is its `slug` in every form of this page |
+| the grain's registry record, its `slug` | the name's record and the package it carries ([apps §1](apps.md#1-an-app-is-a-package-and-a-record)); an app is named by its name, which is its `slug` in every form of this page An app's name is held, where a form's bounds hold a slug, to what can be written as a name — one to thirty-two bytes, none a zero —, and never to the registry's rule of a slug: a name may hold `_` and be one letter long, and the vectors' cards hold both |
 | the grain's owner | the account the name's record names, at the header the reader proved |
 | the server keys the registry names | the app's document of server keys ([apps §5.1](apps.md#51-the-server-keys-and-the-access)), by its one reading; a key its `until` let lapse speaks no more |
 | a certified server key (`CHAT_CERT_LIFE`) | none: a key speaks for an app by the document alone |
@@ -504,12 +504,20 @@ owner. It needs no chat spec: a spec declares what users may ask, and the consol
   the hello that reached it. One hello a key is in flight, by §3a's rules for each.
 - **When a wallet says hello**: as §3a has it — the app made and its console added, the account on its team, the app
   opened —, and once more when a server key is named that it has said no hello to: a pairing on that phone, or a
-  document read that names one.
+  document read that names one. A hello a relay could not take for a key yet is said again soon.
+- **A wallet never asks its holder to sign by itself.** A hello carries the account's member proof. Where signing one
+  is the holder's to confirm — a signing device's screen, a PIN — and the account holds none, the wallet says no
+  hello by itself: the app's chat says that the phone has not introduced itself, with **Introduce this phone**, and a
+  version reaches that owner by a code until they tap it. A wallet whose signer asks nothing says hello with nothing
+  shown. A developer or a viewer of the app taps the same button once: it is how they are told that the app will
+  know their account (§3a), and until then the app's messages do not reach them.
 - **A server takes a hello** by §3a's rules, the team read of the app's documents and the name's record through the
   chain's client. It keeps the member's address, and for the owner's a mark that it is the owner's: a `Publish` goes
   there.
 - **The wallet takes a message** by §4's rules, its key held to the app's document of server keys the wallet itself
-  proved — never to a relay's word.
+  proved — never to a relay's word. A card's `Publish` is read by its form alone: the message is taken, and stays in
+  the chat as a record, though the offer it carries ran out — thirty minutes after it was made —; what the offer is
+  worth is the publishing sheet's to say when the owner opens it, and a proposal made again takes the card's place.
 - **Unasked messages** keep §4's budgets: the team's hundred a day, counted by the wallet.
 
 **What waits.** A user's chat with an app — the chat spec, commands and requests, files and invoices in answers, an

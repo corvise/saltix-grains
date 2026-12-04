@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { ed25519 } from "@noble/curves/ed25519";
 import { Refused, load, wasmUrl } from "@salarium/client";
-import { DocumentRefused, NotPublished, appChain, coreOf, daysLeft, fundApp, madePackage, proposedOffer, publishApp, reachChain, toHex } from "../dist/index.js";
+import { DocumentRefused, NotPublished, appChain, coreOf, daysLeft, fundApp, madePackage, proposedOffer, publishApp, reachChain, slugOk, toHex } from "../dist/index.js";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
 
 const module = await load(await readFile(wasmUrl));
@@ -886,8 +886,15 @@ test("the chain's client the SDK carries refuses a publishing link as the golden
     }
     return "taken";
   };
-  assert.deepEqual(vectors.cards.map((card) => card.error).sort((a, b) => String(a).localeCompare(String(b))), ["bounds", "bounds", "bounds", "bounds", "bounds", "bounds", null, null, "slug"].sort((a, b) => String(a).localeCompare(String(b))));
+  assert.deepEqual(vectors.cards.map((card) => card.error).sort((a, b) => String(a).localeCompare(String(b))), ["bounds", "bounds", "bounds", "bounds", "bounds", "bounds", null, null, null, null, "slug", "slug"].sort((a, b) => String(a).localeCompare(String(b))));
   for (const card of vectors.cards) assert.equal(textOf(card.text), card.error === "bounds" ? "malformed" : "other_network", card.why);
+  // An app's name is its slug in a chat's forms (22-grain-chats 11): every name the vectors take a card under is
+  // one this SDK's bounds of a message take — a name with an underscore and one of a single letter among them,
+  // which a registry's rule of a slug holds neither of —, and what cannot be written as a name is none.
+  const names = vectors.cards.filter((card) => card.error === null).map((card) => card.chat);
+  for (const name of names) assert.ok(slugOk(name), name);
+  assert.ok(names.some((name) => name.includes("_")) && names.some((name) => name.length < 3), "names no registry's slug is");
+  for (const card of vectors.cards.filter((card) => card.chat.length > 32)) assert.ok(card.error === "slug" && !slugOk(card.chat), card.why);
   assert.ok(vectors.cards.some((card) => card.error === null && card.text.length > 2048), "a card that carries what no code does");
   for (const offer of vectors.offers) assert.equal(offer.link, `salt:grain-publish?o=${offer.text}`);
 });

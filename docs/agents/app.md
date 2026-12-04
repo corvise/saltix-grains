@@ -54,7 +54,7 @@ you**: the app's page in Saltix shows the whole pairing command, and Saltix's br
    slug and take away the icon chosen on the phone. Words you wrote yourself are left as they are, and `npx grain
    doctor` (`words`) says what the next version would change of them: the owner is told the same before confirming.
    **Last, the key greets the network** — it registers at a relay as the app's server, once —, so that the owner's
-   Saltix, which says hello to a computer it has just paired, reaches it in the app's chat: `grain pair` says whether
+   Saltix, which says hello to a computer it has just paired, reaches it in the app's chat (where the owner's account signs with a PIN or a signing device, they tap **Introduce this phone** in the app's chat once — until they have, a version comes as a QR code): `grain pair` says whether
    it has, and `grain publish` proposes each version there from then on (a project paired before the app's chat
    was on the network: `npx grain pair` once more — it says "nothing to do", and greets). A command you cannot leave running while you
    talk to the user: `npx grain pair --no-wait` prints the offer and returns at once; show it, then run

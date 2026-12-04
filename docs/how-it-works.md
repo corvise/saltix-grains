@@ -295,7 +295,7 @@ computer its page is built on **proposes** each version, and the owner's Saltix 
    package the name carries now, and the next package's manifest. The offer reaches the owner **one way at a
    time**, and the command says which, with what the version's keeping will take from the owner's account:
    - **in the app's chat**, where the chat reaches this computer: the owner's Saltix (0.4.19 or later) says hello
-     to a computer paired with an app by itself, and from then on the command — connected to a relay as the paired
+     to a computer paired with an app — where the owner's account signs with a PIN or a signing device, they tap **Introduce this phone** in the app's chat once —, and from then on the command — connected to a relay as the paired
      key for as long as it runs, with no program to keep running — sends the offer there as a card. It says that
      the update waits in the app's chat, and shows no code;
    - **by a QR code** where it does not — an older Saltix, or a chat that has not said hello to this computer yet —

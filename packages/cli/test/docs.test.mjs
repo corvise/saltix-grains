@@ -110,12 +110,15 @@ test("the pairing command alone leads an agent to the SDK, how it works first, a
   assert.ok(pairAt > 0, "the command's three facts, as placeholders");
   assert.ok(brief.indexOf("Run `npx grain status` first") < pairAt);
   assert.ok(brief.includes("(also in .grain/pair.html) and a six-digit code") && brief.includes("Show me the QR code and the code, then wait"));
-  // Publishing (12-grains §10): a second QR code the owner confirms; the command brings the files; nothing is paid here.
-  const publishAt = brief.indexOf("run `npx grain publish`: it shows a QR code (also in .grain/publish.html)");
+  // Publishing (12-grains §10): proposed one way at a time — in the app's chat, where its owner taps Review and
+  // approve, or by a second QR code —; the command brings the files; nothing is paid here.
+  const publishAt = brief.indexOf("run `npx grain publish`: it proposes the version to me one way, and says which");
+  assert.ok(brief.includes("In the app's chat: tell me, and I open that chat in Saltix and tap Review and approve."));
+  assert.ok(brief.includes("Or by a QR code (also in .grain/publish.html): show it to me, and I scan it with Saltix."));
   assert.ok(publishAt > pairAt, "paired first, then published");
   assert.ok(brief.indexOf("`npx grain dev`") > pairAt && brief.indexOf("`npx grain dev`") < publishAt, "the page is seen before it is published");
   assert.ok(brief.includes("brings the files to the network by itself") && brief.includes("Nothing is paid from this computer."));
-  assert.ok(brief.includes("An app's chat is not on this network yet: build its page."), "what the network does not hold is not promised");
+  assert.ok(brief.includes("A chat with the app's users is not on this network yet: build its page."), "what the network does not hold is not promised");
   for (const gone of ["--chat", "npm start", "Say hello", "registry", "salt:grain/"]) assert.ok(!brief.includes(gone), `no ${gone} in the brief`);
   assert.ok(brief.includes("One app, one key"));
   assert.doesNotMatch(brief, /npm run example/, "never the example: its spec would outrank the project's");

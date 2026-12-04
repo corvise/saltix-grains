@@ -311,7 +311,7 @@ network's genesis and what the app is for:
 Brief for a coding agent: build the Saltix mini-app "{name}" (@{slug}).
 Answer me in English: it is the language of my Saltix app.
 
-Saltix is a wallet and messenger on its own blockchain network (https://saltix.io). A mini-app opens inside Saltix as a page of its own: HTML in Saltix's WebView, talking to Saltix through the @saltix/grain bridge. The network's nodes keep the page and hand it out, so it needs no domain, hosting or certificate. I made this app in my Saltix: it is my account's, and my account's key never leaves my phone. This computer proposes each version, and I confirm it in Saltix. An app's chat is not on this network yet: build its page.
+Saltix is a wallet and messenger on its own blockchain network (https://saltix.io). A mini-app opens inside Saltix as a page of its own: HTML in Saltix's WebView, talking to Saltix through the @saltix/grain bridge. The network's nodes keep the page and hand it out, so it needs no domain, hosting or certificate. I made this app in my Saltix: it is my account's, and my account's key never leaves my phone. This computer proposes each version, and I confirm it in Saltix. A chat with the app's users is not on this network yet: build its page.
 
 The app
 - Name: {name}
@@ -330,7 +330,7 @@ Then pair this computer with the app; no key ever passes through this chat. Run 
 
 One app, one key: the key is {slug}'s alone. Never copy it into another project, and never use another app's key or name here.
 
-Then build the page in public/ and show it with `npx grain dev`: the page as Saltix frames it, in a simulator. Ask me what the app should do. When a version is ready, run `npx grain publish`: it shows a QR code (also in .grain/publish.html). Show it to me and wait: I scan it with Saltix, read what the version changes and what its keeping costs, and confirm; the command then brings the files to the network by itself and says "published". The app then opens in my Saltix as @{slug}. Nothing is paid from this computer.
+Then build the page in public/ and show it with `npx grain dev`: the page as Saltix frames it, in a simulator. Ask me what the app should do. When a version is ready, run `npx grain publish`: it proposes the version to me one way, and says which. In the app's chat: tell me, and I open that chat in Saltix and tap Review and approve. Or by a QR code (also in .grain/publish.html): show it to me, and I scan it with Saltix. Either way wait: I read what the version changes and what its keeping costs, and confirm; the command then brings the files to the network by itself and says "published". The app then opens in my Saltix as @{slug}. Nothing is paid from this computer.
 
 Stuck? `npx grain doctor` says where the project stands and the exact next step; then docs/first-app.md ("When it does not start") and docs/agents/app.md.
 ```
