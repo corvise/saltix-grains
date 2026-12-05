@@ -146,9 +146,11 @@ export declare class Chain {
      * `no_history`: its host asks through another. */
     past(address: string, options?: PastOptions): Promise<AccountPast>;
     /** A page of the exchange's pools (specs/60-bank.md §3.5) from the list's place `from`, `count` of them and a
-     * hundred at the most, each by its own words proven — with `holder`'s share of each where one is named. */
-    pools(from: number, count: number, holder?: string): Promise<BankPage>;
+     * hundred at the most, each by its own words proven — with `holder`'s share of each where one is named —, read under
+     * a header of height `provenFrom` at the least where it is given: a page asked after the block that changed it. */
+    pools(from: number, count: number, holder?: string, provenFrom?: number): Promise<BankPage>;
     /** A page of the pools `holder` ever had shares in, from its list's place `from`, `count` of its places and a
-     * hundred at the most: those whose share is above zero, each by its own words proven. */
-    positions(holder: string, from: number, count: number): Promise<BankPage>;
+     * hundred at the most: those whose share is above zero, each by its own words proven — under a header of height
+     * `provenFrom` at the least where it is given. */
+    positions(holder: string, from: number, count: number, provenFrom?: number): Promise<BankPage>;
 }

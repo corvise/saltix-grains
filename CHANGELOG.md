@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- vendor: **the chain's client of `50b905cfd`, which reads the bank** (60-bank §3.5; 58-node-interface draft 54): the
+  route a wallet trades by (`route`), a liquidity and a removal quoted by the exchange's own arithmetic (`join`,
+  `pool_share` with `shares` and `tolerance`), the chain's own accounts (`own`), and the bank's pages read from a
+  height the host names (`pools`, `positions` with `proven_from`). Nothing of the SDK's own changes.
 - vendor: **the chain's client of `25b5d6045`, which knows protocol version 6** (the bank's): a program on the SDK
   reads a header of the version the test network moves to next, where the client it carried (`38cd9bf15`) refused one
   it did not know. With it the client's package form is of two kinds, an app whole and the

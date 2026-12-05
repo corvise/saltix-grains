@@ -204,12 +204,28 @@ export type KeyForm = {
         b: string;
     };
 }
-/** A holder's share of a pool: shown as `PoolShareView`, the pool's read and the holder's word. */
+/** A holder's share of a pool: shown as `PoolShareView`, the pool's read and the holder's word, with what taking
+ * `shares` of it out — the whole share where none is said — pays of each side and the least a removal asks at
+ * `tolerance` (hundredths of a percent, 50 where none is said, 1 500 at the most). */
  | {
     pool_share: {
         a: string;
         b: string;
         holder: string;
+        shares?: string;
+        tolerance?: number;
+    };
+}
+/** A liquidity of at most `want_a` of `a` and `want_b` of `b` (specs/60-bank.md §3.2), as the exchange's `join`
+ * would make it now: shown as `JoinView`, by the exchange's own arithmetic in the pool's order, turned to the order
+ * asked. A side typed alone is asked with the other's want past any holding: the ratio says what it needs. */
+ | {
+    join: {
+        a: string;
+        b: string;
+        want_a: string;
+        want_b: string;
+        tolerance?: number;
     };
 }
 /** A trade's amounts along `path`, two to four assets none twice, by the exchange's own arithmetic over the pools
@@ -220,6 +236,20 @@ export type KeyForm = {
         path: string[];
         amount: string;
         exact: "in" | "out";
+    };
+}
+/** The best trade from `give` to `get` (specs/60-bank.md §3.5, the route): the pool of the two and the paths through
+ * the network's coin and `via` — three assets at the most —, each of three pools at the most, every pool proved by
+ * its pair and every path priced by the exchange's own arithmetic: shown as `RouteView`. `tolerance`, in hundredths
+ * of a percent — 50 where none is said, 1 500 at the most —, makes its limit. A host finds no path of its own. */
+ | {
+    route: {
+        give: string;
+        get: string;
+        amount: string;
+        exact: "in" | "out";
+        via?: string[];
+        tolerance?: number;
     };
 }
 /** A patron and a token's creator (specs/55-issuers.md §6), by its address: shown as `PatronView`, read of what it
@@ -290,11 +320,30 @@ export interface PoolView {
     exchange: Hex | null;
     pool: PoolRowView | null;
 }
-/** A holder's share of a pool, and what taking it all out would pay of each side, rounded down as the pool rounds. */
+/** A holder's share of a pool, and what taking `shares` of it out — the whole share where none was asked — would pay
+ * of each side, rounded down as the pool rounds, with the least of each a removal's call asks at the tolerance; `why`
+ * the exchange's refusal of those shares (`shares`: none, or more than the holder has). */
 export interface PoolShareView extends PoolView {
     share: string;
+    shares: string;
     out_a: string;
     out_b: string;
+    least_a: string;
+    least_b: string;
+    why: "shares" | null;
+}
+/** A liquidity's quote (specs/60-bank.md §3.2): the amount of each side the ratio takes and the shares it makes — at a
+ * pool's first both wants whole —, with the least of each the call asks at the tolerance; `null` figures and `why`
+ * (`too_little`, `too_much`) where the exchange would refuse it, and every figure `null` where its code does not
+ * stand. An `add_liquidity` call asks `want` of these amounts and `least` of the leasts; SALT given by value is its
+ * amount exactly. */
+export interface JoinView extends PoolView {
+    amount_a: string | null;
+    amount_b: string | null;
+    shares: string | null;
+    least_a: string | null;
+    least_b: string | null;
+    why: "too_little" | "too_much" | null;
 }
 /** A trade's amounts at each asset of its path, by the exchange's own arithmetic over the pools proved — or `why` the
  * exchange would refuse it (`no_pool`, `too_little`, `too_much`) —, with each step's pool. A trade sent asks at least
@@ -304,6 +353,34 @@ export interface QuoteView {
     amounts: string[] | null;
     why: "no_pool" | "too_little" | "too_much" | null;
     pools: (PoolRowView | null)[];
+}
+/** A route's best trade (specs/60-bank.md §3.5): its path's assets, each asset's amount along it, each step's pool
+ * in the step's direction, the price's `moved` — how far the trade's out falls short of what its first amount buys at
+ * the pools' prices now, the fee left out, in hundredths of a percent, rounded up — and its `limit`: the least out an
+ * exact in sends, the most in an exact out sends, as the call's own figure. */
+export interface RouteBestView {
+    path: {
+        address: string;
+        hex: Hex;
+    }[];
+    amounts: string[];
+    pools: {
+        id: Hex;
+        reserve_in: string;
+        reserve_out: string;
+        shares: string;
+    }[];
+    moved: string | null;
+    limit: string | null;
+}
+/** A route's read: `exchange` where its code stands; the `best` trade, `null` where none stands — and then `why`
+ * (`no_pool`: no path's pools all stand; or the exchange's own refusal of the paths that do, `too_little`,
+ * `too_much`) —; and how many paths were `weighed`, those whose every pool stands. */
+export interface RouteView {
+    exchange: Hex | null;
+    best: RouteBestView | null;
+    why: "no_pool" | "too_little" | "too_much" | null;
+    weighed: number;
 }
 /** A patron and a token's creator (specs/55-issuers.md §6): `given`, in wei, and its `tier` (0 to 4: bronze, silver,
  * gold, platinum); the next tier and what it `lacks` of it, `null` at platinum; what it lacks of silver, which makes a
@@ -581,12 +658,14 @@ export type Task = {
         from: number;
         count: number;
         holder?: string;
+        proven_from?: number;
     };
 } | {
     positions: {
         holder: string;
         from: number;
         count: number;
+        proven_from?: number;
     };
 };
 /** A transaction of an address's past as the task `past` proved it (specs/58-node-interface.md §5.7): every field
@@ -1457,6 +1536,17 @@ export type MemberProofRead = {
 export interface AddressForms {
     address: string;
     hex: string;
+}
+/** The chain's own accounts, as `ownOf` answers them: every module and every fund by the kernel's name of it. */
+export interface OwnAccounts {
+    modules: {
+        module: string;
+        address: AddressForms;
+    }[];
+    funds: {
+        fund: string;
+        address: AddressForms;
+    }[];
 }
 /** The node's own forms (specs/58-node-interface.md §4, §5), as it answers them. */
 export declare namespace NodeForms {

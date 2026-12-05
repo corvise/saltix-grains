@@ -23,6 +23,12 @@ export function addressOf(module, key, prefix) {
 export function tokenOf(module, creator, serial, prefix) {
     return module.call({ op: "token", creator, serial, prefix });
 }
+/** The chain's own accounts (specs/49-kernel.md §5.4, §11.4) — its modules and its funds —, each by the kernel's
+ * name of it, in both written forms of the network of `prefix`: what a host names one of them by — the `salt` module
+ * in a trade's path — and holds no table of. */
+export function ownOf(module, prefix) {
+    return module.call({ op: "own", prefix });
+}
 /** The public key of the account key whose secret is `secret` — zeroized in the module once used — and its account. */
 export function keyOf(module, secret, prefix) {
     return module.call({ op: "key", secret, prefix });

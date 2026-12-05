@@ -162,14 +162,23 @@ export class Chain {
         });
     }
     /** A page of the exchange's pools (specs/60-bank.md §3.5) from the list's place `from`, `count` of them and a
-     * hundred at the most, each by its own words proven — with `holder`'s share of each where one is named. */
-    pools(from, count, holder) {
-        return this.#run({ pools: { from, count, ...(holder === undefined ? {} : { holder }) } });
+     * hundred at the most, each by its own words proven — with `holder`'s share of each where one is named —, read under
+     * a header of height `provenFrom` at the least where it is given: a page asked after the block that changed it. */
+    pools(from, count, holder, provenFrom) {
+        return this.#run({
+            pools: {
+                from,
+                count,
+                ...(holder === undefined ? {} : { holder }),
+                ...(provenFrom === undefined ? {} : { proven_from: provenFrom }),
+            },
+        });
     }
     /** A page of the pools `holder` ever had shares in, from its list's place `from`, `count` of its places and a
-     * hundred at the most: those whose share is above zero, each by its own words proven. */
-    positions(holder, from, count) {
-        return this.#run({ positions: { holder, from, count } });
+     * hundred at the most: those whose share is above zero, each by its own words proven — under a header of height
+     * `provenFrom` at the least where it is given. */
+    positions(holder, from, count, provenFrom) {
+        return this.#run({ positions: { holder, from, count, ...(provenFrom === undefined ? {} : { proven_from: provenFrom }) } });
     }
     /** `task` carried to its end: each request to the node it names, each rest waited, each reply given back. */
     async #run(task) {

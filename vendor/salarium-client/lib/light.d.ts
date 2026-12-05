@@ -7,7 +7,7 @@
  * `Chain` carries a task's.
  */
 import type { Module } from "./module.js";
-import type { AddressForms, By, Call, CallData, DocumentForm, Envelope, Fields, Hex, Judge, KeyForm, LightStatus, Made, MemberProofRead, Package, PackageForm, PublishOfferForm, PublishCard, PublishOfferMade, PublishOffered, PublishRecord, Step, Task, ToSign } from "./types.js";
+import type { AddressForms, By, Call, CallData, DocumentForm, Envelope, Fields, Hex, Judge, KeyForm, LightStatus, Made, MemberProofRead, OwnAccounts, Package, PackageForm, PublishOfferForm, PublishCard, PublishOfferMade, PublishOffered, PublishRecord, Step, Task, ToSign } from "./types.js";
 /** `0x` and the hex of `bytes`. */
 export declare function hexOf(bytes: Uint8Array): Hex;
 /** The account of an Ed25519 key `key`, in both written forms of the network of `prefix` (`salt`, `tsalt`, `dsalt`). */
@@ -15,6 +15,10 @@ export declare function addressOf(module: Module, key: Hex, prefix: string): Add
 /** The address a token made for `creator` under its `serial` stands at (specs/49-kernel.md §6.1), in both written
  * forms of the network of `prefix`: what a token's making names before it is made. */
 export declare function tokenOf(module: Module, creator: string, serial: number, prefix: string): AddressForms;
+/** The chain's own accounts (specs/49-kernel.md §5.4, §11.4) — its modules and its funds —, each by the kernel's
+ * name of it, in both written forms of the network of `prefix`: what a host names one of them by — the `salt` module
+ * in a trade's path — and holds no table of. */
+export declare function ownOf(module: Module, prefix: string): OwnAccounts;
 /** The public key of the account key whose secret is `secret` — zeroized in the module once used — and its account. */
 export declare function keyOf(module: Module, secret: Hex, prefix: string): AddressForms & {
     public: Hex;
