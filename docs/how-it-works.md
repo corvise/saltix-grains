@@ -135,9 +135,10 @@ are an app's program: its server is paired today, and its chat's part of the net
      Saltix (`--app`, `--owner`, `--genesis`; a project paired once keeps them, and in the app's own project its slug
      alone does: the owner is read from the chain) makes the program's server key on your computer
      (`.grain/pair.key`, owner-only, never printed, logged or sent), signs its word for the app, and shows a QR code
-     (also `.grain/pair.html`), a link and a 6-digit code. The owner scans it with Saltix (0.4.18 or later: the
-     phone's camera, or **My apps → Pair a server**), checks that Saltix shows the same code, keeps **Add this
-     server** and confirms; `grain pair` watches the app's documents and writes `app.key` and `app.json` once they
+     (also `.grain/pair.html`), a link and a 6-digit code. The owner takes it in Saltix (0.4.18 or later): **opens the
+     link on the phone that runs Saltix** — send it as text: an owner who reads your messages on that very phone
+     cannot scan a picture it shows itself —, or scans the QR code from another screen (the phone's camera, or **My
+     apps → Pair a server**); checks that Saltix shows the same code, keeps **Add this server** and confirms; `grain pair` watches the app's documents and writes `app.key` and `app.json` once they
      name the key (the offer renews itself while nobody scans). No key is copied at all, and nothing is asked of the
      owner but the scan. Paired, the project takes the app's own words where it has none — `grain.json`'s name and
      description, and `icon.png` —, as its owner gave them in Saltix: a version changes them only where you do.
@@ -189,7 +190,10 @@ are an app's program: its server is paired today, and its chat's part of the net
    program: raise `package.json`'s `version` (error reports name it), restart. A new name, icon or page: a new manifest
    version the owner approves (`grain publish`, or `chat.proposeUpdate` in the console). A new key, to rotate
    one or replace one that leaked or stopped working: `npx grain pair --new` on the computer, then **Replace the other
-   servers** in Saltix, and no key travels (a developer key made before pairing: remove it on the app's page once a
+   servers** in Saltix, and no key travels. **Another computer** beside a paired one: `npx grain pair` on it, then
+   `npx grain pair --deliver '<the link it shows>'` in the app's project on the paired one — the owner gets a card in
+   the app's chat (Saltix 0.4.25 or later) with **Review and connect**, nothing to scan, and the new computer's
+   `grain pair` finishes by itself once the owner confirms (a developer key made before pairing: remove it on the app's page once a
    server is paired in its place). The old key
    stops at the block that takes the change, its program exits with 78, and the new key in `app.key` starts it again.
    Requests sent meanwhile wait in the mailbox.

@@ -83,7 +83,8 @@ export function lintCard(card: Card | { blocks: Block[]; actions: Action[] }, sp
     }
   }
 
-  const bar = actions.filter((a) => !("publish" in a.kind));
+  // What the owner signs — a version, a server key — is the owner's panel, in no row of the bar.
+  const bar = actions.filter((a) => !("publish" in a.kind || "pair" in a.kind));
   if (bar.length > CARD_LIMITS.actions) warn("actions", `${bar.length} actions: at most ${CARD_LIMITS.actions}; put the rest in the chat's commands or the app's screen`);
   const rows = cardLayout(actions, 3).rows.length;
   if (rows > CARD_LIMITS.rows) warn("rows", `the actions take ${rows} rows on a phone: at most ${CARD_LIMITS.rows}; shorten labels or drop actions`);

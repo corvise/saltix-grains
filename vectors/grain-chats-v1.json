@@ -745,6 +745,31 @@
           }
         ],
         "why": "a Publish is the owner's panel, in no row"
+      },
+      {
+        "actions": [
+          {
+            "kind": "pair",
+            "label": "Review"
+          },
+          {
+            "kind": "reply",
+            "label": "Thanks"
+          }
+        ],
+        "emphasis": [
+          "owner",
+          "secondary"
+        ],
+        "per_row": 3,
+        "rows": [
+          {
+            "buttons": [
+              1
+            ]
+          }
+        ],
+        "why": "a Pair is the owner's panel, in no row"
       }
     ],
     "per_row": [

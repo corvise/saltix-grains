@@ -1,4 +1,4 @@
-corvise/saltix 36081080f0c018a5289d65bcd9ff5ba4e2b8a4bc
+corvise/saltix 95dda6c53aa40973bde97d7b2b3cc3d15705a54f
 access-v1.json 1fed646a7a3fbbe845e3295278560404f3cf0106
 accounts-v1.json 8f6aada1798b383e321b2ba03f3d349a8b6a6829
 app-chat-gate-v1.json a505c1426cc222be21ec73af842421dfc10a533b
@@ -6,11 +6,11 @@ app-publish-v1.json 7ab631fb9925658917fd687e1bdbb1d48d01acb8
 connect-profiles-v1.json f576a0c66619f47a365f3cfd39336f762212da95
 connect-v1.json b5c05474e14370f799ee51f17edd23479c7dead1
 crypto-v1.json 1c2ab1d7821f0bd362e602d18e09a3d8be929e56
-grain-chats-v1.json ec7b8e32db62eca84d87f075543294c623e596c8
+grain-chats-v1.json 8b36e8fb02de545ce8e93c95fa63e8f5e934b1ac
 grains-v1.json 032f6513df128b64b6951cd4ff429091ed7dd5a5
 handles-v1.json 38131bb7761711969b24a17b06c4b361b0ddf341
 images-v1.json f180c0a0bfa8847be412efc2e9bd8ee8e6f57e03
 new-phrase-v1.json f4aaec76fa3f19a85b19459bfb26f912639bb6d4
 relay-tickets-v1.json be8d01ddda78161efbd0c21fce03cea29cadbb4e
 relay-v1.json d4b5e6d00f3d76eab13154f68c3dbb001e9fcfc6
-server-pairing-v3.json 42dd16547d741a1f48208a2931b4bac5cc748b6e
+server-pairing-v3.json 9c2f4b874b49363ebf8e7b634e23d82c1715ccc7

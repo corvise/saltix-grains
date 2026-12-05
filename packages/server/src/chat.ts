@@ -5,7 +5,7 @@
 //   private grain (§3, 24-app-studio §2a) and the language the user reads;
 // - `ChatMessage`: what the app answers, in blocks and actions, signed by a server key the owner certified or the
 //   registry names (`ServerKey`, §4); an action may propose the grain's next manifest for its owner to approve
-//   (`publish`);
+//   (`publish`), or offer a server key for its owner to name (`pair`);
 // - `ChatHello`: an account on the grain's team introducing itself to its own app without the user typing, and the
 //   server's `ChatWelcome` (§3a);
 // - `ChatFrame`: the plaintext of a sealed frame, "SGC1" ‖ Borsh: a request, a message, a newer spec, the numbers the
@@ -20,6 +20,7 @@ import { type FileRef, MAX_FILE_BYTES, fileRefProblem, readFileRef, writeFileRef
 import { type InvoiceKeyCert, certMessage, decodeInvoice, readCertBody, readSignedInvoice, writeCertBody } from "./invoice.js";
 import { type DeviceKey, verifyByDeviceKey, verifyEd25519 } from "./keys.js";
 import { type SignedMemberProof, readSignedMemberProof, writeSignedMemberProof } from "./member.js";
+import { parseOfferText } from "./pairing.js";
 import { readPublishText } from "./publish.js";
 import { type SignedGrainStats, readSignedGrainStats, writeSignedGrainStats } from "./stats.js";
 import { slugOk } from "./handle.js";
@@ -213,7 +214,15 @@ export type ActionKind =
    * slug the chat's, one a message. Wallets show it to the grain's team only, in their own words; the owner's tap opens
    * the publishing sheet (22-grain-chats §4).
    */
-  | { publish: { manifest: string } };
+  | { publish: { manifest: string } }
+  /**
+   * A server key of this app for its owner to name: a pairing offer's text — what a pairing link carries after
+   * `salt:grain-pair?o=` (24-app-studio §3a, *In the app's chat*) —, its app the chat's. On the Salarium chain only.
+   * Wallets show it to the app's team only, in their own words; the owner's tap opens the pairing sheet, where the
+   * offer is held to everything a scanned one is (22-grain-chats §4). A message asks its owner to sign one thing:
+   * no second `pair`, and no `publish` beside it.
+   */
+  | { pair: { offer: string } };
 
 export interface Action {
   label: string;
@@ -647,6 +656,7 @@ function writeAction(w: Writer, a: Action): void {
   else if ("open" in k) w.u8(1).string(k.open.start);
   else if ("reply" in k) w.u8(2).string(k.reply.text);
   else if ("publish" in k) w.u8(3).string(k.publish.manifest);
+  else if ("pair" in k) w.u8(4).string(k.pair.offer);
   else throw new TypeError("an action's kind");
 }
 
@@ -657,6 +667,7 @@ function readAction(r: Reader): Action {
     case 1: return { label, kind: { open: { start: r.string() } } };
     case 2: return { label, kind: { reply: { text: r.string() } } };
     case 3: return { label, kind: { publish: { manifest: r.string() } } };
+    case 4: return { label, kind: { pair: { offer: r.string() } } };
     default: throw new TypeError("borsh: an action's tag");
   }
 }
@@ -1031,6 +1042,7 @@ function actionOk(a: Action): boolean {
   if ("reply" in k) return textOk(k.reply.text, 1, 200);
   // Read whole, with the message's slug, by `chatMessageBoundsProblem`.
   if ("publish" in k) return typeof k.publish.manifest === "string";
+  if ("pair" in k) return typeof k.pair.offer === "string";
   return false;
 }
 
@@ -1040,33 +1052,54 @@ export const proposedManifest = (m: ChatMessage): string | null => {
   return null;
 };
 
-/** Whether wallets show `m` only to an account on the grain's team: it proposes an update (§4). */
-export const teamOnly = (m: ChatMessage): boolean => proposedManifest(m) !== null;
+/** The pairing offer's text `m` puts before the owner (its `pair` action's), or null. */
+export const offeredKey = (m: ChatMessage): string | null => {
+  for (const a of m.actions) if ("pair" in a.kind) return a.kind.pair.offer;
+  return null;
+};
+
+/** Whether wallets show `m` only to an account on the grain's team: it proposes an update or offers a server key
+ *  (§4). */
+export const teamOnly = (m: ChatMessage): boolean => proposedManifest(m) !== null || offeredKey(m) !== null;
 
 /** The app a `publish` action's payload proposes a version of: a registry's reading of it — a manifest's text
  *  (`readPublishText`). Throws where it does not read. */
 const manifestsSlug = (text: string): string => readPublishText(text).slug;
 
+/** A registry's reading of a `pair` action's payload: its chat has no such card, so nothing reads. */
+const noPairCard = (): string => {
+  throw new TypeError("a registry's chat has no pairing card");
+};
+
+/** The app a `pair` action's payload asks to speak for, on the Salarium chain (§11): a pairing offer's text, by its
+ *  form (`parseOfferText`). Throws where it does not read. */
+export const pairOffersSlug = (text: string): string => parseOfferText(text).slug;
+
 /** What is out of bounds in `m` (§4), or null. An invoice must be this grain's; its signature is the payment sheet's to
  *  check (12-grains §5.2). A `publish` action, one at most, carries a payload that reads and is this grain's (`slug`
  *  otherwise): the whole message is refused, never shown without it. `proposed` reads the payload — the app it
  *  proposes a version of, throwing where it does not read —: a registry's manifest text by default, and on the
- *  Salarium chain an offer's text, which the chain's client alone reads (§11; `ChatServer` passes it). */
-export function chatMessageBoundsProblem(m: ChatMessage, proposed: (payload: string) => string = manifestsSlug): ChatProblem | null {
+ *  Salarium chain an offer's text, which the chain's client alone reads (§11; `ChatServer` passes it). `offered`
+ *  reads a `pair` action's payload the same way — the app its key asks to speak for —: nothing by default, since a
+ *  registry's chat has no such card, and on the Salarium chain a pairing offer's text (`pairOffersSlug`). A message
+ *  asks its owner to sign one thing: a `publish` or a `pair`, one of them at most. */
+export function chatMessageBoundsProblem(
+  m: ChatMessage, proposed: (payload: string) => string = manifestsSlug, offered: (payload: string) => string = noPairCard,
+): ChatProblem | null {
   if (!slugOk(m.slug)) return "slug";
   if (m.blocks.length < 1 || m.blocks.length > 16 || m.actions.length > 8) return "bounds:blocks and actions";
   if (!m.blocks.every((b) => blockOk(b, m.slug))) return "bounds:block";
-  const proposals = m.actions.filter((a) => "publish" in a.kind);
-  if (proposals.length > 1) return "bounds:action";
-  for (const a of proposals) {
+  const asks = m.actions.filter((a) => "publish" in a.kind || "pair" in a.kind);
+  if (asks.length > 1) return "bounds:action";
+  for (const { kind } of asks) {
     let slug: string;
     try {
-      slug = proposed((a.kind as { publish: { manifest: string } }).publish.manifest);
+      slug = "publish" in kind ? proposed(kind.publish.manifest) : offered((kind as { pair: { offer: string } }).pair.offer);
     } catch {
       return "bounds:action";
     }
-    // An update of another grain is never proposed in this chat: its owner would approve what the card's sender does
-    // not speak for.
+    // An update or a key of another grain is never put in this chat: its owner would sign what the card's sender
+    // does not speak for.
     if (slug !== m.slug) return "slug";
   }
   if (!m.actions.every(actionOk)) return "bounds:action";
@@ -1082,11 +1115,13 @@ export const chatMessageToSign = (m: ChatMessage, genesis: string): Uint8Array =
 
 /** `m`, checked, signed with the server key `serverSecret` for the network of `genesis`: under the certificate `cert`
  *  for that key, or without one as a key the grain's registry record names (`ServerKey::Registered`). `proposed`
- *  reads a `publish` action's payload where the network's is not a registry's (`chatMessageBoundsProblem`). */
+ *  and `offered` read a `publish` and a `pair` action's payload where the network's is not a registry's
+ *  (`chatMessageBoundsProblem`). */
 export function signChatMessage(
   m: ChatMessage, serverSecret: Uint8Array, genesis: string, cert?: InvoiceKeyCert | null, proposed?: (payload: string) => string,
+  offered?: (payload: string) => string,
 ): SignedChatMessage {
-  const problem = chatMessageBoundsProblem(m, proposed);
+  const problem = chatMessageBoundsProblem(m, proposed, offered);
   if (problem) throw new TypeError(`chat message: ${problem}`);
   const key = toHex(ed25519.getPublicKey(serverSecret));
   if (cert && key !== cert.key) throw new TypeError("the certificate is not the server key's");
@@ -1099,21 +1134,21 @@ export function signChatMessage(
  * server key's personal address `from`, the key speaks for the grain (`serverKeyHolds`: a certificate of the owner key,
  * unexpired, within 31 days; or one of `servers`, the registry record's server keys at the wallet's canonical beacon
  * block; either not revoked by the spec), the message is in bounds, timely at `now`, and signed. Whether it answers a
- * request or counts as unasked is the wallet's to judge. The problem, or null. `proposed` reads a `publish` action's
- * payload where the network's is not a registry's (`chatMessageBoundsProblem`).
+ * request or counts as unasked is the wallet's to judge. The problem, or null. `proposed` and `offered` read a
+ * `publish` and a `pair` action's payload where the network's is not a registry's (`chatMessageBoundsProblem`).
  */
 export function chatMessageProblem(
   s: SignedChatMessage,
   check: {
     chain: ChainParams; ownerKey: DeviceKey; servers?: readonly string[]; spec: GrainChatSpec; from: string; now: number;
-    proposed?: (payload: string) => string;
+    proposed?: (payload: string) => string; offered?: (payload: string) => string;
   },
 ): ChatProblem | null {
   if (s.message.slug !== check.spec.slug) return "slug";
   const key = serverKeyOf(s.server);
   if (!isPersonalAddressOf(check.from, key, check.chain.network)) return "sender";
   if (!serverKeyHolds(s.server, check.spec.slug, check.ownerKey, check.servers ?? [], check.spec, check.now)) return "cert";
-  const bounds = chatMessageBoundsProblem(s.message, check.proposed);
+  const bounds = chatMessageBoundsProblem(s.message, check.proposed, check.offered);
   if (bounds) return bounds;
   if (!messageTimely(s.message, check.now)) return "time";
   return verifies(key, chatMessageToSign(s.message, check.chain.genesis), s.signature) ? null : "signature";

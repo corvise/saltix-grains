@@ -1,4 +1,90 @@
 {
+  "cards": [
+    {
+      "chat": "access",
+      "error": null,
+      "text": "AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2hoaGhoaGhoaGhoaGhoaGhBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAwAAABtYWNib29rLWFubmGgZVsYowEAAODcdhijAQAA",
+      "why": "the server's offer, in its app's console"
+    },
+    {
+      "chat": "access",
+      "error": null,
+      "text": "AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2ioqKioqKioqKioqKioqKiBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCBcAAADQvdC-0YPRgtCx0YPQuiDQkNC90L3Ri6BlWxijAQAA4Nx2GKMBAAA",
+      "why": "an offer whose server is named in Russian"
+    },
+    {
+      "chat": "Access",
+      "error": null,
+      "text": "AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2kpKSkpKSkpKSkpKSkpKSkBgAAAEFjY2VzczIRsee-pDR_GpPInLALXs4DjaSykdaRBjIE34ggl-PWthWY-KZht4SVGeXy9064QPp0o7__Cd8_fkzt30vZRfV6Gnx1gKS_9uZfTudY_deUFhSDCwAAAACgZVsYowEAAODcdhijAQAA",
+      "why": "an offer for what is no name of the network: of form, and the chain says the rest where the name is read"
+    },
+    {
+      "chat": "chess",
+      "error": "slug",
+      "text": "AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2hoaGhoaGhoaGhoaGhoaGhBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAwAAABtYWNib29rLWFubmGgZVsYowEAAODcdhijAQAA",
+      "why": "another app's offer"
+    },
+    {
+      "chat": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "slug",
+      "text": "AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2hoaGhoaGhoaGhoaGhoaGhBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAwAAABtYWNib29rLWFubmGgZVsYowEAAODcdhijAQAA",
+      "why": "a chat of what cannot be written as a name: thirty-three bytes"
+    },
+    {
+      "chat": "access",
+      "error": "bounds",
+      "text": "salt:grain-pair?o=AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2hoaGhoaGhoaGhoaGhoaGhBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAwAAABtYWNib29rLWFubmGgZVsYowEAAODcdhijAQAA",
+      "why": "the link whole: a card carries the text alone"
+    },
+    {
+      "chat": "access",
+      "error": "bounds",
+      "text": "AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2hoaGhoaGhoaGhoaGhoaGhBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAwAAABtYWNib29rLWFubmGgZVsYowEAAODcdhijAQAA ",
+      "why": "a space after the text"
+    },
+    {
+      "chat": "access",
+      "error": "bounds",
+      "text": "AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2hoaGhoaGhoaGhoaGhoaGhBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAwAAABtYWNib29rLWFubmGgZVsYowEAAODcdhijAQAA=",
+      "why": "padding"
+    },
+    {
+      "chat": "access",
+      "error": "bounds",
+      "text": "AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2ioqKioqKioqKioqKioqKiBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCBcAAADQvdC-0YPRgtCx0YPQuiDQkNC90L3Ri6BlWxijAQAA4Nx2GKMBAAB",
+      "why": "spare bits set in the last character"
+    },
+    {
+      "chat": "access",
+      "error": "bounds",
+      "text": "AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2hoaGhoaGhoaGhoaGhoaGhBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAwAAABtYWNib29rLWFubmGgZVsYowEAAODcdhijAQAAAA",
+      "why": "trailing bytes in the offer"
+    },
+    {
+      "chat": "access",
+      "error": "bounds",
+      "text": "AgUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2hoaGhoaGhoaGhoaGhoaGhBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAwAAABtYWNib29rLWFubmGgZVsYowEAAODcdhijAQAA",
+      "why": "an offer of version 2: from an older SDK"
+    },
+    {
+      "chat": "access",
+      "error": "bounds",
+      "text": "AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2hoaGhoaGhoaGhoaGhoaGhBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCCEAAAB4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHigZVsYowEAAODcdhijAQAA",
+      "why": "a server's name of 33 characters"
+    },
+    {
+      "chat": "access",
+      "error": "bounds",
+      "text": "",
+      "why": "no text at all"
+    },
+    {
+      "chat": "access",
+      "error": "bounds",
+      "text": "AAAA",
+      "why": "what is no offer"
+    }
+  ],
   "chain": {
     "genesis_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
     "hrp": "dsalt",
@@ -66,6 +152,7 @@
       "proof_hex": "97071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c5200175808",
       "server_address": "dsalt1qllhwe9v6zv2wh3sssa4mzgsxvza06ac97pxtzf",
       "slug": "access",
+      "text": "AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2hoaGhoaGhoaGhoaGhoaGhBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAwAAABtYWNib29rLWFubmGgZVsYowEAAODcdhijAQAA",
       "version": 3
     },
     {
@@ -86,6 +173,7 @@
       "proof_hex": "97071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c5200175808",
       "server_address": "dsalt1qllhwe9v6zv2wh3sssa4mzgsxvza06ac97pxtzf",
       "slug": "access",
+      "text": "AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2ioqKioqKioqKioqKioqKiBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCBcAAADQvdC-0YPRgtCx0YPQuiDQkNC90L3Ri6BlWxijAQAA4Nx2GKMBAAA",
       "version": 3
     },
     {
@@ -106,6 +194,7 @@
       "proof_hex": "97071cbf291adfd62a6eff6209ee2d3183d7fa7c3898d708dec2c62cfc66026556ed0595a013c96bf380af8c3cb9f45be2af84ce32edb525ce576c5200175808",
       "server_address": "dsalt1qllhwe9v6zv2wh3sssa4mzgsxvza06ac97pxtzf",
       "slug": "access",
+      "text": "AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2jo6Ojo6Ojo6Ojo6Ojo6OjBgAAAGFjY2VzczIRsee-pDR_GpPInLALXs4DjaSylwccvyka39Yqbv9iCe4tMYPX-nw4mNcI3sLGLPxmAmVW7QWVoBPJa_OAr4w8ufRb4q-EzjLttSXOV2xSABdYCAAAAACgZVsYowEAAODcdhijAQAA",
       "version": 3
     }
   ],
@@ -477,7 +566,8 @@
     "PairingOffer is Borsh {version: u8 = 3, hrp: String (\"salt\" | \"tsalt\" | \"dsalt\"), genesis: [u8;8] the first 8 bytes of the genesis id, key: [u8;32] the server key (a valid Ed25519 key, not of small order), nonce: [u8;16] random, slug: String the app's name as it is written (1 to 32 bytes, none of them zero), owner: [u8;20] the owner's account, proof: [u8;64] the key's word for the app, name: String (the server's, at most 32 characters, none of Unicode Cc, Cf, U+2028, U+2029; may be empty), created_at: u64 Unix ms, expires_at: u64 Unix ms with created_at < expires_at <= created_at + 30 minutes}; nothing in it is secret, and nothing is signed but the word; a reader refuses trailing bytes",
     "whether what an offer or a command names is a name of the network is the chain's to say, where the name is read (49-kernel §9.1): the form holds no copy of that rule, and under what is no name the chain holds no app (the verdict no_app)",
     "word = the server key's word for the app (54-apps §6.1): Ed25519 by the key over message = BLAKE3-derive_key(\"Salarium app server v1\", genesis id [32] ‖ name [32] ‖ app key [32]) — the whole genesis id, not the 8 bytes the offer names; the name in its thirty-two bytes, its characters from the left and the rest zero; the app key the one the app's manifest names for its documents. It is what the app's document of server keys holds for every key it names, and what the chain's client answers as server_word (58-node-interface §10.4); the wallet names the key with it as it is and keeps it for the documents that keep the key",
-    "link = \"salt:grain-pair?o=\" base64url without padding of Borsh(PairingOffer); white space around it is allowed; padding, spare bits, any other character or a further parameter is refused",
+    "text = base64url without padding of Borsh(PairingOffer): padding, spare bits and any other character are refused, and nothing stands around it; link = \"salt:grain-pair?o=\" text, white space around the link allowed and a further parameter refused",
+    "a card of the app's chat carries an offer's text in a Pair action (22-grain-chats §4: ActionKind 4 Pair {offer: String}), sent by a server key the app names already: a wallet takes the message only where the text reads as an offer of form (bounds otherwise) whose name is the chat's (slug otherwise) and the message asks its owner to sign nothing else — no second Pair, no Publish (bounds). What the offer is worth — its network, its clock, its owner, the name's record, its word — is the pairing sheet's to check, as of an offer scanned",
     "code = the first 4 bytes of BLAKE3-derive_key(\"Salarium grain pairing code v1\", Borsh(PairingOffer)) as a big-endian u32, modulo 1 000 000; code_text is its 6 digits with leading zeros in two groups of 3 separated by one space; every field, the key and the word included, changes it",
     "fingerprint(key) = the first 4 bytes of the key in lower-case hex; server_address = the key's personal address (kind 0) on the offer's network",
     "a wallet of an account on a network takes an offer at now when it is of form (version, unknown_network, key, slug, name, life, malformed), hrp is the network's prefix and genesis its id's first 8 bytes (other_network), created_at <= now + 5 minutes (ahead), now < expires_at (expired) and owner is the account (other_owner), checked in that order",
@@ -594,6 +684,7 @@
       "proof_hex": "91d691063204df882097e3d6b61598f8a661b7849519e5f2f74eb840fa74a3bfff09df3f7e4ceddf4bd945f57a1a7c7580a4bff6e65f4ee758fdd7941614830b",
       "server_address": "dsalt1qllhwe9v6zv2wh3sssa4mzgsxvza06ac97pxtzf",
       "slug": "Access",
+      "text": "AwUAAABkc2FsdFpaWlpaWlparwaj4ykXFOTzVsGcmxXNGVHsbmZiqne-B1R_KJODNB2kpKSkpKSkpKSkpKSkpKSkBgAAAEFjY2VzczIRsee-pDR_GpPInLALXs4DjaSykdaRBjIE34ggl-PWthWY-KZht4SVGeXy9064QPp0o7__Cd8_fkzt30vZRfV6Gnx1gKS_9uZfTudY_deUFhSDCwAAAACgZVsYowEAAODcdhijAQAA",
       "version": 3
     },
     "verdict": "no_app",

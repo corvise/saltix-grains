@@ -45,7 +45,7 @@ export const FLAGS: Readonly<Record<string, readonly string[]>> = {
   rate: ["slug", "score", "review", ...KEYED],
   bind: ["handle", "slug", "clear", ...OWNER],
   "app-key": ["file", ...NET, "offline", "slug", "server", "out"],
-  pair: ["app", "owner", "genesis", "name", "new", "wait", "no-wait", "timeout", "relay"],
+  pair: ["app", "owner", "genesis", "name", "new", "wait", "no-wait", "timeout", "relay", "deliver"],
   status: ["json", "relay", "node"],
   doctor: ["json", ...NET],
   sponsor: ["exchange", "amount", ...SIGNED],

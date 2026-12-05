@@ -82,7 +82,8 @@ test("the standard's layout is the protocol's, case by case", () => {
     const actions = k.actions.map((a) => ({
       label: a.label,
       kind: a.kind === "run" ? { run: { command: a.command, args: [] } } : a.kind === "open" ? { open: { start: "home" } }
-        : a.kind === "reply" ? { reply: { text: a.label } } : { publish: { manifest: "x" } },
+        : a.kind === "reply" ? { reply: { text: a.label } } : a.kind === "pair" ? { pair: { offer: "x" } }
+        : a.kind === "publish" ? { publish: { manifest: "x" } } : assert.fail(`an action of the kind ${a.kind}`),
     }));
     const layout = cardLayout(actions, k.per_row);
     assert.deepEqual(layout.emphasis, k.emphasis, k.why);
@@ -160,6 +161,10 @@ test("the lint says what a card does against the standard, and nothing for a goo
   const many = card().text("x");
   for (const l of ["A", "B", "C", "D", "E", "F"]) many.reply(l);
   assert.deepEqual(rules(many.publish("Review", "AAAA")), []);
+  // So is a server key offered for the owner to name.
+  const full = card().text("x");
+  for (const l of ["A", "B", "C", "D", "E", "F"]) full.reply(l);
+  assert.deepEqual(rules(full.pair("Review", "AAAA")), []);
 });
 
 test("a vote is answered in place of its poll, with the new votes and the user's choice", async () => {

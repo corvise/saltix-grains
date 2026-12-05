@@ -1,18 +1,20 @@
 // Pairing a server by QR code on the Salarium chain (Saltix 24-app-studio §3a, version 3) as the reference makes it,
 // byte for byte: the command from the app's page, the server key's word over the message the chain's client gives,
 // the offers with their links and codes, an offer for what is no name of the network, how the name is judged from the
-// chain's record, and every refusal of vectors/server-pairing-v3.json; and where a server finds its key, refusing to
-// start without one and warning of a developer key made elsewhere.
+// chain's record, and every refusal of vectors/server-pairing-v3.json; an offer's text and the cards of an app's chat
+// that carry one (22-grain-chats §4, `Pair`), taken and refused as the reference says; and where a server finds its
+// key, refusing to start without one and warning of a developer key made elsewhere.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ed25519 } from "@noble/curves/ed25519";
 import {
-  AppKey, AppKeyError, ChatSetupError, DEVELOPER_KEY_WARNING, EXIT_CONFIG, MAX_PAIR_NAME, PAIR_OFFER_LIFE_MS, PAIR_OFFER_VERSION, PAIR_SKEW_MS,
-  PairingError, SLUG_VERDICTS, accountId, appKeyFromEnvironment, decodeOffer, encodeAddress, encodeOffer, fromHex, judgeSlug,
-  keyFingerprint, keyPairedHere, makeOffer, offerAddress, offerCode, offerCodeText, offerLink, offerProblem, offerServerKey, offerWordHolds, pairCommand,
-  pairTarget, parseOfferLink, parsePairCommand, setupCannotWork, targetIsFor, targetNetwork, targetOwner, toHex, verdictPairs, versionMessage,
+  AppKey, AppKeyError, Card, ChatSetupError, DEVELOPER_KEY_WARNING, EXIT_CONFIG, MAX_PAIR_NAME, PAIR_LINK_PREFIX, PAIR_OFFER_LIFE_MS, PAIR_OFFER_VERSION,
+  PAIR_SKEW_MS, PairingError, SLUG_VERDICTS, accountId, appKeyFromEnvironment, chatMessageBoundsProblem, decodeChatFrame, decodeOffer, encodeAddress,
+  encodeChatFrame, encodeOffer, fromHex, judgeSlug, keyFingerprint, keyPairedHere, makeOffer, offerAddress, offerCode, offerCodeText, offerLink, offerProblem,
+  offerServerKey, offerText, offerWordHolds, offeredKey, pairCommand, pairOffersSlug, pairTarget, pairTextOf, parseOfferLink, parseOfferText, parsePairCommand,
+  proposedManifest, setupCannotWork, signChatMessage, slugOk, targetIsFor, targetNetwork, targetOwner, teamOnly, toHex, verdictPairs, versionMessage,
 } from "../dist/index.js";
 import { scratch } from "../../../scripts/scratch.mjs";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
@@ -206,6 +208,80 @@ test("every refusal of the reference is refused for the same reason, and an offe
   assert.equal(offerProblem({ ...offer, createdAt: now + PAIR_SKEW_MS, expiresAt: now + PAIR_SKEW_MS + PAIR_OFFER_LIFE_MS }, chain.network, chain.genesis, owner, now), null);
   assert.equal(offerProblem(offer, chain.network, chain.genesis, owner, offer.expiresAt - 1), null);
   assert.equal(offerProblem(offer, chain.network, chain.genesis, owner, offer.expiresAt), "expired");
+});
+
+/** A message of the chat of `chat` whose `pair` action carries `text`, as the reference's `card` makes one. */
+const pairCard = (chat, text) => ({
+  slug: chat, id: "09".repeat(16), at: now, answers: null, replaces: null,
+  blocks: [{ text: { text: "A computer asks to be connected. The owner confirms it here." } }],
+  actions: [{ label: "Review the computer", kind: { pair: { offer: text } } }],
+});
+
+test("an offer's text is what its link carries after its prefix, read with nothing around it", () => {
+  for (const o of v.offers) {
+    const offer = parseOfferLink(o.link);
+    assert.equal(offerText(offer), o.text, o.case);
+    assert.equal(o.link, PAIR_LINK_PREFIX + o.text, o.case);
+    assert.deepEqual(parseOfferText(o.text), offer, o.case);
+    assert.equal(pairTextOf(o.link), o.text, "a card takes the link");
+    assert.equal(pairTextOf(`  ${o.link}\n`), o.text, "with white space around it");
+    assert.equal(pairTextOf(o.text), o.text, "or the text itself");
+    // A link allows white space around it; a text allows nothing.
+    for (const around of [` ${o.text}`, `${o.text} `, `${o.text}=`, PAIR_LINK_PREFIX + o.text]) {
+      assert.equal(problemOf(() => parseOfferText(around)), "malformed", o.case);
+    }
+  }
+  assert.equal(problemOf(() => parseOfferText("")), "malformed");
+});
+
+test("a card of the app's chat carries an offer's text: every card of the reference is taken or refused as it says", () => {
+  assert.deepEqual([...new Set(v.cards.map((c) => c.error))].sort((a, b) => String(a).localeCompare(String(b))), ["bounds", null, "slug"].sort((a, b) => String(a).localeCompare(String(b))));
+  let replayed = 0;
+  for (const c of v.cards) {
+    const message = pairCard(c.chat, c.text);
+    const problem = chatMessageBoundsProblem(message, undefined, pairOffersSlug);
+    // The SDK writes under a name of the network alone (`slugOk`); a reader holds a chat's name to its form only,
+    // and what is written as a name and is none — the reference's `Access` — it takes where the SDK sends nothing.
+    if (!slugOk(c.chat)) {
+      assert.equal(problem, "slug", c.why);
+      assert.ok(c.error === "slug" || /no name of the network/.test(c.why), c.why);
+      continue;
+    }
+    assert.equal(problem, c.error === null ? null : c.error === "slug" ? "slug" : "bounds:action", c.why);
+    replayed++;
+    assert.equal(offeredKey(message), c.text, c.why);
+    assert.equal(proposedManifest(message), null, c.why);
+    assert.ok(teamOnly(message), "only the team's wallets show it");
+    // A registry's chat has no such card, whatever it carries.
+    assert.equal(chatMessageBoundsProblem(message), "bounds:action", c.why);
+    if (c.error !== null) {
+      assert.throws(() => signChatMessage(message, secret, chain.genesis, null, undefined, pairOffersSlug), /chat message/, c.why);
+      continue;
+    }
+    assert.equal(parseOfferText(c.text).slug, c.chat, c.why);
+    // Signed, sealed in a frame and read back, it is the same message: the action's tag is the fifth.
+    const signed = signChatMessage(message, secret, chain.genesis, null, undefined, pairOffersSlug);
+    assert.deepEqual(decodeChatFrame(encodeChatFrame({ message: signed })).message.message, message, c.why);
+  }
+  assert.ok(replayed >= 12, `${replayed} cards replayed`);
+  const taken = v.cards.find((c) => c.error === null && slugOk(c.chat));
+  // One thing a card asks its owner to sign: no second key, and no version beside a key.
+  const again = pairCard(taken.chat, taken.text);
+  again.actions.push(again.actions[0]);
+  assert.equal(chatMessageBoundsProblem(again, undefined, pairOffersSlug), "bounds:action");
+  const both = pairCard(taken.chat, taken.text);
+  both.actions.push({ label: "Approve", kind: { publish: { manifest: "x" } } });
+  assert.equal(chatMessageBoundsProblem(both, () => taken.chat, pairOffersSlug), "bounds:action");
+  // Any other action stands beside it.
+  const answered = pairCard(taken.chat, taken.text);
+  answered.actions.push({ label: "Thanks", kind: { reply: { text: "Thanks" } } });
+  assert.equal(chatMessageBoundsProblem(answered, undefined, pairOffersSlug), null);
+  // The builder takes the offer's link or its text, and writes the text.
+  for (const given of [PAIR_LINK_PREFIX + taken.text, taken.text]) {
+    const built = new Card().text("A computer asks to be connected.").pair("Review the computer", given);
+    assert.deepEqual(built.actions(() => undefined), [{ label: "Review the computer", kind: { pair: { offer: taken.text } } }]);
+    assert.deepEqual(built.shape().actions, [{ label: "Review the computer", kind: { pair: { offer: taken.text } } }]);
+  }
 });
 
 test("a server finds its key, or refuses to start and says to run grain pair; a key not paired here is taken with a warning", () => {

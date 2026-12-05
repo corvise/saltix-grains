@@ -7,6 +7,7 @@ import {
 import { compareUtf8 } from "./bytes.js";
 import type { FileRef } from "./file.js";
 import type { Manifest } from "./manifest.js";
+import { pairTextOf } from "./pairing.js";
 import { publishTextOf } from "./publish.js";
 
 /** An argument as a handler reads it and a `Run` action takes it: text, choice → string; number → bigint in units of
@@ -213,6 +214,17 @@ export class Card {
   publish(label: string, update: Manifest | string): this {
     if (typeof update === "string") this.items.push({ label, kind: { publish: { manifest: publishTextOf(update) } } });
     else this.items.push({ label, update });
+    return this;
+  }
+  /**
+   * Another computer's pairing offer for the app's owner to confirm (22-grain-chats §4; 24-app-studio §3a, *In the
+   * app's chat*): `offer` is the offer's link (`salt:grain-pair?o=…`) or its text, as that computer's `grain pair`
+   * shows it. Send it to the owner (`ChatServer.offerServerKey` does both): wallets show it to the team only, and
+   * the owner's Saltix draws **Review and connect** in its own words — `label` is for readers that list actions (at
+   * most 32 characters). One a message, and no `publish` beside it. On the Salarium chain only.
+   */
+  pair(label: string, offer: string): this {
+    this.items.push({ label, kind: { pair: { offer: pairTextOf(offer) } } });
     return this;
   }
   /** The actions, `Run` arguments typed by `commandOf` (the spec's commands) and a proposed manifest packed by `pack`

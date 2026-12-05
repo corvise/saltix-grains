@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+- cli, server: **another computer is put before the app's owner in the app's chat — nothing to scan** (Saltix
+  22-grain-chats §4, `Pair`; 24-app-studio §3a, *In the app's chat*; the owner, 2026-12-05: "I have one device: I
+  cannot scan a code from a picture on it. Updates come to us as messages in the chat"). `grain pair --deliver
+  '<link>'`, in the project of a computer already paired with the app, sends the owner a card with the other
+  computer's offer; Saltix 0.4.25 or later draws it as "A computer asks to be connected" with **Review and connect**,
+  the pairing sheet a scan opens. Where it cannot — no key here, the owner's Saltix not introduced to this key yet,
+  the day's messages spent — it says so and gives the link. `ChatServer.offerServerKey(link)` does the same from a
+  program, holding the offer first to what the owner's wallet holds it to (form, network, clock, app, the name's
+  holder, the word under the app's key); `Card.pair`, the `pair` action (tag 4) in the chat's formats, read on the
+  Salarium chain alone (`pairOffersSlug`), `offerText` / `parseOfferText`, `KeyOffered`. `grain pair` now says the
+  three ways an offer reaches its owner, the link on the phone first. `vectors/server-pairing-v3.json`: each offer's
+  `text` and the `cards` that carry one; `vectors/grain-chats-v1.json`: the owner's panel of a `Pair`.
 - cli: **the owner's step is said in words an agent passes on** (`ownerIntroduces`): where the owner's Saltix has not
   reached this computer's key in the app's chat — an account that signs with a PIN or a signing device introduces the
   phone only on its holder's tap —, `grain pair`, `grain publish` beside a code shown in the chat's place, and a

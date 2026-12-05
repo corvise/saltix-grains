@@ -3,23 +3,31 @@
 // it and proposes a version there, as a card — and the one rule of the way a version reaches its owner: the card
 // where the owner's console got it, a code where it did not, neither where no code is large enough. The chain is
 // played and the relay holds the rule of an app's server (`DevRelay.apps`); the whole is lived against real members
-// by Saltix's rehearsal of the SDK.
+// by Saltix's rehearsal of the SDK. And another computer's pairing offer, delivered there by a paired computer's key
+// (`grain pair --deliver`; 22-grain-chats §4, `Pair`).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ed25519 } from "@noble/curves/ed25519";
-import { AppKey, ROLES, accountId, encodeAddress, fromHex, toHex } from "@saltix/grain-server";
+import {
+  AppKey, ROLES, accountId, encodeAddress, fromHex, keyFingerprint, makeOffer, offerCodeText, offerLink, offerText, pairTarget, toHex,
+} from "@saltix/grain-server";
 import { createDevRelay } from "../../../scripts/dev-relay.mjs";
 import { scratch } from "../../../scripts/scratch.mjs";
 import { OWNER, SERVER, chain, serverKey, wallet } from "../../server/test/chat-helpers.mjs";
-import { CONSOLE_FILE, PROPOSED_FILE, SUPERSEDED, keepProposed, openConsole, proposeBy, proposeNext, readProposed } from "../dist/console.js";
+import { CONSOLE_FILE, OFFERED_FILE, PROPOSED_FILE, SUPERSEDED, keepProposed, openConsole, proposeBy, proposeNext, readOffered, readProposed } from "../dist/console.js";
 import { DevLog } from "../dist/devlog.js";
+import { deliver, offerWays } from "../dist/pair.js";
 
 const accountOf = (secret) => toHex(accountId(ed25519.getPublicKey(secret)));
 const serverAddress = encodeAddress("devnet", accountId(ed25519.getPublicKey(SERVER)));
 const key = () => AppKey.of("devnet", chain.genesis, "access", SERVER);
 const noHolds = { load: () => undefined, save: () => {} };
+/** The key that signs the played app's documents, and what the played client says a server key signs for the app
+ *  under it: any thirty-two bytes, the word's rule being the client's own. */
+const APP_KEY = toHex(ed25519.getPublicKey(fromHex("68".repeat(32), 32)));
+const WORD = "ab".repeat(32);
 /** A developer on the app's team: a member, and not the one who approves a version. */
 const DEVELOPER = fromHex("64".repeat(32), 32);
 
@@ -38,12 +46,13 @@ function reached(relay, servers = [serverKey], slowMs = 0) {
         if (!text.startsWith("OFFER:")) throw new Error("no offer");
         return { name: text.slice(6), manifest: { name: { en: "Access" } }, verdict: null, signs: false };
       },
+      serverWord: () => `0x${WORD}`,
       memberProof: (bytes) => ([OWNER, DEVELOPER].some((secret) => bytes.includes(accountOf(secret))) ? { judge: null } : { refused: "signature" }),
     },
     run: (task) => task({
       app: () => answered({
         height: 9, record: { owner, version: 3, issued: "42" }, app: { package: `0x${"cd".repeat(32)}`, size: "1", paid: 31, class: 0 }, today: 1, grace: 7,
-        manifest: { bytes: "0x01", name: { en: "Access" }, icon: null, entry: "chat" }, blobs: [], documents: [],
+        manifest: { bytes: "0x01", name: { en: "Access" }, description: {}, icon: null, entry: "chat", app_key: `0x${APP_KEY}` }, blobs: [], documents: [],
         said: { servers: { keys: servers.map((each) => `0x${each}`), category: 0 }, access: { owner, public: true, members: [{ account: `0x${accountOf(DEVELOPER)}`, roles: ROLES.developer }] }, silent: [] },
       }),
       signer: () => answered({ verdict: "speaks" }),
@@ -265,4 +274,102 @@ test("no console is held where no relay would take the key for the app's server,
   } finally {
     await relay.close();
   }
+});
+
+test("another computer's pairing offer is delivered in the app's chat by a paired computer's key, and where it cannot be the link is said", { timeout: 60_000 }, async () => {
+  // The second computer: its key, its word for the app, and the offer its grain pair shows.
+  const OTHER = fromHex("67".repeat(32), 32);
+  const ownerAddress = encodeAddress("devnet", fromHex(accountOf(OWNER), 20));
+  const offerOf = ({ secret = OTHER, slug = "access", name = "build-server", at = Date.now() - 60_000, nonce = "a1" } = {}) => makeOffer({
+    network: "devnet", genesis: chain.genesis, target: pairTarget("devnet", chain.genesis, slug, ownerAddress), nonce: nonce.repeat(16), name, createdAt: at,
+    word: { key: toHex(ed25519.getPublicKey(secret)), proof: toHex(ed25519.sign(fromHex(WORD, 32), secret)) },
+  });
+  const offer = offerOf();
+  const relay = await createDevRelay();
+  relay.apps.set("access", new Set([serverAddress]));
+  const played = reached(relay);
+  const run = async (dir, given, world = played) => {
+    const lines = [];
+    const status = await deliver({ dir, reached: world, flags: "", offer: given, log: new DevLog(dir, "pair", "test"), out: (line) => lines.push(line) });
+    return { status, said: lines.join("\n") };
+  };
+  // A project that holds no key of an app delivers nothing: the link is for its owner to open.
+  const unpaired = scratch("grain-deliver-none-");
+  const none = await run(unpaired, offerLink(offer));
+  assert.equal(none.status, 1);
+  assert.match(none.said, /holds no key of an app/);
+  assert.ok(none.said.includes(offerLink(offer)), "the link, for the phone that runs Saltix");
+  // What is no offer is said at once, with what the flag takes.
+  await assert.rejects(run(unpaired, "salt:grain-publish?o=AAAA"), /--deliver: .* It takes the link the other computer's grain pair shows/);
+
+  const dir = scratch("grain-deliver-");
+  writeFileSync(join(dir, "app.key"), key().reveal() + "\n", { mode: 0o600 });
+  // Another app's offer, and this computer's own, are not this key's to deliver.
+  const foreign = await run(dir, offerLink(offerOf({ slug: "chess" })));
+  assert.equal(foreign.status, 1);
+  assert.match(foreign.said, /key is @access's, and the offer is @chess's/);
+  const own = await run(dir, offerLink(offerOf({ secret: SERVER })));
+  assert.equal(own.status, 1);
+  assert.match(own.said, /of this computer's own key/);
+
+  // Its owner's Saltix has not reached this computer's key yet: nothing is in the chat, and the link is said.
+  const unheard = await run(dir, offerLink(offer));
+  assert.equal(unheard.status, 1);
+  assert.match(unheard.said, /did not get it in the app's chat: its owner opens @access's chat in Saltix and taps «Introduce this phone»/);
+  assert.ok(unheard.said.includes(offerLink(offer)));
+
+  relay.kick(serverAddress);
+  await new Promise((r) => setTimeout(r, 100));
+  const owner = await wallet(relay, 0x81, serverAddress, [serverKey]);
+  try {
+    await owner.sendHello(owner.hello(OWNER));
+    await until(() => relay.mailboxes.get(serverAddress)?.size === 1, "the hello kept");
+    const cards = () => owner.frames.filter((f) => f.message).map((f) => f.message.message);
+
+    const sent = await run(dir, offerLink(offer));
+    assert.equal(sent.status, 0, sent.said);
+    assert.match(sent.said, new RegExp(`owner has the offer in the app's chat in Saltix: «build-server», key ${keyFingerprint(offer.key)}, code ${offerCodeText(offer)}\\.`));
+    assert.match(sent.said, /tap «Review and connect» \(«Посмотреть и подключить»\), compare the code/);
+    await owner.until(() => cards().length === 1);
+    assert.deepEqual(cards()[0].actions, [{ label: "Review the computer", kind: { pair: { offer: offerText(offer) } } }]);
+    // What was sent is the project's, for the next offer of that key: a renewed offer takes the card's place.
+    assert.ok(existsSync(join(dir, OFFERED_FILE)));
+    assert.deepEqual(readOffered(dir, offer.key).map((card) => card.id), [cards()[0].id]);
+    assert.deepEqual(readOffered(dir, "00".repeat(32)), [], "another key's cards are not this one's to replace");
+    relay.kick(serverAddress);
+    const renewed = offerOf({ nonce: "a2", at: Date.now() - 1_000 });
+    const second = await run(dir, offerText(renewed));
+    assert.equal(second.status, 0, second.said);
+    await owner.until(() => cards().length === 2);
+    assert.equal(cards()[1].replaces, cards()[0].id);
+    assert.deepEqual(cards()[1].actions.map((action) => action.kind), [{ pair: { offer: offerText(renewed) } }]);
+
+    // An offer its owner's Saltix would refuse is not sent; a key the app names already has nothing to confirm.
+    relay.kick(serverAddress);
+    const stale = await run(dir, offerLink(offerOf({ at: Date.now() - 31 * 60_000 })));
+    assert.equal(stale.status, 1);
+    assert.match(stale.said, /not one its owner's Saltix would take: the offer has expired/);
+    relay.kick(serverAddress);
+    const named = await run(dir, offerLink(offer), reached(relay, [serverKey, offer.key]));
+    assert.equal(named.status, 0);
+    assert.match(named.said, new RegExp(`@access names the key ${keyFingerprint(offer.key)} already: that computer is paired`));
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(cards().length, 2, "neither was sent");
+
+    // The steps' log holds names alone: no address, no key, nothing of an offer.
+    const logged = readFileSync(join(dir, ".grain", "log.jsonl"), "utf8");
+    assert.match(logged, /"deliver"/);
+    for (const secret of [owner.address, serverAddress, offer.key, offerText(offer), toHex(SERVER)]) assert.ok(!logged.includes(secret), `the log names ${secret.slice(0, 10)}…`);
+  } finally {
+    owner.client.close();
+    await relay.close();
+  }
+});
+
+test("an offer is said to reach its owner three ways, the one with no second screen first", () => {
+  const ways = offerWays("access", "salt:grain-pair?o=AAAA", " --relay wss://relay.example");
+  assert.equal(ways.length, 3);
+  assert.match(ways[0], /on the phone that runs Saltix: open the link below \(send it as text — a picture of the code cannot be scanned by the phone that shows it\)/);
+  assert.match(ways[1], /from another screen: scan the QR code/);
+  assert.match(ways[2], /from a computer already paired with @access: grain pair --deliver 'salt:grain-pair\?o=AAAA' --relay wss:\/\/relay\.example there puts it in the app's chat/);
 });

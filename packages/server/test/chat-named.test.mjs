@@ -10,8 +10,8 @@ import assert from "node:assert/strict";
 import { ed25519 } from "@noble/curves/ed25519";
 import { Refused } from "@salarium/client";
 import {
-  ChatKeyNotRegistered, ChatServer, ChatSetupError, AppKey, ROLES, accountId, card, chatMessageProblem, consoleSpec, encodeAddress, fromHex,
-  namedChatSpecProblem, setupCannotWork, toHex,
+  ChatKeyNotRegistered, ChatServer, ChatSetupError, AppKey, PairingError, ROLES, accountId, card, chatMessageProblem, consoleSpec, encodeAddress, fromHex,
+  keyFingerprint, makeOffer, namedChatSpecProblem, offerCodeText, offerLink, offerText, pairOffersSlug, pairTarget, setupCannotWork, toHex,
 } from "../dist/index.js";
 import { createDevRelay } from "../../../scripts/dev-relay.mjs";
 import { OWNER, SERVER, chain, ownerKey, serverKey, wallet } from "./chat-helpers.mjs";
@@ -21,6 +21,11 @@ const DEV = fromHex("63".repeat(32), 32);
 const STRANGER = fromHex("66".repeat(32), 32);
 const serverAddress = encodeAddress("devnet", accountId(ed25519.getPublicKey(SERVER)));
 
+/** The key that signs the played app's documents, and what the played client says a server key signs for the app
+ *  under it (`serverWord`): any thirty-two bytes, since the word's rule is the client's own. */
+const APP_KEY = toHex(ed25519.getPublicKey(fromHex("68".repeat(32), 32)));
+const WORD = "ab".repeat(32);
+
 /** What the client's task `app` came to: the name's record, and what the app's documents say. */
 function opened({ servers = [serverKey], members = [{ account: `0x${accountOf(DEV)}`, roles: ROLES.developer }], open = true } = {}) {
   return {
@@ -29,7 +34,7 @@ function opened({ servers = [serverKey], members = [{ account: `0x${accountOf(DE
     app: { package: `0x${"cd".repeat(32)}`, size: "1482", paid: 31, class: 0 },
     today: 1,
     grace: 7,
-    manifest: { bytes: "0x0102", name: { en: "Access" }, icon: null, entry: "chat" },
+    manifest: { bytes: "0x0102", name: { en: "Access" }, description: {}, icon: null, entry: "chat", app_key: `0x${APP_KEY}` },
     blobs: [],
     documents: [],
     said: { servers: { keys: servers.map((key) => `0x${key}`), category: 0 }, access: { owner: `0x${accountOf(OWNER)}`, public: open, members }, silent: [] },
@@ -55,6 +60,11 @@ function reached(relay, { app = () => opened(), known = [OWNER, DEV], judged = [
           const [kind, name] = text.split(":");
           if (kind !== "OFFER") throw new Refused(kind.toLowerCase(), "the played client refuses it");
           return { name, manifest: { name: { en: "Access" } }, verdict: null, signs: false };
+        },
+        // What a server key signs for the app `name` while `appKey` signs its documents.
+        serverWord: (name, appKey) => {
+          assert.deepEqual([name, appKey], ["access", `0x${APP_KEY}`]);
+          return `0x${WORD}`;
         },
         memberProof: (bytes) => {
           asked.proofs++;
@@ -222,6 +232,76 @@ test("a server of an app of the chain serves at its relay, takes its team's hell
     owner.client.close();
     server.close();
     await relay.close();
+  }
+});
+
+test("another computer's pairing offer is put before the owner in the app's chat, held first to what a wallet holds it to", { timeout: 60_000 }, async () => {
+  // The second computer: its key, and its word for the app — its own signature of what the client says.
+  const OTHER = fromHex("67".repeat(32), 32);
+  const wordOf = (secret, message = WORD) => ({ key: toHex(ed25519.getPublicKey(secret)), proof: toHex(ed25519.sign(fromHex(message, 32), secret)) });
+  const ownerAddress = encodeAddress("devnet", fromHex(accountOf(OWNER), 20));
+  const offerOf = ({ secret = OTHER, slug = "access", holder = ownerAddress, genesis = chain.genesis, name = "build-server", at = Date.now() - 60_000, message, nonce = "a1" } = {}) =>
+    makeOffer({ network: "devnet", genesis, word: wordOf(secret, message), target: pairTarget("devnet", genesis, slug, holder), nonce: nonce.repeat(16), name, createdAt: at });
+  const world = await named();
+  const { relay, server, events } = world;
+  const owner = await wallet(relay, 0x81, serverAddress, [serverKey]);
+  const developer = await wallet(relay, 0x82, serverAddress, [serverKey]);
+  try {
+    await owner.sendHello(owner.hello(OWNER));
+    await developer.sendHello(developer.hello(DEV));
+    await owner.until(() => owner.welcomes().length === 1);
+    await developer.until(() => developer.welcomes().length === 1);
+
+    const offer = offerOf();
+    const { cards, ...told } = await server.offerServerKey(offerLink(offer));
+    assert.deepEqual(told, {
+      sent: 1, unreachable: 0, spent: 0, failed: 0, owner: true, code: offerCodeText(offer), fingerprint: keyFingerprint(offer.key), expiresAt: offer.expiresAt,
+    });
+    assert.deepEqual(cards.map((sent) => sent.user), [owner.address], "to the owner alone: naming a key is the owner's");
+    await owner.until(() => unasked(owner).length === 1);
+    const said = unasked(owner)[0];
+    assert.equal(said.message.id, cards[0].id);
+    assert.deepEqual(said.message.actions, [{ label: "Review the computer", kind: { pair: { offer: offerText(offer) } } }]);
+    assert.equal(said.message.blocks[0].text.text, "«build-server» asks to be connected to access. The owner confirms it here.");
+    const check = { chain, ownerKey, servers: [serverKey], spec: consoleSpec("access"), from: serverAddress, now: Date.now() };
+    assert.equal(chatMessageProblem(said, { ...check, offered: pairOffersSlug }), null);
+    assert.equal(chatMessageProblem(said, check), "bounds:action", "a registry's wallet has no such card");
+    const logged = events.find((e) => e.event === "chat_key_offered");
+    assert.deepEqual([logged.level, logged.key, logged.owner, logged.sent], ["info", keyFingerprint(offer.key), true, 1]);
+    assert.ok(!JSON.stringify(logged).includes(offer.key), "the log names a key by its fingerprint alone");
+
+    // The text alone is taken as the link is; a computer with no name is called a computer.
+    const unnamed = offerOf({ name: "", nonce: "a2" });
+    const again = await server.offerServerKey(offerText(unnamed), { replaces: cards });
+    await owner.until(() => unasked(owner).length === 2);
+    assert.equal(unasked(owner)[1].message.replaces, cards[0].id, "a newer offer of the key takes its card's place");
+    assert.equal(unasked(owner)[1].message.blocks[0].text.text, "A computer asks to be connected to access. The owner confirms it here.");
+    assert.equal(again.code, offerCodeText(unnamed));
+
+    // Nothing is sent that its owner's wallet would refuse.
+    const problemOf = async (given) => {
+      try {
+        await server.offerServerKey(given);
+      } catch (e) {
+        return e instanceof PairingError ? e.problem : e;
+      }
+      return null;
+    };
+    assert.equal(await problemOf(offerLink(offerOf({ at: Date.now() - 31 * 60_000 }))), "expired");
+    assert.equal(await problemOf(offerLink(offerOf({ at: Date.now() + 6 * 60_000 }))), "ahead");
+    assert.equal(await problemOf(offerLink(offerOf({ genesis: "6d".repeat(32) }))), "other_network");
+    assert.equal(await problemOf(offerLink(offerOf({ holder: encodeAddress("devnet", fromHex(accountOf(STRANGER), 20)) }))), "other_owner", "the name is another account's than the offer says");
+    assert.equal(await problemOf(offerLink(offerOf({ message: "cd".repeat(32) }))), "proof", "a word for another app's key");
+    assert.equal(await problemOf(`${offerLink(offer)}=`), "malformed");
+    assert.match(String(await problemOf(offerLink(offerOf({ slug: "other" })))), /@other's, not @access's/);
+    assert.match(String(await problemOf(offerLink(offerOf({ secret: SERVER })))), /names the key [0-9a-f]{8} already: nothing to confirm/);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(unasked(owner).length, 2, "none of them was sent");
+    assert.equal(unasked(developer).length, 0, "and a developer was sent none at all");
+  } finally {
+    owner.client.close();
+    developer.client.close();
+    await world.close();
   }
 });
 

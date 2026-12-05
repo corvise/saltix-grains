@@ -13,7 +13,9 @@
 //   the owner is this account; then what the chain says of the name, `judgeSlug`, and the word against the app's key,
 //   `offerWordHolds`), and signs the app's document that names the key (`offerServerKey`): no transaction;
 // - the computer watches the app's documents until one names its key: no frame travels either way. An offer of
-//   version 2 (a registry's) or 1 is read for its version only, to say that it is from an older SDK.
+//   version 2 (a registry's) or 1 is read for its version only, to say that it is from an older SDK;
+// - where the app names a server key already, that key may put another computer's offer before the owner in the
+//   app's chat, as a card (`offerText`; 22-grain-chats §4, `Pair`; `ChatServer.offerServerKey`): nothing to scan.
 //
 // Byte for byte the reference's (the chain's `app::pairing`, vectors/server-pairing-v3.json). **Nothing here is
 // secret, and nothing here signs**: the word is signed where the server key is held, over the message the chain's
@@ -317,24 +319,39 @@ export function decodeOffer(bytes: Uint8Array): PairingOffer {
   return offer;
 }
 
-/** `salt:grain-pair?o=<base64url without padding of its Borsh>`: what the QR code holds. */
-export const offerLink = (offer: PairingOffer): string => PAIR_LINK_PREFIX + toBase64(encodeOffer(offer), true);
+/** The offer's text: the base64url without padding of its Borsh — what its link carries after its prefix, and what a
+ *  card of the app's chat carries (22-grain-chats §4, `Pair`). */
+export const offerText = (offer: PairingOffer): string => toBase64(encodeOffer(offer), true);
+
+/** Read an offer's text: exactly what `offerText` writes — no padding, no spare bits, nothing around it; throws a
+ *  `PairingError`. Its form bounds it: the longest offer is 334 bytes, 446 characters of text. */
+export function parseOfferText(text: string): PairingOffer {
+  let bytes: Uint8Array;
+  try {
+    if (!/^[A-Za-z0-9_-]*$/.test(text)) throw new Error("not base64url without padding");
+    bytes = fromBase64(text, true);
+  } catch {
+    throw new PairingError("malformed");
+  }
+  return decodeOffer(bytes);
+}
+
+/** `salt:grain-pair?o=<its text>`: what the QR code holds. */
+export const offerLink = (offer: PairingOffer): string => PAIR_LINK_PREFIX + offerText(offer);
 
 /** Read a link: exactly the form `offerLink` writes (no padding, no spare bits, no further parameter), white space
  *  around it allowed; throws a `PairingError`. */
 export function parseOfferLink(text: string): PairingOffer {
   const body = text.trim();
   if (!body.startsWith(PAIR_LINK_PREFIX)) throw new PairingError("not_pairing");
-  const encoded = body.slice(PAIR_LINK_PREFIX.length);
-  let bytes: Uint8Array;
-  try {
-    if (!/^[A-Za-z0-9_-]*$/.test(encoded)) throw new Error("not base64url without padding");
-    bytes = fromBase64(encoded, true);
-  } catch {
-    throw new PairingError("malformed");
-  }
-  return decodeOffer(bytes);
+  return parseOfferText(body.slice(PAIR_LINK_PREFIX.length));
 }
+
+/** What a card carries of an offer given as its link or as its text (`Card.pair`): the text. */
+export const pairTextOf = (offer: string): string => {
+  const body = offer.trim();
+  return body.startsWith(PAIR_LINK_PREFIX) ? body.slice(PAIR_LINK_PREFIX.length) : body;
+};
 
 /** The code both screens show: the first 4 bytes of derive_key("Salarium grain pairing code v1", Borsh(offer)) as a
  *  big-endian u32, modulo 1 000 000. Derived from everything in the offer, the key and its word included. */

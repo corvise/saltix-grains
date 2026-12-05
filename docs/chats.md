@@ -464,6 +464,20 @@ server serves a `spec` (`chat.json`: every command free): a user's Saltix asks t
 signs, and the user's requests reach your handlers as on a registry — anyone's in a public app, a member's (with its
 proof) in a private one. A server with no `spec` serves the console alone.
 
+**Another computer, put before the owner in the chat** ([22-grain-chats §4](protocol/grain-chats.md#4-messages-what-the-app-sends),
+`Pair`; [app studio §3a](protocol/app-studio.md#3a-pairing-a-server-by-qr-code)). An app's first key is paired by an
+offer its owner takes — the link opened on the phone that runs Saltix, or the QR code from another screen —; every
+key after it has the chat: `chat.offerServerKey(link)` (the link or the text the other computer's `grain pair`
+shows) sends the owner a card with a `Pair` action, which Saltix 0.4.25 or later draws as "A computer asks to be
+connected" with the computer's name, its key and the code, and **Review and connect** — the pairing sheet a scan
+opens, nothing signed without the owner. It throws (`PairingError`, or why) for an offer the owner's wallet would
+refuse: another network, expired, ahead of the clock, another app's, a name another account holds, a word not under
+the app's key, a key the app names already. It returns what `notifyTeam` says, `owner` (whether the owner's console
+got it), the `cards` sent — pass them as `replaces` with a renewed offer of the key —, the `code`, the key's
+`fingerprint` and when the offer runs out. A project's command does the same with no program: `grain pair --deliver
+'<link>'` in the project of a computer already paired with the app. The log says `chat_key_offered` with the key's
+fingerprint and the counts.
+
 ## The numbers an app reports
 
 With a registered key, the server signs `GrainStats` at most once an hour (`chat.publishStats()`, `chat.reported`):
@@ -483,7 +497,7 @@ request, and forgets it once that is 30 days old; requests are counted by the ho
 (`UsageWindow`, kept by the `ChatStore`).
 
 **Logs** carry names and numbers (`chat_request`, `chat_request_refused`, `chat_request_dropped`,
-`chat_handler_failed`, `chat_budget_spent`, `chat_team_notified`, `chat_update_proposed`, `chat_error_reported`,
+`chat_handler_failed`, `chat_budget_spent`, `chat_team_notified`, `chat_update_proposed`, `chat_key_offered`, `chat_error_reported`,
 `chat_error_folded`, `file_uploaded`…), never keys, secrets, arguments, what users wrote or who is on the team.
 
 ## Files

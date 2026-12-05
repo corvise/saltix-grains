@@ -19,7 +19,7 @@ import {
   type ChainParams, type ChatDocument, type ChatMessage, type ChatRequest, type GrainChatSpec, type SignedChatHello,
   type SignedChatRequest, type SignedChatSpecAsk, type SignedGrainChatSpec, chatCertHolds, chatDocumentOf, chatHelloProblem,
   chatMessageBoundsProblem, chatRequestProblem, chatSpecAskProblem, chatSpecProblem, commandOf, decodeChatFrame, decodeSignedChatSpec, encodeChatFrame, encodeChatSpec, newChatId,
-  signChatMessage, signChatSpecAsServer, signChatWelcome, signedChatSpecProblem,
+  pairOffersSlug, signChatMessage, signChatSpecAsServer, signChatWelcome, signedChatSpecProblem,
 } from "./chat.js";
 import { type Args, Card, argOf } from "./chat-card.js";
 import { lintCard } from "./card-lint.js";
@@ -42,6 +42,10 @@ import {
   type AppHoldsStore, type AppView, ChainView, NamedView, type ProofAsked, RelayGateways, type WalletInterface, nodeInterface, reachedNetwork,
 } from "./network.js";
 import { type GrainNotification, signNotification } from "./notification.js";
+import { namedApp } from "./documents.js";
+import {
+  PairingError, judgeSlug, keyFingerprint, offerCodeText, offerProblem, offerText, offerWordHolds, pairTextOf, parseOfferText,
+} from "./pairing.js";
 import { readPublishText, publishTextOf } from "./publish.js";
 import { PROPOSAL_RETRY_MS, type Proposal, proposalHash, proposalStands, readProposal, writeProposal } from "./proposals.js";
 import { publishText } from "./publish-link.js";
@@ -377,6 +381,17 @@ export interface TeamDelivery {
 /** What `report` did: folded into an earlier report of the same error (sent nothing), or sent as `notifyTeam` says. */
 export interface ReportOutcome extends TeamDelivery {
   folded: boolean;
+}
+
+/** What `offerServerKey` did: as `notifyTeam` says, whether the owner's console got the card — the only one who can
+ *  confirm it —, the cards sent (what a newer offer of the key takes the place of, `replaces`), and what the owner
+ *  is shown of the offer: its code, its key's fingerprint, when it runs out (Unix ms). */
+export interface KeyOffered extends TeamDelivery {
+  owner: boolean;
+  cards: ChatSent[];
+  code: string;
+  fingerprint: string;
+  expiresAt: number;
 }
 
 /** What `proposeUpdate` did: as `notifyTeam` says, the version proposed, and whether the owner's console got it — the
@@ -944,6 +959,12 @@ export class ChatServer {
     return reached === null ? undefined : (payload) => reached.light.publishOfferedByText(payload, this.now()).name;
   }
 
+  /** How a `Pair` action's payload is read where the app is a name of the Salarium chain: a pairing offer's text, by
+   *  its form. Undefined on a registry, whose chat has no such card. */
+  private get offered(): ((payload: string) => string) | undefined {
+    return this.reached === null ? undefined : pairOffersSlug;
+  }
+
   /** The proposal file watched, to unwatch at close. */
   private watching: string | null = null;
   /** One look at the proposal file at a time: a change during a proposal is read after it. */
@@ -1262,7 +1283,7 @@ export class ChatServer {
     const cert = this.certificate;
     if (cert && cert.expires_at <= now) throw new Error("the server key's certificate has expired: issue a new one (grain cert) and pass it to setCert");
     const message = this.message(card, how);
-    const frame = encodeChatFrame({ message: signChatMessage(message, this.secret, this.chain.genesis, cert, this.proposed) });
+    const frame = encodeChatFrame({ message: signChatMessage(message, this.secret, this.chain.genesis, cert, this.proposed, this.offered) });
     if (frame.length > MAX_FRAME_BYTES) throw new RangeError(`the message is ${frame.length} bytes, a frame carries ${MAX_FRAME_BYTES}: send a larger report as a file (upload)`);
     await this.deliver(address, frame);
     return { user: address, id: message.id, answers: how.answers, expiresAt: how.expiresAt };
@@ -1482,6 +1503,52 @@ export class ChatServer {
   }
 
   /**
+   * Put another computer's pairing offer before the app's owner, in the app's console (22-grain-chats §4, `Pair`;
+   * 24-app-studio §3a, *In the app's chat*): a card the owner's Saltix draws in its own words — the server's name,
+   * its key, the code to compare — with **Review and connect**, which opens the pairing sheet a scanned code
+   * opens. Nothing is scanned: this is how a second computer is paired by an owner who reads on the phone that runs
+   * Saltix. `offer` is the offer's link (`salt:grain-pair?o=…`) or its text, as the other computer's `grain pair`
+   * shows it; this server's key speaks for the app already, and the offer's does not until the owner names it.
+   *
+   * The offer is held first to what the owner's wallet holds it to, so that no card is sent that it would refuse:
+   * its form, this network and the clock (a `PairingError`), the app — this chat's —, the name's holder, the word
+   * under the key that signs the app's documents (`proof`); an app that names the key already has nothing to
+   * confirm. It goes to the owner alone, within the team's unasked budget; `owner` says whether the owner's console
+   * got it. `replaces`: the cards of an earlier offer of this key, updated in place. Saltix 0.4.24 and older drop
+   * such a card: there the link is opened or scanned.
+   */
+  async offerServerKey(offer: string, options: { text?: string; label?: string; replaces?: readonly ChatSent[] } = {}): Promise<KeyOffered> {
+    this.running();
+    const reached = this.reached;
+    if (reached === null) throw new Error("a server key is offered in the chat of an app of the Salarium chain: a registry's chat has no such card");
+    const read = parseOfferText(pairTextOf(offer));
+    if (read.slug !== this.slug) throw new TypeError(`the offer is @${read.slug}'s, not @${this.slug}'s: a chat offers its own app's keys only`);
+    const { name: network, genesis } = reachedNetwork(reached);
+    // Its form, the network and the clock; whose the name is follows, of the chain's record.
+    const problem = offerProblem(read, network, genesis, read.owner, this.now());
+    if (problem) throw new PairingError(problem);
+    const app = await namedApp(reached, this.slug);
+    const fingerprint = keyFingerprint(read.key);
+    switch (judgeSlug(read, app.record)) {
+      case "another_account": throw new PairingError("other_owner");
+      case "no_app": throw new Error(`@${this.slug} carries no app the network keeps: nothing to pair with`);
+      case "paired_already": throw new TypeError(`@${this.slug} names the key ${fingerprint} already: nothing to confirm`);
+      case "own": break;
+    }
+    if (app.appKey === null || !offerWordHolds(read, reached.light.serverWord(this.slug, `0x${app.appKey}`))) throw new PairingError("proof");
+    const called = read.name === "" ? "A computer" : `«${read.name}»`;
+    const card = new Card()
+      .text(options.text ?? `${called} asks to be connected to ${this.slug}. The owner confirms it here.`)
+      .pair(options.label ?? "Review the computer", offerText(read));
+    const { delivery, owner, cards } = await this.toTeam(card, ["owner"], options.replaces);
+    this.log(owner ? "info" : "warn", "chat_key_offered", {
+      key: fingerprint, ...delivery, owner,
+      ...(owner ? {} : { hint: "the owner's console did not get it (the owner's wallet has not said hello to this server key yet, or the day's budget is spent): give the owner the offer's link instead" }),
+    });
+    return { ...delivery, owner, cards, code: offerCodeText(read), fingerprint, expiresAt: read.expiresAt };
+  }
+
+  /**
    * What became of a version proposed (12-grains §10, *From the app's console*): each of its `cards` updated in place
    * to `text` with nothing to approve — once the name's record carries the package, that the version is published.
    * A card that cannot be updated — its member's day's budget is spent, its relay is away — is left as it is: its
@@ -1511,7 +1578,7 @@ export class ChatServer {
     if (roles.length === 0 || roles.some((r) => r !== "owner" && r !== "developer" && r !== "viewer")) {
       throw new TypeError(`roles: some of ${["owner", "developer", "viewer"].join(", ")}`);
     }
-    const problem = chatMessageBoundsProblem(this.message(card, UNASKED), this.proposed);
+    const problem = chatMessageBoundsProblem(this.message(card, UNASKED), this.proposed, this.offered);
     if (problem) throw new TypeError(`chat message: ${problem}`);
     // The hellos being taken as this was asked for: their members are reachable, and welcomed, before they are written to.
     await Promise.all([...this.hellos]);

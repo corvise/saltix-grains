@@ -33,7 +33,7 @@ export const DESTRUCTIVE: readonly string[] = [
 ];
 
 /** How an action is drawn: the card's primary (filled), secondary (tinted), danger (red, asks first), a segment of a
- *  choice, the app's own button (`open`, with its icon), or the owner's panel (`publish`, never a button). */
+ *  choice, the app's own button (`open`, with its icon), or the owner's panel (`publish` and `pair`, never a button). */
 export type Emphasis = "primary" | "secondary" | "danger" | "choice" | "app" | "owner";
 
 /** A row of the action bar, by indices into the message's actions. */
@@ -85,7 +85,7 @@ function choicesOf(actions: Action[], rowMax: number): number[] {
 /**
  * The action bar of `actions` on a card whose rows hold at most `rowMax` (`perRow`): each action's emphasis — a
  * destructive `run` is danger, a choice's `run` a choice, the first other `run` the primary, the rest secondary, an
- * `open` the app's, a `publish` the owner's — and the rows, in order: a choice is a row, an `open` is a row, and the
+ * `open` the app's, a `publish` and a `pair` the owner's — and the rows, in order: a choice is a row, an `open` is a row, and the
  * other buttons fill rows, a row taking the next while every label in it (`capacity`) and `rowMax` allow one more.
  */
 export function cardLayout(actions: Action[], rowMax = 3): CardLayout {
@@ -95,7 +95,7 @@ export function cardLayout(actions: Action[], rowMax = 3): CardLayout {
   const emphasis: Emphasis[] = actions.map((a, i) => {
     const k = a.kind;
     if ("open" in k) return "app";
-    if ("publish" in k) return "owner";
+    if ("publish" in k || "pair" in k) return "owner";
     if ("run" in k && isDestructive(k.run.command)) return "danger";
     if ("run" in k && choice[i] !== -1) return "choice";
     if ("run" in k && !primary) {

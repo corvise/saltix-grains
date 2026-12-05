@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  type AppHoldsStore, type AppKey, type ChatSent, ChatServer, type Reached, RelayClient, fileChatStore, reachedNetwork,
+  type AppHoldsStore, type AppKey, type ChatSent, ChatServer, type KeyOffered, type Reached, RelayClient, fileChatStore, reachedNetwork,
 } from "@saltix/grain-server";
 import { type DevLog, GRAIN_DIR, grainDir } from "./devlog.js";
 
@@ -30,6 +30,29 @@ export interface Proposed {
   package: string;
   version: number;
   cards: ChatSent[];
+}
+
+/** The pairing offer last delivered in the console from this project (`grain pair --deliver`): its key, and the cards
+ *  sent — what a newer offer of that key takes the place of. Nothing of a secret: an offer is public. */
+export const OFFERED_FILE = join(GRAIN_DIR, "offered.json");
+
+/** The cards `OFFERED_FILE` holds for the server key `key` (hex), or none: another key's, or a file that does not
+ *  read. */
+export function readOffered(dir: string, key: string): ChatSent[] {
+  try {
+    const kept = JSON.parse(readFileSync(join(dir, OFFERED_FILE), "utf8")) as { key?: unknown; cards?: unknown };
+    if (kept.key !== key || !Array.isArray(kept.cards)) return [];
+    return kept.cards.filter((card): card is ChatSent => typeof card === "object" && card !== null && typeof card.user === "string" && typeof card.id === "string")
+      .map((card) => ({ user: card.user, id: card.id, answers: null, expiresAt: null }));
+  } catch {
+    return [];
+  }
+}
+
+/** Keep the `cards` sent of the offer of `key` for the next delivery of that key's offer. */
+export function keepOffered(dir: string, key: string, cards: readonly ChatSent[]): void {
+  grainDir(dir);
+  writeFileSync(join(dir, OFFERED_FILE), JSON.stringify({ key, cards: cards.map((card) => ({ user: card.user, id: card.id })) }, null, 2) + "\n", { mode: 0o600 });
 }
 
 /** What `PROPOSED_FILE` holds for the app `name`, or null: none, another app's, or a file that does not read. */
@@ -73,6 +96,12 @@ export interface Desk {
   /** Say `words` in the place of each of `cards`, with nothing left to approve there: that its version is published,
    *  or that the proposal is no longer the one to approve. */
   settle(cards: readonly ChatSent[], words: string): Promise<void>;
+  /**
+   * Put another computer's pairing offer (`offer`: its link, or its text) before the owner in the app's chat, in
+   * place of the cards of an earlier offer of its key (`ChatServer.offerServerKey`). The owner's hello is waited for
+   * first, a moment, as before a proposal. Throws where the offer is one its owner's wallet would refuse.
+   */
+  offer(offer: string, replaces: readonly ChatSent[]): Promise<KeyOffered>;
   close(): void;
 }
 
@@ -102,8 +131,8 @@ export async function proposeBy(desk: Desk | null, offer: { text: string; link: 
 }
 
 /** The events of the console's connection and server that the steps' log names: its relay serving or not, a
- *  hello taken or not and why, a version proposed and settled, the server stopped. */
-const CONSOLE_EVENTS = /^(relay_(serving|not_serving|serve_unanswered|failed|lost)|chat_hello_[a-z]+|chat_update_[a-z]+|chat_stopped)$/;
+ *  hello taken or not and why, a version proposed and settled, a server key offered, the server stopped. */
+const CONSOLE_EVENTS = /^(relay_(serving|not_serving|serve_unanswered|failed|lost)|chat_hello_[a-z]+|chat_update_[a-z]+|chat_key_[a-z]+|chat_stopped)$/;
 
 /** What a card says once another proposal, or a code, is what its owner approves. */
 export const SUPERSEDED = "This proposal is no longer the one to approve.";
@@ -200,13 +229,16 @@ export async function openConsole(dir: string, reached: Reached, key: AppKey, ho
     });
   };
   let waited = false;
+  // The owner's hello, where it waits in the mailbox, is handed over once the key serves: a moment for it, once.
+  const heard = async (): Promise<void> => {
+    if (!waited) await owner(HELLO_WAIT_MS);
+    waited = true;
+  };
   return {
     owner,
     async propose(text, replaces) {
       try {
-        // The owner's hello, where it waits in the mailbox, is handed over once the key serves: a moment for it.
-        if (!waited) await owner(HELLO_WAIT_MS);
-        waited = true;
+        await heard();
         const proposed = await server.proposeUpdate(text, { replaces });
         return { owner: proposed.owner, version: proposed.version, cards: proposed.cards ?? [] };
       } catch (e) {
@@ -220,6 +252,10 @@ export async function openConsole(dir: string, reached: Reached, key: AppKey, ho
       } catch {
         log.step("console", "refused", "not_settled");
       }
+    },
+    async offer(offer, replaces) {
+      await heard();
+      return server.offerServerKey(offer, { replaces });
     },
     close() {
       server.close();

@@ -178,7 +178,13 @@ test("the command's fields make the offer with the key's word; the app's documen
   assert.match(shown, new RegExp(`^ {2}server {7}.+ · key ${keyFingerprint(offer.key)} `, "m"));
   assert.match(shown, /^ {2}network {6}devnet 5a5a5a5a5a5a5a5a$/m);
   assert.match(shown, /^ {2}code {9}\d{3} \d{3} /m, "the code to compare");
-  assert.match(shown, /compare the code, confirm\./);
+  assert.match(shown, /the app's owner takes this offer in Saltix, compares the code, confirms\./);
+  // How it reaches its owner's Saltix, the way that needs no second screen first: the link opened on the phone that
+  // runs Saltix (the owner, 2026-12-05: one device cannot scan a picture it shows itself), the code from another
+  // screen, the app's chat from a computer already paired.
+  const ways = ["on the phone that runs Saltix: open the link below", "from another screen: scan the QR code", `grain pair --deliver '${link}'`].map((words) => shown.indexOf(words));
+  assert.ok(ways.every((at) => at > 0) && ways[0] < ways[1] && ways[1] < ways[2], `the three ways, in their order: ${ways}`);
+  assert.ok(shown.indexOf(`  link         ${link}`) > ways[2], "the link itself, as text, under them");
   // Its words, that is: the page's path is the project's own, wherever a run keeps it — a directory named after a
   // relay failed this check once (2026-12-03), and said nothing of the command.
   assert.doesNotMatch(shown.replaceAll(dir, "<project>"), /relay|mailbox|registry/i, "no relay session, and no registry");
@@ -461,7 +467,7 @@ test("the watch: the offer is renewed when it expires and made anew when the app
   clock += PAIR_OFFER_LIFE_MS;
   const second = parseOfferLink(await until("the renewed offer", () => linksIn(lines).find((link) => parseOfferLink(link).nonce !== first.nonce)));
   assert.equal(second.key, first.key);
-  assert.match(lines.join("\n"), /The offer expired with nobody having scanned it: a new one, the same key\./);
+  assert.match(lines.join("\n"), /The offer expired with nobody having taken it: a new one, the same key\./);
   // The owner publishes the app from another device, under another key: the word is of one app key, so a new offer.
   chain.names.get("access").app.key = OTHER_APP_KEY;
   const third = parseOfferLink(await until("the offer for the app's new key", () => linksIn(lines).find((link) => offerWordHolds(parseOfferLink(link), messageOf("access", OTHER_APP_KEY)))));

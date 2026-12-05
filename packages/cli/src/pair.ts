@@ -26,12 +26,12 @@ import type { AppHolds } from "@salarium/client";
 import {
   APP_JSON_FILE, APP_KEY_FILE, AppKey, ID_BYTES, MAX_PAIR_NAME, type NamedApp, type NetworkName, type PairTarget, type PairingOffer, PairingError,
   type Reached, carriedIcon, decodeOffer, encodeAddress, encodeOffer, fileAppHolds, fromHex, handleProblem, judgeSlug, keyFingerprint, makeOffer,
-  namedApp, offerCodeText, offerLink, offerWordHolds, pairTarget, reachedNetwork, refusedChar, registeredKeyStatus, serverWord, targetOwner, toHex,
-  updateAdvice,
+  namedApp, offerCodeText, offerLink, offerWordHolds, pairTarget, pairTextOf, parseOfferText, reachedNetwork, refusedChar, registeredKeyStatus, serverWord,
+  targetOwner, toHex, updateAdvice,
 } from "@saltix/grain-server";
 import { chainWords } from "./reach.js";
 import { UsageError } from "./args.js";
-import { HELLO_WAIT_MS, PAIRED_HELLO_MS, openConsole, ownerIntroduces } from "./console.js";
+import { HELLO_WAIT_MS, PAIRED_HELLO_MS, keepOffered, openConsole, ownerIntroduces, readOffered } from "./console.js";
 import { type DevLog, GRAIN_DIR, grainDir, reasonOf } from "./devlog.js";
 import { ICON_FILE, MANIFEST_FILE, type OwnWord, takeAppWords } from "./project.js";
 import { Waiting, elapsed } from "./wait.js";
@@ -483,14 +483,17 @@ export async function pair(o: PairOptions): Promise<number> {
     writeFileSync(join(dir, PAIR_PAGE_FILE), await pairPage(shown, target));
   };
   const SAID = {
-    first: "Pair this server with Saltix (0.4.18 or later): scan the QR code with the app owner's Saltix (the phone's camera, or My apps → Pair a server), compare the code, confirm.",
-    renewed: "The offer expired with nobody having scanned it: a new one, the same key. Scan it with the app owner's Saltix, compare the code, confirm.",
+    first: "Pair this server with Saltix (0.4.18 or later): the app's owner takes this offer in Saltix, compares the code, confirms.",
+    renewed: "The offer expired with nobody having taken it: a new one, the same key. The app's owner takes it in Saltix, compares the code, confirms.",
     rekeyed: "The key that signs the app's documents changed — its owner published it from another device —, and a server's word is of one such key: " +
-      "a new offer, the same server key. Scan it with the app owner's Saltix, compare the code, confirm.",
+      "a new offer, the same server key. The app's owner takes it in Saltix, compares the code, confirms.",
   } as const;
   const show = async (shown: PairingOffer, why: keyof typeof SAID): Promise<void> => {
     out(await terminalQr(offerLink(shown), o.tty));
     out(SAID[why]);
+    // Three ways an offer reaches its owner's Saltix, the one that needs no second screen first (the owner,
+    // 2026-12-05: "I have one device: I cannot scan a code from a picture on it").
+    for (const line of offerWays(slug, offerLink(shown), o.flags)) out(line);
     out(`  app          @${slug}`);
     out(`  owner        ${target.owner}`);
     out(`  server       ${shown.name === "" ? "(unnamed)" : shown.name} · key ${keyFingerprint(key)} (its secret stays in ${PAIR_KEY_FILE} on this computer)`);
@@ -598,6 +601,115 @@ async function greeted(o: PairOptions, dir: string, key: AppKey, genesis: string
       ? `The app's chat in its owner's Saltix reaches this computer: grain publish proposes each version there, for the owner to approve.`
       : `Its owner's Saltix has not introduced itself to this computer yet: ${ownerIntroduces(key.slug)}. Until then the app sees nobody of its ` +
         "team here, and grain publish shows a code to scan in the chat's place.");
+  } finally {
+    desk.close();
+  }
+}
+
+/**
+ * How an offer reaches its owner's Saltix, as `grain pair` says it under the code — for whoever passes it on, a
+ * coding agent among them:
+ * - **the link**, opened on the phone that runs Saltix: where the owner reads this on that very phone there is no
+ *   second screen to scan from, and a picture of a code is of no use to them — the link is sent as text, to tap;
+ * - **the code**, scanned from another screen (the phone's camera, or My apps → Pair a server);
+ * - **the app's chat**, where a computer already paired with the app puts the offer as a card (`--deliver`): the
+ *   way of every key after an app's first, with nothing for its owner to scan or open.
+ */
+export function offerWays(slug: string, link: string, flags: string): string[] {
+  return [
+    "  how          on the phone that runs Saltix: open the link below (send it as text — a picture of the code cannot be scanned by the phone that shows it)",
+    "               from another screen: scan the QR code (the phone's camera, or My apps → Pair a server)",
+    `               from a computer already paired with @${slug}: grain pair --deliver '${link}'${flags} there puts it in the app's chat in Saltix (0.4.25 or later)`,
+  ];
+}
+
+/** What `grain pair --deliver` takes. */
+export interface DeliverOptions {
+  dir: string;
+  reached: Reached;
+  /** The words that reach the same network in a command the tool suggests (` --relay …`). */
+  flags: string;
+  /** The other computer's offer: its link (`salt:grain-pair?o=…`), or the link's text. */
+  offer: string;
+  log: DevLog;
+  out?: (line: string) => void;
+}
+
+/**
+ * `grain pair --deliver <link>`: another computer's pairing offer put before the app's owner in the app's chat, by
+ * this computer's paired key (22-grain-chats §4, `Pair`; 24-app-studio §3a, *In the app's chat*). The owner's Saltix
+ * shows a card — the computer's name, its key, the code — with Review and connect: nothing is scanned, and no link
+ * is opened. This computer's key is not touched and names nothing: the owner's confirmation does. Its exit status:
+ * 0 once the owner's Saltix has the card, 1 where it could not be put there — and what to do then.
+ */
+export async function deliver(o: DeliverOptions): Promise<number> {
+  const out = o.out ?? ((line: string) => console.log(line));
+  const dir = resolve(o.dir);
+  const { name: network, genesis } = reachedNetwork(o.reached);
+  let offer: PairingOffer;
+  try {
+    offer = parseOfferText(pairTextOf(o.offer));
+  } catch (e) {
+    o.log.step("deliver", "refused", e instanceof PairingError ? e.problem : "offer");
+    throw new UsageError(`--deliver: ${e instanceof Error ? e.message : String(e)}. It takes the link the other computer's grain pair shows (salt:grain-pair?o=…)`);
+  }
+  const link = offerLink(offer);
+  const byLink = `give @${offer.slug}'s owner the link to open on the phone that runs Saltix: ${link}`;
+  const appKeyPath = join(dir, APP_KEY_FILE);
+  if (!existsSync(appKeyPath)) {
+    out(`This project holds no key of an app (no ${APP_KEY_FILE}): an offer is delivered from a computer already paired with @${offer.slug}, in the app's project. ` +
+      `Where there is none — an app's first key —, ${byLink}`);
+    o.log.step("deliver", "refused", "not_paired");
+    return 1;
+  }
+  ownerOnly(appKeyPath);
+  const current = AppKey.parse(readFileSync(appKeyPath, "utf8"));
+  if (!current.isFor(network, genesis) || current.slug !== offer.slug) {
+    out(`This computer's key is @${current.slug}'s, and the offer is @${offer.slug}'s: a key puts before an owner the offers of its own app alone. ` +
+      `Run this in @${offer.slug}'s project on a computer paired with it, or ${byLink}`);
+    o.log.step("deliver", "refused", "another_app");
+    return 1;
+  }
+  if (current.publicKey === offer.key) {
+    out(`The offer is of this computer's own key (${keyFingerprint(offer.key)}), which @${offer.slug} names already: nothing to deliver.`);
+    o.log.step("deliver", "refused", "own_key");
+    return 1;
+  }
+  const desk = await openConsole(dir, o.reached, current, fileAppHolds(join(dir, HOLDS_FILE), genesis), o.log);
+  if (desk === null) {
+    out(`No relay took this computer's key for @${offer.slug}'s server just now, so nothing was put in the app's chat: grain status${o.flags} says where the key stands. ` +
+      `Meanwhile, ${byLink}`);
+    o.log.step("deliver", "refused", "no_console");
+    return 1;
+  }
+  try {
+    const sent = await desk.offer(link, readOffered(dir, offer.key));
+    if (sent.cards.length > 0) keepOffered(dir, offer.key, sent.cards);
+    const called = offer.name === "" ? "a computer" : `«${offer.name}»`;
+    if (!sent.owner) {
+      out(`@${offer.slug}'s owner did not get it in the app's chat: ${sent.spent > 0 ? "the day's messages to the owner are spent" : `${ownerIntroduces(offer.slug)}`}. ` +
+        `Until then, ${byLink}`);
+      o.log.step("deliver", "refused", sent.spent > 0 ? "budget" : "owner_not_reached");
+      return 1;
+    }
+    out(`@${offer.slug}'s owner has the offer in the app's chat in Saltix: ${called}, key ${sent.fingerprint}, code ${sent.code}.`);
+    out("They open the chat, tap «Review and connect» («Посмотреть и подключить»), compare the code with the one that computer shows, and confirm.");
+    out(`The offer is valid until ${new Date(sent.expiresAt).toISOString()}; the other computer's grain pair sees the key named and finishes by itself. ` +
+      "A Saltix older than 0.4.25 shows no such card: there the link is opened.");
+    o.log.step("deliver", "ok");
+    return 0;
+  } catch (e) {
+    if (e instanceof PairingError) {
+      out(`The offer is not one its owner's Saltix would take: ${e.message}.`);
+      o.log.step("deliver", "refused", e.problem);
+      return 1;
+    }
+    if (e instanceof TypeError && /already: nothing to confirm/.test(e.message)) {
+      out(`@${offer.slug} names the key ${keyFingerprint(offer.key)} already: that computer is paired, and nothing is left to confirm.`);
+      o.log.step("deliver", "ok", "paired_already");
+      return 0;
+    }
+    throw e;
   } finally {
     desk.close();
   }

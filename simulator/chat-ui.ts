@@ -11,6 +11,7 @@ import {
   dayToIso, takesValue,
 } from "../packages/server/src/chat";
 import { decodeInvoice } from "../packages/server/src/invoice";
+import { keyFingerprint, offerCodeText, parseOfferText } from "../packages/server/src/pairing";
 import { readPublishText } from "../packages/server/src/publish";
 import type { FileRef } from "../packages/server/src/file";
 
@@ -232,7 +233,18 @@ export function renderCard(m: ChatMessage, mark: string, h: Handlers, tap: TapSt
     }
     return el("div", { className: "block owner", textContent: `App update available: v${version}. The owner approves it in Saltix (Review and approve).` });
   });
-  proposals.forEach((p) => capsule.insertBefore(p, capsule.lastChild));
+  // So is a server key offered for the owner to name: what the owner compares, as Saltix shows it.
+  const offers = m.actions.filter((a) => "pair" in a.kind).map((a) => {
+    let said = "A computer asks to be connected";
+    try {
+      const offer = parseOfferText((a.kind as { pair: { offer: string } }).pair.offer);
+      said = `${offer.name === "" ? "A computer" : `«${offer.name}»`} asks to be connected: key ${keyFingerprint(offer.key)}, code ${offerCodeText(offer)}`;
+    } catch {
+      // The card's bounds were checked before it was shown.
+    }
+    return el("div", { className: "block owner", textContent: `${said}. The owner confirms it in Saltix (Review and connect).` });
+  });
+  [...proposals, ...offers].forEach((p) => capsule.insertBefore(p, capsule.lastChild));
   return el("div", { className: `card${isWide(m) ? " wide" : ""}` }, capsule, ...(rows.length ? [el("div", { className: "bar" }, ...rows)] : []));
 }
 

@@ -320,7 +320,13 @@ What the protocol needs of `grain pair`; the rest is the SDK's ([docs/first-app.
   anywhere and no message from the phone: the app's own word is the answer;
 - it takes itself as paired only for the name and owner it offered;
 - `grain pair --new` makes a new key and a new offer (rotation); `grain status` says `paired`, `waiting`, `unpaired`
-  or what became of a key, from the app's documents.
+  or what became of a key, from the app's documents;
+- it says how the offer reaches its owner, the way that needs no second screen first: **the link**, opened on the
+  phone that runs Saltix (sent as text); the QR code, scanned from another screen; and **the app's chat**, for every
+  key after the first — `grain pair --deliver '<link>'` in the project of a computer the app names already puts the
+  offer before the owner as a card ([grain chats §4](grain-chats.md#4-messages-what-the-app-sends), `Pair`; 2026-12-05),
+  having held it first to what the owner's wallet holds it to. The card's **Review and connect** opens the sheet a
+  scanned offer opens.
 
 ### What a paired key may do, and what a stranger's offer could
 

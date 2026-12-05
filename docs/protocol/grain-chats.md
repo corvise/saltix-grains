@@ -277,6 +277,8 @@ ActionKind = 0 Run     { command: String, args: Vec<(String, Value)> }   a reque
            | 1 Open    { start: String }                                 opens the grain's screen (grains.md §4)
            | 2 Reply   { text: String }                                  sends this text, 1–200 characters
            | 3 Publish { manifest: String }                              a new manifest for the owner to approve (below)
+           | 4 Pair    { offer: String }                                 a server key for the owner to name: a pairing
+                                                                        offer's text, on the Salarium chain only (below)
 
 ServerKey = 0 Certified(InvoiceKeyCert)       the certificate's key
           | 1 Registered([u8; 32])            a key the grain's registry record names
@@ -330,6 +332,15 @@ option's `args`, as a `Run`; the app counts the vote and answers with a message 
   proposed and that the owner approves it. Once the registry holds that version or a higher one, the card says so and
   offers nothing.
 - It counts as any message: unasked, against the budget of 100 a day to each member of the team.
+
+**A server key for the owner to name (`Pair`, 2026-12-05).** A key the app names puts another computer's pairing
+offer before the owner: `offer` is exactly what a pairing link carries after `salt:grain-pair?o=` (`offerText`),
+nothing around it. A wallet takes the message only where the text reads as an offer of form (`parseOfferText`), its
+name the chat's (`slug` otherwise), and the message asks its owner to sign nothing else — no second `Pair`, no
+`Publish` (`bounds:action`); a registry's chat has no such card. The team alone sees it; the owner gets "A computer
+asks to be connected", the computer's name, its key and the code, and **Review and connect**, which opens the
+pairing sheet — what the offer is worth is checked there, as of an offer scanned. One card per key: a renewed offer
+takes its card's place. Saltix 0.4.24 and older drop such a message; there the link is opened.
 
 **Older readers.** An unknown block or action tag fails the frame's Borsh, so a reader that predates it drops the
 whole message and acks its frame. Saltix 0.1.51 and older drop a message with a `Publish`; Saltix 0.1.53 and older one
@@ -412,7 +423,7 @@ lint.
   320 dp puts at most two in a row, narrower than 220 dp one. An `Open` has a row of its own, with the app's icon.
 - **Emphasis.** The first `Run` that is neither destructive nor in a choice is the card's **primary**, filled. A `Run`
   of a destructive command is **danger**, in red, and asks "Send?" first. Every other `Run` and every `Reply` is
-  **secondary**. An `Open` is the app's own button. A `Publish` is the owner's panel, never a button.
+  **secondary**. An `Open` is the app's own button. A `Publish` and a `Pair` are the owner's panel, never a button.
 - **Destructive commands** are named so: the command's name, or its part before the first `_`, is one of `delete`,
   `remove`, `revoke`, `cancel`, `reset`, `wipe`, `erase`, `destroy`, `purge`, `ban`, `block`, `kick`, `reject`,
   `deny`, `disable`, `unsubscribe`, `unpublish`, `leave`. Nothing else marks one.

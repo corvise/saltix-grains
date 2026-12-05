@@ -36,7 +36,7 @@ import * as chatTemplate from "./chat-template.js";
 import { CERT_FILE, CHAT_DOCUMENT_FILE, CHAT_SPEC_FILE, SERVER_KEY_FILE, issueCert, lintChatSpec, readCert, readChatSpec, signedChatDocument } from "./chat.js";
 import { UsageError, helpFor, parse } from "./args.js";
 import { DevLog, endOnSignals, reasonOf } from "./devlog.js";
-import { pair } from "./pair.js";
+import { deliver, pair } from "./pair.js";
 import { DOCTOR_EXIT, chainKeyState, doctor, keyState, projectKind, settled, type KeyState } from "./status.js";
 import {
   type SentRecord, accessDecided, forgetSent, placeholderHosted, recordOf, recordSent,
@@ -225,7 +225,18 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            compares the code and confirms. --name names this server on the
                                            owner's screen (the host name unless told); --new pairs a new key (to
                                            rotate it); --no-wait shows the offer and returns; --timeout stops
-                                           waiting after S seconds (unless told, it waits until the key is named)
+                                           waiting after S seconds (unless told, it waits until the key is named).
+                                           An offer reaches its owner's Saltix by its link, opened on the phone
+                                           that runs Saltix (sent as text: a phone cannot scan a picture it
+                                           shows itself); by its QR code, scanned from another screen; or in
+                                           the app's chat, below
+  grain pair --deliver LINK                in the project of a computer already paired with the app: put another
+                                           computer's offer (the salt:grain-pair?o=… link its grain pair shows)
+                                           before the app's owner in the app's chat, as a card with Review and
+                                           connect (Saltix 0.4.25 or later) — nothing to scan, no link to open;
+                                           the owner compares the code and confirms, and the other computer's
+                                           grain pair finishes by itself. The way of every key after an app's
+                                           first; this computer's own key is not touched
   grain status [--json]                    whether this project's server is paired with its app (paired, waiting,
                                            unpaired, revoked, replaced, unregistered, other_network; a page
                                            alone a key file here publishes: not_needed; one its owner made in
@@ -878,8 +889,13 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       };
       const tty = process.stdout.isTTY === true;
       const cwd = process.cwd();
+      const offered = field("deliver");
+      if (offered !== undefined && ["app", "owner", "genesis", "name", "new", "no-wait", "timeout"].some((name) => flags.has(name))) {
+        throw new UsageError("--deliver <link> stands alone: it puts another computer's offer in the app's chat, and pairs nothing here");
+      }
       const reached = await reachFor(cwd, all("relay"), log);
       try {
+        if (offered !== undefined) return await deliver({ dir: cwd, reached, flags: relayWords(all("relay")), offer: offered, log });
         return await pair({
           dir: cwd, reached, flags: relayWords(all("relay")), log,
           ...(field("app") !== undefined ? { app: field("app")! } : {}),

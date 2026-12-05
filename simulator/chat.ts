@@ -282,7 +282,7 @@ export function setupChat(host: ChatHost): SimChat {
    * form otherwise or on a long press (here, a right click). The control waits for the answer, a minute at most.
    */
   async function tapOn(key: string, kind: ActionKind, card: string, edit: boolean): Promise<void> {
-    if ("open" in kind || "publish" in kind) return;
+    if ("open" in kind || "publish" in kind || "pair" in kind) return;
     let id: string | null;
     if ("reply" in kind) id = await sendRequest("", [], kind.reply.text, card);
     else {
