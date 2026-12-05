@@ -195,6 +195,38 @@ export type KeyForm = {
         more: number;
     };
 }
+/** A pool of the exchange (specs/60-bank.md §3.1), by its two assets in either order — SALT's module or a token —:
+ * shown as `PoolView`, read of the exchange's address's record and the pool's two words. No one key: `keys` refuses
+ * it, as it does the three below. */
+ | {
+    pool: {
+        a: string;
+        b: string;
+    };
+}
+/** A holder's share of a pool: shown as `PoolShareView`, the pool's read and the holder's word. */
+ | {
+    pool_share: {
+        a: string;
+        b: string;
+        holder: string;
+    };
+}
+/** A trade's amounts along `path`, two to four assets none twice, by the exchange's own arithmetic over the pools
+ * proved: shown as `QuoteView`; `amount` in wei or the token's units, what goes in where `exact` is `in`, what
+ * comes out where it is `out`. */
+ | {
+    quote: {
+        path: string[];
+        amount: string;
+        exact: "in" | "out";
+    };
+}
+/** A patron and a token's creator (specs/55-issuers.md §6), by its address: shown as `PatronView`, read of what it
+ * gave at the patrons' record and the tokens it made at the token issuer, with both contracts' records. */
+ | {
+    patron: string;
+}
 /** The chain's clock (specs/50-ordering.md §5.4): the last final block's time and the clock after it, each in
  * milliseconds — a block counts the clock's whole seconds. Read beside an account in the one read, its `bytes` are
  * what a judgment of that account's transaction is given (`Judge.clock`). */
@@ -234,10 +266,66 @@ export interface GuestPassPriceView {
 export interface FundView {
     fund: string;
     address: AddressForms;
+    /** Whether the fund takes gifts (specs/49-kernel.md §11.4): the kernel's word, which the patrons' record asks. */
+    takes_gifts: boolean;
     record: {
         account: AccountView;
         token: unknown;
     } | null;
+}
+/** A pool of the exchange (specs/60-bank.md §3.1) as a read proved it: its id, its assets and its reserves in the
+ * order the read asked them, and its shares outstanding — the locked thousand among them —, each amount in its
+ * asset's units (wei for SALT). */
+export interface PoolRowView {
+    id: Hex;
+    a: AddressForms;
+    b: AddressForms;
+    reserve_a: string;
+    reserve_b: string;
+    shares: string;
+}
+/** A pool's read: `exchange`, the exchange's address where its code stands — `null` where it does not, and then no
+ * pool is read —, and the pool, `null` where the pair has none. */
+export interface PoolView {
+    exchange: Hex | null;
+    pool: PoolRowView | null;
+}
+/** A holder's share of a pool, and what taking it all out would pay of each side, rounded down as the pool rounds. */
+export interface PoolShareView extends PoolView {
+    share: string;
+    out_a: string;
+    out_b: string;
+}
+/** A trade's amounts at each asset of its path, by the exchange's own arithmetic over the pools proved — or `why` the
+ * exchange would refuse it (`no_pool`, `too_little`, `too_much`) —, with each step's pool. A trade sent asks at least
+ * (or at most) what a host allows off these, as prices move between the read and the block. */
+export interface QuoteView {
+    exchange: Hex | null;
+    amounts: string[] | null;
+    why: "no_pool" | "too_little" | "too_much" | null;
+    pools: (PoolRowView | null)[];
+}
+/** A patron and a token's creator (specs/55-issuers.md §6): `given`, in wei, and its `tier` (0 to 4: bronze, silver,
+ * gold, platinum); the next tier and what it `lacks` of it, `null` at platinum; what it lacks of silver, which makes a
+ * token, `null` from silver; the tokens it `created` at the issuer, those its tier `allowed` all time and those
+ * `left`, at `price` wei each; and the contract each call goes to — `record` the patrons' record where its code
+ * stands and the version lists the funds (from protocol version 6), `issuer` the token issuer where its code stands
+ * and the version names it the network's —, `null` where none takes the call. The whole record is `null` under a
+ * protocol version the client does not run. */
+export interface PatronView {
+    given: string;
+    tier: number;
+    next: {
+        tier: number;
+        lacks: string | null;
+    } | null;
+    to_silver: string | null;
+    record: Hex | null;
+    created: number;
+    allowed: number;
+    left: number;
+    price: string;
+    issuer: Hex | null;
 }
 /** SALT's supply (specs/49-kernel.md §11.1, §11.3), each amount in wei: the open day `day` with what it emits,
  * `today`, and what its close credits to which fund, by the kernel's names of them, the payouts' last; `supply`,
@@ -465,6 +553,7 @@ export type Task = {
         name: string;
         holds?: AppHolds;
         kinds?: number[];
+        face?: boolean;
         for_ms?: number;
     };
 } | {
@@ -480,7 +569,69 @@ export type Task = {
         name: string;
         package: Hex;
     };
+} | {
+    past: {
+        address: string;
+        before?: string | null;
+        count?: number;
+        for_ms?: number;
+    };
+} | {
+    pools: {
+        from: number;
+        count: number;
+        holder?: string;
+    };
+} | {
+    positions: {
+        holder: string;
+        from: number;
+        count: number;
+    };
 };
+/** A transaction of an address's past as the task `past` proved it (specs/58-node-interface.md §5.7): every field
+ * the transaction's own, its receipt's or its block's header's — none a node's word. */
+export interface ProvenPast {
+    /** Its block's time, in milliseconds since 1970. */
+    time: number;
+    /** Its block's slot, the second its time since the genesis falls in: a new account's first nonce is the slot of
+     * the block that made it (S1 §6.6). */
+    slot: number;
+    sender: AddressForms;
+    /** The address it called, with what it is the chain's own of; `null` for a creation. */
+    to: (AddressForms & {
+        own: ChainOwn | null;
+    }) | null;
+    /** What it carried, in wei. */
+    value: string;
+    /** Its sender's nonce: the rows an account sent hold every nonce of each of its lives — from the slot of the block
+     * that made it up to its `close` or to the one its record names —, or a list left one out (§5.7, item 5). */
+    nonce: string;
+    data: Hex;
+    /** Its receipt's: 1 applied, 0 failed — and why, as a receipt names it. */
+    status: number;
+    reason: number;
+    reason_name: string | null;
+    /** It is its sender's `close` of the `accounts` module, and applied: the account's life ended with it (S1 §6.6). */
+    closes: boolean;
+    gas_used: string;
+    /** What its gas cost, in wei. */
+    fee: string;
+}
+/** A row of an address's past: its place in the chain, `"height:index"`, its hash, and what proved of it — `null`
+ * where nothing did: the node listed a transaction there, and nothing more is known of it. */
+export interface PastRow {
+    place: string;
+    hash: Hex;
+    proven: ProvenPast | null;
+}
+/** What the task `past` came to: the rows, the newest first; the place to go on below, `null` where the list gave no
+ * row; and whether the list ended at the address's first transactions. */
+export interface AccountPast {
+    rows: PastRow[];
+    next: string | null;
+    first: boolean;
+}
 /** What a host holds of a name's app already (specs/58-node-interface.md §5.7): the manifest's bytes, blobs by their
  * hash — not asked again —, and the documents a task left it of the app before, each its signed bytes
  * (`OpenedApp.documents[].signed`) as it took them: of each kind the task leaves the higher count of the host's and
@@ -672,6 +823,20 @@ export type ZoneReading = {
 } | {
     reading: "below";
 });
+/** A page of the bank's pools (specs/60-bank.md §3.5) as the task `pools` or `positions` proved it: the header its last
+ * read was proven under; the exchange where its code stands, `null` where it does not — and then every list is
+ * empty —; the list's length — the pools', or the holder's places, zero shares among them —; and the page's pools in
+ * the list's order, each with the holder's `share` where the page is of a holder (`null` where it is not). */
+export interface BankPage {
+    height: number;
+    hash: Hex;
+    header: CheckedHeader;
+    exchange: Hex | null;
+    count: number;
+    rows: (PoolRowView & {
+        share: string | null;
+    })[];
+}
 /** Records read by a run: the header they were proven under — named by its height and hash too —, and each key's
  * record. */
 export interface ReadRecords {
@@ -981,6 +1146,127 @@ export type Call = {
         name: string;
         issuer: string;
     };
+}
+/** A leave (specs/52-contracts.md §11.2): `spender` may move up to `amount` of the caller's `asset` — a token, or
+ * SALT at its module —, in the place of any leave it had. */
+ | {
+    approve: {
+        asset: string;
+        spender: string;
+        amount: string;
+    };
+}
+/** A token's own calls (specs/49-kernel.md §8.3): sent; and its authority's — more made up to its cap, the
+ * authority handed on (to nobody, for good, without `to`), its cap lowered, its description named by its hash and
+ * then fixed for good —, and a holding given back. */
+ | {
+    send_token: {
+        token: string;
+        to: string;
+        amount: string;
+    };
+} | {
+    mint_token: {
+        token: string;
+        amount: string;
+    };
+}
+/** What a token holds of its own supply given out by its authority: one to sixty-four payouts. A token's first
+ * supply is made into what the token holds, and reaches its holders so. */
+ | {
+    release_token: {
+        token: string;
+        payouts: {
+            to: string;
+            amount: string;
+        }[];
+    };
+} | {
+    set_token_authority: {
+        token: string;
+        to?: string;
+    };
+} | {
+    lower_token_cap: {
+        token: string;
+        cap: string;
+    };
+} | {
+    set_token_meta: {
+        token: string;
+        meta: Hex;
+    };
+} | {
+    lock_token_meta: {
+        token: string;
+    };
+} | {
+    give_back_token: {
+        token: string;
+        amount: string;
+    };
+}
+/** The exchange's calls (specs/60-bank.md §3.2–§3.4), each before `deadline` on the chain's clock, in seconds.
+ * SALT by the transaction's value is the call's most of it exactly — `want` of its side, `amount_in`, `most_in` —,
+ * and what is not used comes back; a token, or SALT without value, by the caller's leave for the exchange. */
+ | {
+    add_liquidity: {
+        a: string;
+        b: string;
+        want_a: string;
+        want_b: string;
+        least_a: string;
+        least_b: string;
+        to: string;
+        deadline: Integer;
+    };
+} | {
+    remove_liquidity: {
+        a: string;
+        b: string;
+        shares: string;
+        least_a: string;
+        least_b: string;
+        to: string;
+        deadline: Integer;
+    };
+} | {
+    swap_in: {
+        path: string[];
+        amount_in: string;
+        least_out: string;
+        to: string;
+        deadline: Integer;
+    };
+} | {
+    swap_out: {
+        path: string[];
+        amount_out: string;
+        most_in: string;
+        to: string;
+        deadline: Integer;
+    };
+}
+/** A gift through the patrons' record (specs/55-issuers.md §6.2) to a fund that takes gifts — any other is
+ * refused —: the transaction's value is the gift. */
+ | {
+    give: {
+        fund: string;
+    };
+}
+/** A token made at the token issuer (specs/55-issuers.md §6.1): `issuer` is `PatronView.issuer`, any other address
+ * refused; `serial` the caller's choice of its address; its ticker of eight bytes at the most. The transaction's
+ * value pays its price, and what is sent above it comes back. */
+ | {
+    create_token: {
+        issuer: string;
+        serial: number;
+        ticker: string;
+        name: string;
+        decimals: number;
+        initial: Integer;
+        cap: Integer;
+    };
 };
 /** A call as a transaction carries it: the address it is sent to, in both written forms, and its data. */
 export interface CallData extends AddressForms {
@@ -1008,13 +1294,17 @@ export interface Envelope {
     valid_until: number | null;
     data: Hex;
 }
-/** What an app is, as its publisher says it (specs/54-apps.md §4.1): the manifest's fields, with the icon's and the
- * bundle's bytes where the manifest names their hashes. Texts are by language code, `en` among the names. */
-export interface PackageForm {
+/** What an app is shown as (specs/54-apps.md §4.1): its names and descriptions by language code — `en` among the
+ * names —, and its icon. */
+export interface PackageFace {
     name: Record<string, string>;
     description?: Record<string, string>;
-    /** The icon's bytes: an opaque PNG of 512 × 512. */
+    /** The icon's bytes: an opaque PNG of 512 × 512. None: the app has no icon (its monogram). */
     icon?: Hex;
+}
+/** What an app is, as its publisher says it (specs/54-apps.md §4.1): the manifest's fields, with the icon's and the
+ * bundle's bytes where the manifest names their hashes. */
+export interface PackageWhole extends PackageFace {
     /** What runs: a sealed bundle — its ZIP's bytes in the one form the network keeps, the path it opens at, the
      * origins it may reach —, pages of a developer's own HTTPS origins, or a chat alone. */
     entry: {
@@ -1036,6 +1326,14 @@ export interface PackageForm {
     /** The lowest bridge version the app needs; 1 where none is said. */
     min_host?: number;
 }
+/** The next package of an app with another face (specs/58-node-interface.md §10.4): `of`, the manifest of the
+ * package its name carries now, as a read gave it; everything but the face is as `of` says it, and a blob it keeps —
+ * a sealed app's bundle — is named as `of` names it, its bytes the bringer's to bring. */
+export interface PackageNext extends PackageFace {
+    of: Hex;
+}
+/** The form a package is made of: an app whole, or the next package of one with another face. */
+export type PackageForm = PackageWhole | PackageNext;
 /** A package made (`packageOf`): its hash, its manifest's bytes, the bytes a `setApp` declares for it at the least
  * — a decimal number —, its core's bytes, and the core's blobs in the order they are brought, each by the hash its
  * `PUT /_app/<name>/<package>/<hash>` names it by (64 hex digits, no `0x`). */
@@ -1120,12 +1418,14 @@ export interface PublishRecord {
  * server key; `other_key`, the manifest does not carry on the key that signs the app's documents; `next`, the one
  * verdict a wallet signs for. */
 export type PublishVerdict = "no_app" | "another_account" | "published" | "moved" | "unpaired" | "other_key" | "next";
-/** An offer as a wallet takes it (`Light.publishOffered`): the app's name, the package it replaces, the server's key
- * and its fingerprint, its life in Unix ms, and the next package's manifest as every keeper reads it; with a
- * judgement asked, what it is to that wallet and whether it signs — `null` and `false` where none was. */
+/** An offer as a wallet takes it (`Light.publishOffered`): the app's name, the package it replaces and the one it
+ * proposes, the server's key and its fingerprint, its life in Unix ms, and the next package's manifest as every
+ * keeper reads it; with a judgement asked, what it is to that wallet and whether it signs — `null` and `false` where
+ * none was. */
 export interface PublishOffered {
     name: string;
     over: Hex;
+    package: Hex;
     key: Hex;
     fingerprint: string;
     created_at: string;
@@ -1134,6 +1434,12 @@ export interface PublishOffered {
     verdict: PublishVerdict | null;
     signs: boolean;
 }
+/** What a card of an app's console carries, read by its form alone (`Light.publishCard`; specs/22-grain-chats.md
+ * §11): as an offer taken, but with nothing held of what it is worth — its network, the clock, its signature —, its
+ * `manifest` `null` where that is none a keeper reads, and then no verdict either. */
+export type PublishCard = Omit<PublishOffered, "manifest"> & {
+    manifest: ManifestView | null;
+};
 /** A member's proof as the client read it (`Light.memberProof`; specs/24-app-studio.md §2a): the account it is of,
  * its end in Unix ms, and what is left to judge — `null` where the account's own key signed it, else the account and
  * the key as the task `signer` takes them —; or the rule that refuses it, with nothing of the account. */
@@ -1199,6 +1505,26 @@ export declare namespace NodeForms {
         signing_from: number | null;
         members: number[];
         network: Record<string, number>;
+        /**
+         * The chain's history as a full node holds and brings it (specs/51-execution.md §15.6): the height it begins at,
+         * the epoch it is bringing with the height it has reached, why it brings none (`nothing`, `no_peer`,
+         * `no_holder`, `no_room`, `window`, `busy`), the segments of it marked as not read whole, and the bytes its disk
+         * has left. A node's word, for its operator; no field from a node that keeps no history, or of a release before
+         * it.
+         */
+        history?: {
+            from: number | null;
+            bringing: {
+                epoch: number;
+                height: number;
+            } | null;
+            waits: string | null;
+            /** The segments of its history marked as not read whole, which it brings again; none from a release before. */
+            damaged?: number;
+            /** What failed at its last turn, in its release's own words, where one did. */
+            fails: string | null;
+            room: number | null;
+        };
     }
     interface HeaderItem {
         header: Hex;

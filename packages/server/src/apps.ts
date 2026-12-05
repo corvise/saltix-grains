@@ -30,7 +30,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 import {
   Refused, packageOf,
   type AppKeepView, type By, type Call, type Chain, type Fields, type Hex, type Judge, type Module, type NameSaleView, type OpenedApp,
-  type Package, type PackageForm, type PublishVerdict,
+  type Package, type PackageWhole, type PublishVerdict,
 } from "@salarium/client";
 import { toHex } from "./bytes.js";
 import type { Reached } from "./chain.js";
@@ -508,7 +508,7 @@ export function madePackage(module: Module, words: AppWords, parts: { bundle?: U
   made: Package; bytes: Map<string, Uint8Array>;
 } {
   const hex = (bytes: Uint8Array) => `0x${toHex(bytes)}`;
-  let entry: PackageForm["entry"];
+  let entry: PackageWhole["entry"];
   if ("sealed" in words.entry) {
     if (parts.bundle === undefined) throw new TypeError("a sealed app is published with its bundle");
     entry = { sealed: { bundle: hex(parts.bundle), start: words.entry.sealed.start, connect: words.entry.sealed.connect ?? [] } };

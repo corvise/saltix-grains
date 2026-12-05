@@ -14,8 +14,8 @@
  * ```
  */
 export { Chain } from "./chain.js";
-export type { AppOptions, ChainOptions, WaitOptions } from "./chain.js";
-export { Light, addressOf, hexOf, keyOf, packageOf, readAddress } from "./light.js";
+export type { AppOptions, ChainOptions, PastOptions, WaitOptions } from "./chain.js";
+export { Light, addressOf, hexOf, keyOf, packageOf, readAddress, tokenOf } from "./light.js";
 export { Refused, load, wasmUrl } from "./module.js";
 export type { Answer, Module } from "./module.js";
 export { Node, NodeError, REQUEST_MS } from "./node.js";

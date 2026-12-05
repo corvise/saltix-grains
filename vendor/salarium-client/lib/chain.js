@@ -121,6 +121,7 @@ export class Chain {
                 name,
                 ...(options.holds === undefined ? {} : { holds: options.holds }),
                 ...(options.kinds === undefined ? {} : { kinds: options.kinds }),
+                ...(options.face === undefined ? {} : { face: options.face }),
                 ...(options.forMs === undefined ? {} : { for_ms: options.forMs }),
             },
         });
@@ -145,6 +146,30 @@ export class Chain {
      * the relay's word. */
     kept(name, pack) {
         return this.#run({ kept: { name, package: pack } });
+    }
+    /** The transactions `address` sent or was called by before this client knew them, the newest first
+     * (specs/58-node-interface.md §5.7): a full node's list of them is where to look, and each row is shown by its own
+     * proof — or, where nothing proved it, as a row there is and nothing more. A node that keeps no history refuses it
+     * `no_history`: its host asks through another. */
+    past(address, options = {}) {
+        return this.#run({
+            past: {
+                address,
+                ...(options.before === undefined ? {} : { before: options.before }),
+                ...(options.count === undefined ? {} : { count: options.count }),
+                ...(options.forMs === undefined ? {} : { for_ms: options.forMs }),
+            },
+        });
+    }
+    /** A page of the exchange's pools (specs/60-bank.md §3.5) from the list's place `from`, `count` of them and a
+     * hundred at the most, each by its own words proven — with `holder`'s share of each where one is named. */
+    pools(from, count, holder) {
+        return this.#run({ pools: { from, count, ...(holder === undefined ? {} : { holder }) } });
+    }
+    /** A page of the pools `holder` ever had shares in, from its list's place `from`, `count` of its places and a
+     * hundred at the most: those whose share is above zero, each by its own words proven. */
+    positions(holder, from, count) {
+        return this.#run({ positions: { holder, from, count } });
     }
     /** `task` carried to its end: each request to the node it names, each rest waited, each reply given back. */
     async #run(task) {

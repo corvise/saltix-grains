@@ -18,6 +18,11 @@ export function hexOf(bytes) {
 export function addressOf(module, key, prefix) {
     return module.call({ op: "address", key, prefix });
 }
+/** The address a token made for `creator` under its `serial` stands at (specs/49-kernel.md §6.1), in both written
+ * forms of the network of `prefix`: what a token's making names before it is made. */
+export function tokenOf(module, creator, serial, prefix) {
+    return module.call({ op: "token", creator, serial, prefix });
+}
 /** The public key of the account key whose secret is `secret` — zeroized in the module once used — and its account. */
 export function keyOf(module, secret, prefix) {
     return module.call({ op: "key", secret, prefix });
@@ -192,6 +197,17 @@ export class Light {
         return this.#call(judge === undefined ? { op: "publish_offered", text, now } : { op: "publish_offered", text, now, judge });
     }
     /**
+     * What a card of an app's console carries — an offer's `text` —, read by its form alone (22-grain-chats §11): what
+     * a wallet takes the message by, and what the card shows. Nothing of what the offer is worth is held — its
+     * network, the clock, its key's signature: a card is taken, and stays a record, though its offer ran out, and
+     * what it is worth is {@link publishOfferedByText}'s to say before anything is signed. With `judge`, where the
+     * card stands by the name as that wallet's reads left it. {@link Refused} by the rule's name where the text is
+     * no offer's: `malformed`, `version`, `unknown_network`, `key`, `slug`, `manifest`, `life`.
+     */
+    publishCard(text, judge) {
+        return this.#call(judge === undefined ? { op: "publish_card", text } : { op: "publish_card", text, judge });
+    }
+    /**
      * A member's proof held to all a reader holds it to before it reads anything of an account (specs/24-app-studio.md
      * §2a): for the app `app` and the key `key` its account uses in it, alive at `now` (Unix ms), and signed on this
      * network — by the key it names, or as typed data by the key that makes its account. What is left to judge is
@@ -203,6 +219,10 @@ export class Light {
     /** The account of an Ed25519 key, in both written forms of its network. */
     address(key) {
         return addressOf(this.#module, key, this.#status.chain.prefix);
+    }
+    /** The address a token made for `creator` under its `serial` stands at, in both written forms of its network. */
+    token(creator, serial) {
+        return tokenOf(this.#module, creator, serial, this.#status.chain.prefix);
     }
     /** The public key of the account key whose secret is `secret`, and its account in both written forms. */
     key(secret) {

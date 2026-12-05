@@ -14,7 +14,7 @@
  * ```
  */
 export { Chain } from "./chain.js";
-export { Light, addressOf, hexOf, keyOf, packageOf, readAddress } from "./light.js";
+export { Light, addressOf, hexOf, keyOf, packageOf, readAddress, tokenOf } from "./light.js";
 export { Refused, load, wasmUrl } from "./module.js";
 export { Node, NodeError, REQUEST_MS } from "./node.js";
 export { ANSWER_MAX, Relay, base64, fromBase64 } from "./relay.js";

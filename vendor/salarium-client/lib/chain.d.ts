@@ -34,7 +34,7 @@ import { Light } from "./light.js";
 import type { Module } from "./module.js";
 import { Node } from "./node.js";
 import type { Relay } from "./relay.js";
-import type { AccountView, AppHolds, BroughtPackage, CheckedHeader, DeviceKey, Hex, KeepersCount, KeyForm, OpenedApp, Outcome, ReadRecords, Sent, SignerVerdict, Started, ZoneAnswer, ZoneReading } from "./types.js";
+import type { AccountPast, AccountView, AppHolds, BankPage, BroughtPackage, CheckedHeader, DeviceKey, Hex, KeepersCount, KeyForm, OpenedApp, Outcome, ReadRecords, Sent, SignerVerdict, Started, ZoneAnswer, ZoneReading } from "./types.js";
 export interface ChainOptions {
     module: Module;
     /** The node it reads from. */
@@ -64,17 +64,26 @@ export interface WaitOptions {
     forMs?: number;
     agoMs?: number;
 }
-/** What a host holds of an app already, the documents it asks — by their kinds (specs/54-apps.md §6) —, and how long
- * the task may take: `TASK_MS` where it says nothing. */
+/** What a host holds of an app already, the documents it asks — by their kinds (specs/54-apps.md §6) —, whether the
+ * app's face alone (its record, manifest, icon and documents, never its bundle: what a list of apps shows,
+ * 24-app-studio §6b), and how long the task may take: `TASK_MS` where it says nothing. */
 export interface AppOptions {
     holds?: AppHolds;
     kinds?: number[];
+    face?: boolean;
     forMs?: number;
 }
 /** What a bringing brings beside the package's blobs, and for how long: the app's signed documents, each its signed
  * bytes. */
 export interface BringOptions {
     documents?: readonly Hex[];
+    forMs?: number;
+}
+/** Which rows of an address's past, and for how long: below the place `before` — a row's `place`, the newest where
+ * none —, `count` of them, thirty-two at the most and where none is given. */
+export interface PastOptions {
+    before?: string | null;
+    count?: number;
     forMs?: number;
 }
 export declare class Chain {
@@ -131,4 +140,15 @@ export declare class Chain {
     /** How many of the keepers the network gives `pack` hold its core, as the relay it reads through says: one ask,
      * the relay's word. */
     kept(name: string, pack: Hex): Promise<KeepersCount>;
+    /** The transactions `address` sent or was called by before this client knew them, the newest first
+     * (specs/58-node-interface.md §5.7): a full node's list of them is where to look, and each row is shown by its own
+     * proof — or, where nothing proved it, as a row there is and nothing more. A node that keeps no history refuses it
+     * `no_history`: its host asks through another. */
+    past(address: string, options?: PastOptions): Promise<AccountPast>;
+    /** A page of the exchange's pools (specs/60-bank.md §3.5) from the list's place `from`, `count` of them and a
+     * hundred at the most, each by its own words proven — with `holder`'s share of each where one is named. */
+    pools(from: number, count: number, holder?: string): Promise<BankPage>;
+    /** A page of the pools `holder` ever had shares in, from its list's place `from`, `count` of its places and a
+     * hundred at the most: those whose share is above zero, each by its own words proven. */
+    positions(holder: string, from: number, count: number): Promise<BankPage>;
 }

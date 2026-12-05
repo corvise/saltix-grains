@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- vendor: **the chain's client of `25b5d6045`, which knows protocol version 6** (the bank's): a program on the SDK
+  reads a header of the version the test network moves to next, where the client it carried (`38cd9bf15`) refused one
+  it did not know. With it the client's package form is of two kinds, an app whole and the
+  next package of one with another face (`PackageWhole`, `PackageNext`): a sealed, hosted or chat app's package is made
+  as a whole one, its `entry` typed by `PackageWhole`.
 - cli, server: **another computer is put before the app's owner in the app's chat — nothing to scan** (Saltix
   22-grain-chats §4, `Pair`; 24-app-studio §3a, *In the app's chat*; the owner, 2026-12-05: "I have one device: I
   cannot scan a code from a picture on it. Updates come to us as messages in the chat"). `grain pair --deliver
