@@ -150,13 +150,16 @@ export class Chain {
     /** The transactions `address` sent or was called by before this client knew them, the newest first
      * (specs/58-node-interface.md §5.7): a full node's list of them is where to look, and each row is shown by its own
      * proof — or, where nothing proved it, as a row there is and nothing more. A node that keeps no history refuses it
-     * `no_history`: its host asks through another. */
+     * `no_history`: its host asks through another. Asked with `calls`, it says the call of each proposal of a shared
+     * account its rows' steps name, proven of the transaction that made it (specs/62-shared-accounts.md §4.6): what a
+     * proposal that ended did is read here, and nowhere of a row's data. */
     past(address, options = {}) {
         return this.#run({
             past: {
                 address,
                 ...(options.before === undefined ? {} : { before: options.before }),
                 ...(options.count === undefined ? {} : { count: options.count }),
+                ...(options.calls === undefined ? {} : { calls: options.calls }),
                 ...(options.forMs === undefined ? {} : { for_ms: options.forMs }),
             },
         });

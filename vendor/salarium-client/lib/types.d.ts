@@ -747,6 +747,7 @@ export type Task = {
         address: string;
         before?: string | null;
         count?: number;
+        calls?: boolean;
         for_ms?: number;
     };
 } | {
@@ -864,12 +865,23 @@ export interface PastRow {
     hash: Hex;
     proven: ProvenPast | null;
 }
+/** What a proposal of a shared account does, as the past says it (specs/62-shared-accounts.md §4.6): the proposal's
+ * `id` — the hash of the transaction that made it — and its `account`, and its call as that transaction proved it:
+ * where it goes, with what and what data, who sent that transaction and when (milliseconds since 1970), and what it
+ * does, `null` where the release runs no version the call is read under. */
+export interface PastCall extends ProvenCall {
+    id: Hex;
+    account: string;
+}
 /** What the task `past` came to: the rows, the newest first; the place to go on below, `null` where the list gave no
- * row; and whether the list ended at the address's first transactions. */
+ * row; whether the list ended at the address's first transactions; and, only where the calls were asked for, the call
+ * of each proposal the proven rows' steps name whose own transaction was proven, by their ids ascending — a proposal
+ * a step names that is not among them has its steps and no call: nothing proved the transaction that made it. */
 export interface AccountPast {
     rows: PastRow[];
     next: string | null;
     first: boolean;
+    calls?: PastCall[];
 }
 /** What a host holds of a name's app already (specs/58-node-interface.md §5.7): the manifest's bytes, blobs by their
  * hash — not asked again —, and the documents a task left it of the app before, each its signed bytes
@@ -1200,9 +1212,10 @@ export interface SharedWordView extends Tried {
 }
 /** What a proposal's call does, by the kernel's own decoding (specs/62-shared-accounts.md §5.3): SALT paid; a token
  * sent; a leave to spend what the account holds — of SALT where `token` is null, of every unit where `amount` is —;
- * the account's own rules; a name it holds offered — to anyone where `to` is null —; or any other call, by its module
- * (`token` for a token's own, with the token) and the kernel's name of its operation, null where its data selects
- * none. */
+ * the account's own rules, with whom they add and remove — both null in a past's calls: they are counted against the
+ * members of the record a page read, and a past reads none —; a name it holds offered — to anyone where `to` is
+ * null —; or any other call, by its module (`token` for a token's own, with the token) and the kernel's name of its
+ * operation, null where its data selects none. */
 export type CallShown = {
     kind: "payment";
     to: string;
@@ -1223,8 +1236,8 @@ export type CallShown = {
     members: string[];
     threshold: number;
     delay: number;
-    adds: string[];
-    removes: string[];
+    adds: string[] | null;
+    removes: string[] | null;
 } | {
     kind: "name_offer";
     name: string | null;
@@ -1237,6 +1250,16 @@ export type CallShown = {
     token: string | null;
     name: string | null;
 };
+/** A proposal's call as the transaction that made it proved it, on a shared account's page and in a past's calls
+ * alike: where it goes, with what and what data, who sent that transaction and when, and what it does. */
+export interface ProvenCall {
+    to: string;
+    value: string;
+    data: Hex;
+    sender: string;
+    time: number;
+    shown: CallShown | null;
+}
 /** A shared account's page, the task `shared`'s (specs/62-shared-accounts.md §5.3): the header its record was proven
  * under and the chain's clock of that read; where a shared account stands there, its rules, what it holds and each
  * proposal with its call proven of the transaction that made it — `call` null where nothing proved it. */
@@ -1254,14 +1277,7 @@ export interface SharedPage {
             amount: string;
         }[];
         proposals: (ProposalView & {
-            call: {
-                to: string;
-                value: string;
-                data: Hex;
-                sender: string;
-                time: number;
-                shown: CallShown | null;
-            } | null;
+            call: ProvenCall | null;
         })[];
     } | null;
 }

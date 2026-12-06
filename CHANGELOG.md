@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- vendor: **the chain's client of `dbb07b318`, whose past of an address says what each proposal of a shared account
+  did** (62-shared-accounts draft 11, §4.6, §5.3; 58-node-interface draft 65, §5.7): `past(address, { calls: true })`
+  answers `AccountPast.calls` — the call of each proposal the proven rows' steps name (`PastCall`: its id, its
+  account, where it goes, with what, and what it does), proven of the transaction that made it, a proposal that ended
+  among them. Not asked for, `calls` is absent and a past reads as it did. Nothing of the SDK's own changes.
 - vendor: **the chain's client of `b8dd02382`, whose proven rows of an address's past say a shared account's steps**
   (62-shared-accounts draft 8, §4.6; 58-node-interface draft 64): `ProvenPast.shared` — each step its receipt's logs
   tell, by the kernel's own reading (`SharedStep`: created, proposed, approved, rejected, ready, ended with why, set) —,

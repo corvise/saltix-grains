@@ -80,10 +80,12 @@ export interface BringOptions {
     forMs?: number;
 }
 /** Which rows of an address's past, and for how long: below the place `before` — a row's `place`, the newest where
- * none —, `count` of them, thirty-two at the most and where none is given. */
+ * none —, `count` of them, thirty-two at the most and where none is given; and with `calls`, what each proposal of a
+ * shared account the rows' steps name does (`AccountPast.calls`). */
 export interface PastOptions {
     before?: string | null;
     count?: number;
+    calls?: boolean;
     forMs?: number;
 }
 export declare class Chain {
@@ -143,7 +145,9 @@ export declare class Chain {
     /** The transactions `address` sent or was called by before this client knew them, the newest first
      * (specs/58-node-interface.md §5.7): a full node's list of them is where to look, and each row is shown by its own
      * proof — or, where nothing proved it, as a row there is and nothing more. A node that keeps no history refuses it
-     * `no_history`: its host asks through another. */
+     * `no_history`: its host asks through another. Asked with `calls`, it says the call of each proposal of a shared
+     * account its rows' steps name, proven of the transaction that made it (specs/62-shared-accounts.md §4.6): what a
+     * proposal that ended did is read here, and nowhere of a row's data. */
     past(address: string, options?: PastOptions): Promise<AccountPast>;
     /** A page of the exchange's pools (specs/60-bank.md §3.5) from the list's place `from`, `count` of them and a
      * hundred at the most, each by its own words proven — with `holder`'s share of each where one is named —, read under
