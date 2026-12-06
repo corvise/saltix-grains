@@ -179,6 +179,25 @@ export class Chain {
     tops(board, count, after) {
         return this.#run({ tops: { board, count, ...(after === undefined ? {} : { after }) } });
     }
+    /** A shared account's page (specs/62-shared-accounts.md §5.3): its record and the chain's clock proven under a
+     * header of height `provenFrom` at the least where it is given — what a relay's `shared` frame told —, and each
+     * proposal's call proven of the transaction that made it. */
+    shared(account, provenFrom) {
+        return this.#run({ shared: { account, ...(provenFrom === undefined ? {} : { proven_from: provenFrom }) } });
+    }
+    /** Where `member` takes part (specs/62-shared-accounts.md §5.2): a full node's list of its shared accounts after
+     * `after`, `count` at the most, each shown only where a read proves its record lists the member — under a header of
+     * height `provenFrom` at the least where it is given, what a relay's `shared` frame told. */
+    memberships(member, count, after, provenFrom) {
+        return this.#run({
+            memberships: {
+                member,
+                count,
+                ...(after === undefined ? {} : { after }),
+                ...(provenFrom === undefined ? {} : { proven_from: provenFrom }),
+            },
+        });
+    }
     /** A page of the pools `holder` ever had shares in, from its list's place `from`, `count` of its places and a
      * hundred at the most: those whose share is above zero, each by its own words proven — under a header of height
      * `provenFrom` at the least where it is given. */

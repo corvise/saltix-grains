@@ -34,7 +34,7 @@ import { Light } from "./light.js";
 import type { Module } from "./module.js";
 import { Node } from "./node.js";
 import type { Relay } from "./relay.js";
-import type { AccountPast, AccountView, AppHolds, BankPage, BroughtPackage, CheckedHeader, DeviceKey, Hex, KeepersCount, KeyForm, OpenedApp, Outcome, ReadRecords, Sent, SignerVerdict, Started, TopsBoard, TopsPage, ZoneAnswer, ZoneReading } from "./types.js";
+import type { AccountPast, AccountView, AppHolds, BankPage, BroughtPackage, CheckedHeader, DeviceKey, Hex, KeepersCount, KeyForm, Memberships, OpenedApp, Outcome, ReadRecords, Sent, SharedPage, SignerVerdict, Started, TopsBoard, TopsPage, ZoneAnswer, ZoneReading } from "./types.js";
 export interface ChainOptions {
     module: Module;
     /** The node it reads from. */
@@ -152,6 +152,14 @@ export declare class Chain {
     /** A page of a board of the tops (specs/61-tops.md §7): `count` rows after the place `after` — the board's first
      * where none —, the full node's ranking, each row's figure and name proven where one record of the state holds them. */
     tops(board: TopsBoard, count: number, after?: string): Promise<TopsPage>;
+    /** A shared account's page (specs/62-shared-accounts.md §5.3): its record and the chain's clock proven under a
+     * header of height `provenFrom` at the least where it is given — what a relay's `shared` frame told —, and each
+     * proposal's call proven of the transaction that made it. */
+    shared(account: string, provenFrom?: number): Promise<SharedPage>;
+    /** Where `member` takes part (specs/62-shared-accounts.md §5.2): a full node's list of its shared accounts after
+     * `after`, `count` at the most, each shown only where a read proves its record lists the member — under a header of
+     * height `provenFrom` at the least where it is given, what a relay's `shared` frame told. */
+    memberships(member: string, count: number, after?: string, provenFrom?: number): Promise<Memberships>;
     /** A page of the pools `holder` ever had shares in, from its list's place `from`, `count` of its places and a
      * hundred at the most: those whose share is above zero, each by its own words proven — under a header of height
      * `provenFrom` at the least where it is given. */

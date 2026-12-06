@@ -257,6 +257,16 @@ export type KeyForm = {
  | {
     patron: string;
 }
+/** A shared account (specs/62-shared-accounts.md §3.2, §5.3), by its address: shown as `SharedView`, read of its
+ * record and the chain's clock — each proposal with its state on that clock. Its proposals' calls are the task
+ * `shared`'s, which proves each of the transaction that made it. */
+ | {
+    shared: string;
+}
+/** What an address is as a shared account's member (specs/62-shared-accounts.md §4.1): shown as `MemberKindView`. */
+ | {
+    member_kind: string;
+}
 /** A token's liquidity as a wallet counts it (specs/60-bank.md §6): shown as `LiquidityView`, read of its pool with the
  * network's coin and, for each hub of `via` (three at the most), its pool with the hub and the hub's with the coin. */
  | {
@@ -714,6 +724,18 @@ export type Task = {
         count: number;
     };
 } | {
+    shared: {
+        account: string;
+        proven_from?: number;
+    };
+} | {
+    memberships: {
+        member: string;
+        after?: string;
+        count: number;
+        proven_from?: number;
+    };
+} | {
     positions: {
         holder: string;
         from: number;
@@ -1004,6 +1026,119 @@ export interface TopsPage {
     disorder: number | null;
     rows: TopsRowView[];
 }
+/** A proposal's state on the clock of the read that showed it (specs/62-shared-accounts.md §4.3): fewer than the
+ * threshold approved; ready and waiting its delay, in which any member stops it; due, carried out by anyone; or its
+ * time ran out. */
+export type ProposalState = "open" | "waiting" | "due" | "expired";
+/** A shared account's proposal as a read of its record shows it: its id — the hash of the transaction that made it —,
+ * who proposed it, its call's hash, its life, the members who approved, rejected, and whom its call removes, when it
+ * is ready, and its state. */
+export interface ProposalView {
+    id: Hex;
+    by: string | null;
+    expires: number;
+    approvals: string[];
+    rejections: string[];
+    removes: string[];
+    ready: number | null;
+    state: ProposalState;
+}
+/** A shared account's record (specs/62-shared-accounts.md §3.2), the key `shared`'s: its rules, what it holds, its
+ * proposals, the chain's clock of the read. */
+export interface SharedView {
+    members: string[];
+    threshold: number;
+    delay: number;
+    clock: number;
+    balance: string;
+    spendable: string;
+    holdings: {
+        token: string;
+        amount: string;
+    }[];
+    proposals: (ProposalView & {
+        call: Hex;
+    })[];
+}
+/** What an address is as a member (specs/62-shared-accounts.md §4.1), and whether its own calls can approve. */
+export interface MemberKindView {
+    as: "account" | "person" | "shared" | "contract" | "token" | "module" | "fund";
+    approves: boolean;
+}
+/** What a proposal's call does, by the kernel's own decoding (specs/62-shared-accounts.md §5.3). */
+export type CallShown = {
+    kind: "payment";
+    to: string;
+    value: string;
+    memo: Hex;
+} | {
+    kind: "token";
+    token: string;
+    to: string | null;
+    amount: string | null;
+} | {
+    kind: "rules";
+    members: string[];
+    threshold: number;
+    delay: number;
+    adds: string[];
+    removes: string[];
+} | {
+    kind: "operation";
+    module: string;
+    selector: Hex | null;
+};
+/** A shared account's page, the task `shared`'s (specs/62-shared-accounts.md §5.3): the header its record was proven
+ * under and the chain's clock of that read; where a shared account stands there, its rules, what it holds and each
+ * proposal with its call proven of the transaction that made it — `call` null where nothing proved it. */
+export interface SharedPage {
+    header: CheckedHeader;
+    clock: number;
+    account: {
+        members: string[];
+        threshold: number;
+        delay: number;
+        balance: string;
+        spendable: string;
+        holdings: {
+            token: string;
+            amount: string;
+        }[];
+        proposals: (ProposalView & {
+            call_hash: Hex;
+            call: {
+                to: string;
+                value: string;
+                data: Hex;
+                sender: string;
+                time: number;
+                shown: CallShown | null;
+            } | null;
+        })[];
+    } | null;
+}
+/** A shared account an address takes part in, proven of its record (specs/62-shared-accounts.md §5.2): its rules,
+ * what it holds of SALT, and of its proposals on the clock of the read how many wait for this member's word and how
+ * many are ready or due. */
+export interface MembershipRow {
+    account: string;
+    members: string[];
+    threshold: number;
+    delay: number;
+    balance: string;
+    waiting: number;
+    ready: number;
+}
+/** Where an address takes part, the task `memberships`'s: a full node's list, each account proven to list the member;
+ * `next`, the last account the node listed, where the list goes on; `unproven`, how many it listed that no read
+ * proved. */
+export interface Memberships {
+    header: CheckedHeader | null;
+    clock: number;
+    rows: MembershipRow[];
+    next: string | null;
+    unproven: number;
+}
 export interface BankPage {
     height: number;
     hash: Hex;
@@ -1290,6 +1425,51 @@ export type Call = {
  | {
     fund_app: {
         name: string;
+    };
+}
+/** From protocol version 7 (specs/62-shared-accounts.md §4): a shared account made at the caller's and `serial`'s
+ * address — its members in any order and either written form, written ascending —, the transaction's value its
+ * first SALT; a member's proposal, approval of the call it was shown (`call`, its hash), no or stop; anyone's
+ * carrying out of a due proposal; and the account's own rules, the data of a proposal to the `accounts` module. */
+ | {
+    create_shared: {
+        members: string[];
+        threshold: number;
+        delay: Integer;
+        serial: number;
+    };
+} | {
+    propose_shared: {
+        account: string;
+        to: string;
+        value: string;
+        data?: Hex;
+        expires: Integer;
+    };
+} | {
+    approve_shared: {
+        account: string;
+        id: Hex;
+        call: Hex;
+    };
+} | {
+    reject_shared: {
+        account: string;
+        id: Hex;
+    };
+} | {
+    execute_shared: {
+        account: string;
+        id: Hex;
+        to: string;
+        value: string;
+        data?: Hex;
+    };
+} | {
+    set_shared: {
+        members: string[];
+        threshold: number;
+        delay: Integer;
     };
 } | {
     clear_app: {
