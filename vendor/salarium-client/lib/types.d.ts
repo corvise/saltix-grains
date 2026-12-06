@@ -267,6 +267,45 @@ export type KeyForm = {
  | {
     member_kind: string;
 }
+/** A shared account's making judged before it is signed (specs/62-shared-accounts.md §3.1, §5.3): shown as
+ * `SharedMakingView`, the kernel's own `createShared` run over the maker's record, the address's and each member's,
+ * kept nowhere. */
+ | {
+    shared_making: {
+        maker: string;
+        serial: number;
+        members: string[];
+        threshold: number;
+        delay: Integer;
+        value: string;
+    };
+}
+/** A call proposed for a shared account judged before it is signed (specs/62-shared-accounts.md §5.3): shown as
+ * `SharedCallView`, as the member's proposal of it and as the account's call made now; `beside` names the records
+ * the call reads beyond `to` — a token's recipient —, which only say where to look. */
+ | {
+    shared_call: {
+        account: string;
+        member: string;
+        to: string;
+        value: string;
+        data?: Hex;
+        expires: Integer;
+        beside?: string[];
+    };
+}
+/** A word on a shared account's proposal judged before it is signed (specs/62-shared-accounts.md §5.3): shown as
+ * `SharedWordView`. `word` is the data of an `approve_shared`, a `reject_shared` or an `execute_shared` of the
+ * account, as `call` makes it and as the transaction will carry it; `by` sends it; `beside` names the records a
+ * call carried out reads — its `to`, a token's recipient. */
+ | {
+    shared_word: {
+        account: string;
+        by: string;
+        word: Hex;
+        beside?: string[];
+    };
+}
 /** A token's liquidity as a wallet counts it (specs/60-bank.md §6): shown as `LiquidityView`, read of its pool with the
  * network's coin and, for each hub of `via` (three at the most), its pool with the hub and the hub's with the coin. */
  | {
@@ -733,6 +772,7 @@ export type Task = {
         member: string;
         after?: string;
         count: number;
+        known?: string[];
         proven_from?: number;
     };
 } | {
@@ -1032,16 +1072,19 @@ export interface TopsPage {
 export type ProposalState = "open" | "waiting" | "due" | "expired";
 /** A shared account's proposal as a read of its record shows it: its id — the hash of the transaction that made it —,
  * who proposed it, its call's hash, its life, the members who approved, rejected, and whom its call removes, when it
- * is ready, and its state. */
+ * is ready, its state, and `noes_short`: how many more no's of the members its call removes stop it while its delay
+ * runs — any other member stops it alone. */
 export interface ProposalView {
     id: Hex;
     by: string | null;
+    call_hash: Hex;
     expires: number;
     approvals: string[];
     rejections: string[];
     removes: string[];
     ready: number | null;
     state: ProposalState;
+    noes_short: number;
 }
 /** A shared account's record (specs/62-shared-accounts.md §3.2), the key `shared`'s: its rules, what it holds, its
  * proposals, the chain's clock of the read. */
@@ -1056,16 +1099,65 @@ export interface SharedView {
         token: string;
         amount: string;
     }[];
-    proposals: (ProposalView & {
-        call: Hex;
-    })[];
+    proposals: ProposalView[];
 }
 /** What an address is as a member (specs/62-shared-accounts.md §4.1), and whether its own calls can approve. */
 export interface MemberKindView {
     as: "account" | "person" | "shared" | "contract" | "token" | "module" | "fund";
     approves: boolean;
 }
-/** What a proposal's call does, by the kernel's own decoding (specs/62-shared-accounts.md §5.3). */
+/** What a run of the kernel's said of a call tried before it is signed (specs/62-shared-accounts.md §5.3): the name of
+ * the failure it meets, null where it applies — and `judged` false where it read a record the read did not prove,
+ * which says nothing of it. */
+export interface Tried {
+    judged: boolean;
+    fails: string | null;
+}
+/** A shared account's making judged (specs/62-shared-accounts.md §3.1, §5.3), the key `shared_making`'s: its address,
+ * what the kernel's own run of it met, the least first SALT its steps lock (wei), each member in the order asked, and
+ * the version's bounds and deposits (wei). */
+export interface SharedMakingView extends Tried {
+    address: {
+        address: string;
+        hex: string;
+    };
+    least: string;
+    members: (MemberKindView & {
+        address: string;
+    })[];
+    rules: {
+        members_most: number;
+        delay_least: number;
+        delay_most: number;
+        life_most: number;
+        proposals_each: number;
+        account_deposit: string;
+        member_deposit: string;
+        proposal_deposit: string;
+    };
+}
+/** A call proposed for a shared account judged (specs/62-shared-accounts.md §5.3), the key `shared_call`'s: as the
+ * member's proposal, as the account's call made now, and the latest a proposal of it may expire at — null where no
+ * shared account stands. */
+export interface SharedCallView {
+    proposal: Tried;
+    call: Tried;
+    expires_most: number | null;
+}
+/** Why a proposal ends (specs/62-shared-accounts.md §4.6), by the kernel's names. */
+export type ProposalEnd = "carried_out" | "withdrawn" | "rejected" | "stopped" | "expired" | "rules_changed";
+/** A word on a proposal judged (specs/62-shared-accounts.md §5.3), the key `shared_word`'s: what the kernel's own run
+ * of it met, and what it would do, read of the logs that run writes — `ends`, why the proposal ends by it, null where
+ * it stays; `ready`, the chain's clock from which its call may be carried out, where this approval makes it ready. */
+export interface SharedWordView extends Tried {
+    ends: ProposalEnd | null;
+    ready: number | null;
+}
+/** What a proposal's call does, by the kernel's own decoding (specs/62-shared-accounts.md §5.3): SALT paid; a token
+ * sent; a leave to spend what the account holds — of SALT where `token` is null, of every unit where `amount` is —;
+ * the account's own rules; a name it holds offered — to anyone where `to` is null —; or any other call, by its module
+ * (`token` for a token's own, with the token) and the kernel's name of its operation, null where its data selects
+ * none. */
 export type CallShown = {
     kind: "payment";
     to: string;
@@ -1074,7 +1166,12 @@ export type CallShown = {
 } | {
     kind: "token";
     token: string;
-    to: string | null;
+    to: string;
+    amount: string;
+} | {
+    kind: "leave";
+    token: string | null;
+    spender: string;
     amount: string | null;
 } | {
     kind: "rules";
@@ -1084,9 +1181,16 @@ export type CallShown = {
     adds: string[];
     removes: string[];
 } | {
+    kind: "name_offer";
+    name: string | null;
+    price: string;
+    to: string | null;
+    until: number;
+} | {
     kind: "operation";
     module: string;
-    selector: Hex | null;
+    token: string | null;
+    name: string | null;
 };
 /** A shared account's page, the task `shared`'s (specs/62-shared-accounts.md §5.3): the header its record was proven
  * under and the chain's clock of that read; where a shared account stands there, its rules, what it holds and each
@@ -1105,7 +1209,6 @@ export interface SharedPage {
             amount: string;
         }[];
         proposals: (ProposalView & {
-            call_hash: Hex;
             call: {
                 to: string;
                 value: string;
@@ -1129,13 +1232,15 @@ export interface MembershipRow {
     waiting: number;
     ready: number;
 }
-/** Where an address takes part, the task `memberships`'s: a full node's list, each account proven to list the member;
- * `next`, the last account the node listed, where the list goes on; `unproven`, how many it listed that no read
- * proved. */
+/** Where an address takes part, the task `memberships`'s, a page of it: the accounts a full node listed and those the
+ * host named as known, each proven to list the member, ascending; `left`, the known ones a read proved to list it no
+ * more; `next`, the last account the node listed, where the list goes on; `unproven`, how many the node listed,
+ * unknown to the host, that no read proved. */
 export interface Memberships {
     header: CheckedHeader | null;
     clock: number;
     rows: MembershipRow[];
+    left: string[];
     next: string | null;
     unproven: number;
 }

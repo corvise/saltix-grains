@@ -156,10 +156,12 @@ export declare class Chain {
      * header of height `provenFrom` at the least where it is given — what a relay's `shared` frame told —, and each
      * proposal's call proven of the transaction that made it. */
     shared(account: string, provenFrom?: number): Promise<SharedPage>;
-    /** Where `member` takes part (specs/62-shared-accounts.md §5.2): a full node's list of its shared accounts after
-     * `after`, `count` at the most, each shown only where a read proves its record lists the member — under a header of
-     * height `provenFrom` at the least where it is given, what a relay's `shared` frame told. */
-    memberships(member: string, count: number, after?: string, provenFrom?: number): Promise<Memberships>;
+    /** Where `member` takes part (specs/62-shared-accounts.md §5.2), a page of it: a full node's list of its shared
+     * accounts after `after`, `count` at the most, and the accounts of `known` within the page — those this host has
+     * seen it take part in, 128 at the most, read whatever the node lists: **a node's list is only where to look** —,
+     * each shown only where a read proves its record lists the member — under a header of height `provenFrom` at the
+     * least where it is given, what a relay's `shared` frame told. Pages are asked in turn with the same `known`. */
+    memberships(member: string, count: number, after?: string, provenFrom?: number, known?: string[]): Promise<Memberships>;
     /** A page of the pools `holder` ever had shares in, from its list's place `from`, `count` of its places and a
      * hundred at the most: those whose share is above zero, each by its own words proven — under a header of height
      * `provenFrom` at the least where it is given. */
