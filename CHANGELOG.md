@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- vendor: **the chain's client of `c864a9289`, whose funds say which are the network's accounts** (58-node-interface
+  draft 55, §5.10; 60-bank §5.1): the reading `funds` gives each entry's `network_account` beside `takes_gifts` — the
+  ordering account and the payouts account, which a list of the funds a person gives to leaves to the network's page.
+  Nothing of the SDK's own changes.
 - vendor: **the chain's client of `50b905cfd`, which reads the bank** (60-bank §3.5; 58-node-interface draft 54): the
   route a wallet trades by (`route`), a liquidity and a removal quoted by the exchange's own arithmetic (`join`,
   `pool_share` with `shares` and `tolerance`), the chain's own accounts (`own`), and the bank's pages read from a

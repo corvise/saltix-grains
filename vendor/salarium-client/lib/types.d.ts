@@ -298,6 +298,9 @@ export interface FundView {
     address: AddressForms;
     /** Whether the fund takes gifts (specs/49-kernel.md §11.4): the kernel's word, which the patrons' record asks. */
     takes_gifts: boolean;
+    /** Whether it is one of the network's accounts rather than a fund — the ordering account, the payouts account
+     *  (specs/60-bank.md §5.1) —: a wallet's list of the funds leaves it to the network's page. */
+    network_account: boolean;
     record: {
         account: AccountView;
         token: unknown;
