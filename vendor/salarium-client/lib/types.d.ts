@@ -708,6 +708,12 @@ export type Task = {
         proven_from?: number;
     };
 } | {
+    tops: {
+        board: TopsBoard;
+        after?: string;
+        count: number;
+    };
+} | {
     positions: {
         holder: string;
         from: number;
@@ -953,6 +959,51 @@ export type ZoneReading = {
  * read was proven under; the exchange where its code stands, `null` where it does not — and then every list is
  * empty —; the list's length — the pools', or the holder's places, zero shares among them —; and the page's pools in
  * the list's order, each with the holder's `share` where the page is of a holder (`null` where it is not). */
+/** The boards of the tops (specs/61-tops.md §3). */
+export type TopsBoard = "salt" | "patrons" | "names" | "earnings" | "earnings_30d";
+/** What a figure or a name on a board is (specs/61-tops.md §7): `chain` where a read proved it, `node` where it is the
+ * node's word, `otherwise` where a read proved it otherwise than the node said. */
+export type TopsProof = "chain" | "node" | "otherwise";
+/** A row of a page of the tops: its place on the board as the node keeps it, its rank and its rank at the day's mark
+ * (the node's word), its `value` — the proven one where proven, the node's then in `said` — and its proof; its `name`
+ * (none where a read proved it not the row's) and its proof; and whose it is — an account, or a license with its
+ * holder and what the network paid it, in wei. */
+export interface TopsRowView {
+    place: string;
+    rank: number | null;
+    was: number | null;
+    value: string;
+    proof: TopsProof;
+    said: string | null;
+    /** A patron's tier at `value` by the patrons' record's rule (0 below bronze, 1 to 4); `null` on another board. */
+    tier: number | null;
+    name: string | null;
+    named: TopsProof;
+    address: AddressForms | null;
+    license: number | null;
+    holder: AddressForms | null;
+    credits: number | null;
+    ordering: string | null;
+    service: string | null;
+    keeping: string | null;
+}
+/** A page of a board of the tops (specs/61-tops.md §7): the full node's ranking with each row's figure and name proven
+ * where one record of the state holds them, under `header`; the board's totals and its day's mark, the node's word;
+ * `disorder`, the place of the first row whose proven value rises above the one before it. */
+export interface TopsPage {
+    board: TopsBoard;
+    indexed: number | null;
+    from: number | null;
+    total: number;
+    sum: string;
+    marked: {
+        day: number;
+        height: number;
+    } | null;
+    header: CheckedHeader | null;
+    disorder: number | null;
+    rows: TopsRowView[];
+}
 export interface BankPage {
     height: number;
     hash: Hex;

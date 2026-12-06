@@ -174,6 +174,11 @@ export class Chain {
             },
         });
     }
+    /** A page of a board of the tops (specs/61-tops.md §7): `count` rows after the place `after` — the board's first
+     * where none —, the full node's ranking, each row's figure and name proven where one record of the state holds them. */
+    tops(board, count, after) {
+        return this.#run({ tops: { board, count, ...(after === undefined ? {} : { after }) } });
+    }
     /** A page of the pools `holder` ever had shares in, from its list's place `from`, `count` of its places and a
      * hundred at the most: those whose share is above zero, each by its own words proven — under a header of height
      * `provenFrom` at the least where it is given. */
