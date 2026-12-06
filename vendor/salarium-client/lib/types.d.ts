@@ -257,6 +257,16 @@ export type KeyForm = {
  | {
     patron: string;
 }
+/** A token's own call by `caller` (specs/49-kernel.md §8.3) — `send_token`, `mint_token`, `release_token`,
+ * `set_token_authority`, `lower_token_cap`, `set_token_meta`, `lock_token_meta` or `give_back_token`, as `Call`
+ * writes it —: shown as `TokenCallView`, read of the token's address's record and the caller's, judged by the
+ * kernel's own rules of a token before the call is signed. Any other call is refused. */
+ | {
+    token_call: {
+        caller: string;
+        call: Call;
+    };
+}
 /** The chain's clock (specs/50-ordering.md §5.4): the last final block's time and the clock after it, each in
  * milliseconds — a block counts the clock's whole seconds. Read beside an account in the one read, its `bytes` are
  * what a judgment of that account's transaction is given (`Judge.clock`). */
@@ -406,6 +416,16 @@ export interface PatronView {
     left: number;
     price: string;
     issuer: Hex | null;
+}
+/** A token's own call as the kernel's rules of a token take it now (specs/49-kernel.md §8.3), over the token's record
+ * and its caller's: whether a token `stands` at the call's address, and `fails`, the kernel's name of the failure its
+ * rules give before anything is written — `amount`, `cap`, `not_caller`, `recipient`, `meta_locked`,
+ * `no_authority` —, `null` where none, or where no token stands. What the call then writes may still fail on what it
+ * reads beyond the two: a recipient's new holding's deposit, the account it makes. The whole record is `null` under
+ * a protocol version the client does not run. */
+export interface TokenCallView {
+    stands: boolean;
+    fails: string | null;
 }
 /** SALT's supply (specs/49-kernel.md §11.1, §11.3), each amount in wei: the open day `day` with what it emits,
  * `today`, and what its close credits to which fund, by the kernel's names of them, the payouts' last; `supply`,
