@@ -784,7 +784,8 @@ export type Task = {
     };
 };
 /** A transaction of an address's past as the task `past` proved it (specs/58-node-interface.md §5.7): every field
- * the transaction's own, its receipt's or its block's header's — none a node's word. */
+ * the transaction's own, its receipt's or its block's header's — none a node's word. A row is the address's where the
+ * address sent it, was called by it, or is a shared account a step of which its logs tell. */
 export interface ProvenPast {
     /** Its block's time, in milliseconds since 1970. */
     time: number;
@@ -811,7 +812,51 @@ export interface ProvenPast {
     gas_used: string;
     /** What its gas cost, in wei. */
     fee: string;
+    /** The steps of shared accounts its receipt's logs tell, in the logs' order, by the kernel's own reading of them
+     * (specs/62-shared-accounts.md §4.6): none of a transaction that is no word on a shared account, or that failed. */
+    shared: SharedStep[];
 }
+/** Why a proposal of a shared account ended, by the kernel's name (specs/62-shared-accounts.md §4.6). */
+export type SharedEnd = "carried_out" | "withdrawn" | "rejected" | "stopped" | "expired" | "rules_changed";
+/** A step of a shared account as a transaction's log tells it (specs/62-shared-accounts.md §4.6): the `account` it is
+ * of, and its own words — a proposal `id` is the hash of the transaction that made it; `call` is the hash of the call
+ * it holds; `at` and `expires` are the chain's clock, seconds; `delay` is seconds. */
+export type SharedStep = {
+    account: string;
+} & ({
+    step: "created";
+    maker: string;
+    threshold: number;
+    delay: number;
+    members: string[];
+} | {
+    step: "proposed";
+    id: Hex;
+    by: string;
+    call: Hex;
+    expires: number;
+} | {
+    step: "approved";
+    id: Hex;
+    by: string;
+} | {
+    step: "rejected";
+    id: Hex;
+    by: string;
+} | {
+    step: "ready";
+    id: Hex;
+    at: number;
+} | {
+    step: "ended";
+    id: Hex;
+    why: SharedEnd;
+} | {
+    step: "set";
+    threshold: number;
+    delay: number;
+    members: string[];
+});
 /** A row of an address's past: its place in the chain, `"height:index"`, its hash, and what proved of it — `null`
  * where nothing did: the node listed a transaction there, and nothing more is known of it. */
 export interface PastRow {

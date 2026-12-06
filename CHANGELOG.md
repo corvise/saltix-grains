@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- vendor: **the chain's client of `b8dd02382`, whose proven rows of an address's past say a shared account's steps**
+  (62-shared-accounts draft 8, §4.6; 58-node-interface draft 64): `ProvenPast.shared` — each step its receipt's logs
+  tell, by the kernel's own reading (`SharedStep`: created, proposed, approved, rejected, ready, ended with why, set) —,
+  and a row is an address's too where it is a shared account a step of which the logs tell. Nothing of the SDK's own
+  changes.
 - vendor: **the chain's client of `c864a9289`, whose funds say which are the network's accounts** (58-node-interface
   draft 55, §5.10; 60-bank §5.1): the reading `funds` gives each entry's `network_account` beside `takes_gifts` — the
   ordering account and the payouts account, which a list of the funds a person gives to leaves to the network's page.
