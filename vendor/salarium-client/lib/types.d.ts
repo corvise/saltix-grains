@@ -257,6 +257,14 @@ export type KeyForm = {
  | {
     patron: string;
 }
+/** A token's liquidity as a wallet counts it (specs/60-bank.md §6): shown as `LiquidityView`, read of its pool with the
+ * network's coin and, for each hub of `via` (three at the most), its pool with the hub and the hub's with the coin. */
+ | {
+    liquidity: {
+        token: string;
+        via?: string[];
+    };
+}
 /** A token's own call by `caller` (specs/49-kernel.md §8.3) — `send_token`, `mint_token`, `release_token`,
  * `set_token_authority`, `lower_token_cap`, `set_token_meta`, `lock_token_meta` or `give_back_token`, as `Call`
  * writes it —: shown as `TokenCallView`, read of the token's address's record and the caller's, judged by the
@@ -416,6 +424,22 @@ export interface PatronView {
     left: number;
     price: string;
     issuer: Hex | null;
+}
+/** A token's liquidity in wei of the network's coin (specs/60-bank.md §6): the coin's side of its pool with the coin
+ * (`salt`), each hub side's worth along the hub's pool with the coin (`through`, in `via`'s order), their sum, and
+ * whether it is at least 100 000 of the coin — the token `backed`, never where the exchange's code does not stand
+ * (`exchange` `null`) —, that figure in wei (`backed_at`). A wallet marks a token that is not wherever it shows one,
+ * and says the figure by `backed_at`. */
+export interface LiquidityView {
+    exchange: Hex | null;
+    salt: string;
+    through: {
+        via: AddressForms;
+        worth: string;
+    }[];
+    liquidity: string;
+    backed: boolean;
+    backed_at: string;
 }
 /** A token's own call as the kernel's rules of a token take it now (specs/49-kernel.md §8.3), over the token's record
  * and its caller's: whether a token `stands` at the call's address, and `fails`, the kernel's name of the failure its
