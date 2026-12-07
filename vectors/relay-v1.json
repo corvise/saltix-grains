@@ -14,7 +14,7 @@
     "managed record: domain \"Salarium managed address record v1\", payload = Borsh(body) with body = (binding, relay, issued_at u64, nonce [u8; 16], signer)",
     "managed ack: domain \"Salarium managed mailbox ack v1\", payload = Borsh(account [20], msg_id String, at u64, signer)",
     "browser grant (09-relay §10.8): Borsh(version u8, network [32], account [20], authority, keys, phone DeviceKey, issued_at u64); authority = tag 0 Plain(KeyBinding, DeviceCert) | tag 1 Managed(ManagedBinding); keys = (messaging_secret [32], vault_key [32], grain_secret [32]); DeviceKey = tag 0 Ed25519 [32] | tag 1 P256 [33]; carried as the plaintext of a link payload",
-    "sign request: Borsh(sid [16], network [32], account [20], device [32], expires_at u64, op); op = tag 0 Transfer(to String, amount u64, memo String, sealed bool) — SALT alone, the amount in base units, a billionth of a SALT each; commit = BLAKE3 derive_key(\"Salarium sign request v1\", Borsh(request)); QR = \"salarium-sign:1:\" ‖ base64url(sid) ‖ \":\" ‖ base64url(commit)",
+    "sign request: Borsh(sid [16], network [32], account [20], device [32], expires_at u64, op); op = tag 0 Transfer(to String, amount u64, memo String, sealed bool) — SALT alone, the amount in base units, a billionth of a SALT each — | tag 1 SharedWord(account String, proposal [32], call [32], word u8) — a member's word on the proposal of the shared account written `account`, named by the hash of the transaction that made it, whose call hashes to `call` as the browser showed it; word 0 approve, 1 no, 2 carry out; commit = BLAKE3 derive_key(\"Salarium sign request v1\", Borsh(request)); QR = \"salarium-sign:1:\" ‖ base64url(sid) ‖ \":\" ‖ base64url(commit)",
     "own-device frame: Borsh(account [20], at u64, body, signer DeviceKey, signature [64]); body = 0 SignFetch(sid, commit) | 1 SignRequest(request) | 2 SignAck(sid, commit) | 3 SignResult(sid, commit, outcome u8, tx Option<[32]>, reason String) | 4 SignCancel(sid, commit) | 5 Renew(DeviceCert) | 6 Rekey(device [32], sealed Vec<u8>) | 7 Unlink(device [32]) | 8 SignGot(sid, commit) | 9 AppOp(op String); the signature is the signer's over BLAKE3 derive_key(\"Salarium own device frame v1\", Borsh of the fields before it): Ed25519, or ECDSA P-256 over SHA-256 of it as r ‖ s with a low s",
     "sync payload: E ‖ XChaCha20-Poly1305(key, nonce = 24 zero bytes, aad = account id) of the frame, sealed to the account's messaging key M: key = BLAKE3 derive_key(\"Salarium own device seal v1\", S ‖ E ‖ M); sent as base64url",
     "rekey payload: Borsh(authority, keys), sealed like the link payload to the browser's box key Q (its link QR's X25519 key) with key = BLAKE3 derive_key(\"Salarium rekey payload v1\", S ‖ E ‖ Q) and aad = account id ‖ device key",
@@ -255,6 +255,22 @@
       "sealed": true,
       "sid_hex": "91919191919191919191919191919191",
       "to": "dsalt1qrecipient"
+    },
+    {
+      "account_hex": "b3649dd3c56c9258e0de11871e95b43ff9714327",
+      "call_hex": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+      "commit_hex": "f261fac991b292df1d8bc48305fec563a638165f04d8c1f3af7a369b82c45c12",
+      "device_key_hex": "a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0",
+      "encoded_hex": "929292929292929292929292929292920101010101010101010101010101010101010101010101010101010101010101b3649dd3c56c9258e0de11871e95b43ff9714327a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0202b53c4a0010000010d0000006473616c743171736861726564a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c100",
+      "expires_at": 1790000180000,
+      "kind": "sign_request",
+      "name": "sign request for a shared account's word",
+      "network_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+      "proposal_hex": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "qr": "salarium-sign:1:kpKSkpKSkpKSkpKSkpKSkg:8mH6yZGykt8di8SDBf7FY6Y4Fl8E2MHzr3o2m4LEXBI",
+      "shared_account": "dsalt1qshared",
+      "sid_hex": "92929292929292929292929292929292",
+      "word": 0
     },
     {
       "account_hex": "b3649dd3c56c9258e0de11871e95b43ff9714327",
