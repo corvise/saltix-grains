@@ -34,7 +34,7 @@ import { Light } from "./light.js";
 import type { Module } from "./module.js";
 import { Node } from "./node.js";
 import type { Relay } from "./relay.js";
-import type { AccountPast, AccountView, AppHolds, BankPage, BroughtPackage, CheckedHeader, DeviceKey, Hex, KeepersCount, KeyForm, Memberships, OpenedApp, Outcome, ReadRecords, Sent, SharedPage, SignerVerdict, Started, TopsBoard, TopsPage, ZoneAnswer, ZoneReading } from "./types.js";
+import type { AccountPast, AccountView, AppHolds, BankPage, BroughtPackage, CheckedHeader, DeviceKey, Hex, KeepersCount, KeyForm, Incoming, Memberships, OpenedApp, Outcome, ReadRecords, Sent, SharedPage, SignerVerdict, Started, TopsBoard, TopsPage, ZoneAnswer, ZoneReading } from "./types.js";
 export interface ChainOptions {
     module: Module;
     /** The node it reads from. */
@@ -168,6 +168,11 @@ export declare class Chain {
      * each shown only where a read proves its record lists the member — under a header of height `provenFrom` at the
      * least where it is given, what a relay's `shared` frame told. Pages are asked in turn with the same `known`. */
     memberships(member: string, count: number, after?: string, provenFrom?: number, known?: string[]): Promise<Memberships>;
+    /** What is passed to `to` (specs/58-node-interface.md §5.7), a page of it: a full node's list of the names offered
+     * to it alone — for nothing, or for a price to it and nobody else — after `after`, `count` at the most, each shown
+     * only where its own record, proven under a header of height `provenFrom` at the least where it is given, holds that
+     * offer and it has not run out by the chain's clock of the read. **A node's list is only where to look.** */
+    incoming(to: string, count: number, after?: string, provenFrom?: number): Promise<Incoming>;
     /** A page of the pools `holder` ever had shares in, from its list's place `from`, `count` of its places and a
      * hundred at the most: those whose share is above zero, each by its own words proven — under a header of height
      * `provenFrom` at the least where it is given. */

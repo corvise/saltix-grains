@@ -205,6 +205,20 @@ export class Chain {
             },
         });
     }
+    /** What is passed to `to` (specs/58-node-interface.md §5.7), a page of it: a full node's list of the names offered
+     * to it alone — for nothing, or for a price to it and nobody else — after `after`, `count` at the most, each shown
+     * only where its own record, proven under a header of height `provenFrom` at the least where it is given, holds that
+     * offer and it has not run out by the chain's clock of the read. **A node's list is only where to look.** */
+    incoming(to, count, after, provenFrom) {
+        return this.#run({
+            incoming: {
+                to,
+                count,
+                ...(after === undefined ? {} : { after }),
+                ...(provenFrom === undefined ? {} : { proven_from: provenFrom }),
+            },
+        });
+    }
     /** A page of the pools `holder` ever had shares in, from its list's place `from`, `count` of its places and a
      * hundred at the most: those whose share is above zero, each by its own words proven — under a header of height
      * `provenFrom` at the least where it is given. */

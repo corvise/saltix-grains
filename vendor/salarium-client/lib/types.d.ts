@@ -789,6 +789,13 @@ export type Task = {
         proven_from?: number;
     };
 } | {
+    incoming: {
+        to: string;
+        after?: string;
+        count: number;
+        proven_from?: number;
+    };
+} | {
     positions: {
         holder: string;
         from: number;
@@ -1327,6 +1334,25 @@ export interface Memberships {
     next: string | null;
     unproven: number;
 }
+/** What is passed to an account, the task `incoming`'s, a page of it: the header the names were proven under — none where
+ * the node listed none — and the chain's clock of that read, in seconds; each name offered to the account alone, by
+ * its own record; `next`, the last name the node listed, where the list goes on; `unproven`, how many it listed that
+ * no read proved so. */
+export interface Incoming {
+    header: CheckedHeader | null;
+    clock: number;
+    rows: IncomingName[];
+    next: string | null;
+    unproven: number;
+}
+/** A name passed to the account: who holds it and passes it on, its price in wei — `"0"` where it is passed for
+ * nothing — and the chain's clock, in seconds, until which it can be taken. */
+export interface IncomingName {
+    name: string;
+    sender: string;
+    price: string;
+    until: number;
+}
 export interface BankPage {
     height: number;
     hash: Hex;
@@ -1568,6 +1594,13 @@ export type Call = {
 } | {
     retract_name: {
         name: string;
+    };
+}
+/** From protocol version 9 (specs/49-kernel.md §9.7): the caller's names, one to sixty-four, each kept a year from the
+ * call. */
+ | {
+    renew_names: {
+        names: string[];
     };
 }
 /** A name taken by the offer its owner `seller` made: the transaction's value pays its price. */
