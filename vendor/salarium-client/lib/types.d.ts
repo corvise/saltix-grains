@@ -306,6 +306,18 @@ export type KeyForm = {
         beside?: string[];
     };
 }
+/** A call a proposal of a shared account holds, shown as what it does (specs/62-shared-accounts.md §5.3): shown as
+ * `ProposalCallView`. `to`, `value` and `data` are the call as the transaction that made the proposal names it —
+ * what a full node's `history_transaction` says it `proposed` —; read of the account's record and `to`'s. What a
+ * host that reads a node's word alone shows a proposal's call by: a client that proves asks the task `shared`. */
+ | {
+    proposal_call: {
+        account: string;
+        to: string;
+        value: string;
+        data?: Hex;
+    };
+}
 /** A token's liquidity as a wallet counts it (specs/60-bank.md §6): shown as `LiquidityView`, read of its pool with the
  * network's coin and, for each hub of `via` (three at the most), its pool with the hub and the hub's with the coin. */
  | {
@@ -1250,6 +1262,16 @@ export type CallShown = {
     token: string | null;
     name: string | null;
 };
+/** A call handed to the key `proposal_call` (specs/62-shared-accounts.md §5.3): the kernel's hash of it, the ids of
+ * the account's proposals that hold that hash, in the record's order — none where the call is no proposal's of the
+ * account now —, and what it does: `to`'s record telling a token's call from a payment's memo, a change of the rules
+ * counted against the account's members now; `shown` null under a version this release does not run. The key
+ * answers null where no shared account stands. */
+export interface ProposalCallView {
+    call_hash: Hex;
+    proposals: Hex[];
+    shown: CallShown | null;
+}
 /** A proposal's call as the transaction that made it proved it, on a shared account's page and in a past's calls
  * alike: where it goes, with what and what data, who sent that transaction and when, and what it does. */
 export interface ProvenCall {

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- vendor: **the chain's client of `800ee8d5a`, whose state's view says what a call of a shared account's proposal
+  does** (62-shared-accounts draft 14, §5.3; 58-node-interface draft 66, §5.10): the key `proposal_call`, handed a
+  call for an account, answers `ProposalCallView` — the kernel's hash of the call, the ids of the account's proposals
+  that hold it, and what it does. A reading of a node's word, for a host that proves nothing; a client that proves
+  asks the task `shared`, as before. Nothing of the SDK's own changes.
 - vendor: **the chain's client of `dbb07b318`, whose past of an address says what each proposal of a shared account
   did** (62-shared-accounts draft 11, §4.6, §5.3; 58-node-interface draft 65, §5.7): `past(address, { calls: true })`
   answers `AccountPast.calls` — the call of each proposal the proven rows' steps name (`PastCall`: its id, its
