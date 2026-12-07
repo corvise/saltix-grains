@@ -86,6 +86,8 @@ export interface PastOptions {
     before?: string | null;
     count?: number;
     calls?: boolean;
+    /** Listed by a node whose index holds the blocks to this height: a relay's hint's or a word's. */
+    provenFrom?: number;
     forMs?: number;
 }
 export declare class Chain {

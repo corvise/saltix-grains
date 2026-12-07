@@ -160,6 +160,7 @@ export class Chain {
                 ...(options.before === undefined ? {} : { before: options.before }),
                 ...(options.count === undefined ? {} : { count: options.count }),
                 ...(options.calls === undefined ? {} : { calls: options.calls }),
+                ...(options.provenFrom === undefined ? {} : { proven_from: options.provenFrom }),
                 ...(options.forMs === undefined ? {} : { for_ms: options.forMs }),
             },
         });
