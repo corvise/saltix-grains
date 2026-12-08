@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- server, vendor: **a transaction is judged over every record the network's admission reads of its call** (the
+  chain's client of `b58103418`: `Light.judgeReads`, `Judge.records`, written always): `appChain`'s `send` reads the
+  account, the chain's clock and what the call reads beside them in one read made for the call, and `Standing` no
+  longer carries a judgment nor reads the clock. Judged over the account alone, a token's leave by one device of a
+  person's account was a transfer carried out at once, where the network only registered it.
 - vendor: **the chain's client of `800ee8d5a`, whose state's view says what a call of a shared account's proposal
   does** (62-shared-accounts draft 14, §5.3; 58-node-interface draft 66, §5.10): the key `proposal_call`, handed a
   call for an account, answers `ProposalCallView` — the kernel's hash of the call, the ids of the account's proposals

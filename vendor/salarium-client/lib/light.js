@@ -122,6 +122,12 @@ export class Light {
     message(fields, by, judge) {
         return this.#call(judge === undefined ? { op: "message", fields, by } : { op: "message", fields, by, judge });
     }
+    /** The keys of the state a judgment of `account`'s transaction calling `to` with `data` reads beside the account's
+     * record and the chain's clock (the kernel's admission): what a host reads with those two, proven under one header,
+     * and gives `message`'s `judge` as its `records`. None for a transaction that calls nobody. */
+    judgeReads(account, to, data) {
+        return this.#call({ op: "judge_reads", account, to, data: data ?? "0x" }).keys;
+    }
     /** The transaction of `by`'s proof of `signatures`, in the proof's order, each checked against its signer's key. */
     assemble(fields, by, signatures) {
         return this.#call({ op: "assemble", fields, by, signatures });

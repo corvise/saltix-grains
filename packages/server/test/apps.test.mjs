@@ -118,7 +118,6 @@ function chainOf(world = {}) {
         held: held === null ? null : { owner: held.owner, version: held.version, kept: held.kept },
         sale: held === null ? w.free : { ...w.free, free: false, why: "held" },
         ...priced(name, set, days),
-        judge: { account: null, clock: null, under: { height: w.height, version: w.version, slot: w.slot, base_fee: "1000000000" } },
       };
     },
     async fee(call) {
@@ -949,7 +948,6 @@ test("what publishing reads of the chain is one proven read: the name, its sale,
   const shown = {
     name_held: { record: { owner: `0x${"0c".repeat(20)}`, version: 4, kept: null }, bytes: "0x01" },
     name_sale: { record: { free: false, why: "held" }, bytes: null },
-    clock: { record: { time: 5 }, bytes: "0xc1" },
     app_keep: { record: null, why: "no_app", bytes: null },
     address: { record: { account: { nonce: "7", balance: "1000", locked: "250" } }, bytes: "0xa1" },
   };
@@ -966,12 +964,11 @@ test("what publishing reads of the chain is one proven read: the name, its sale,
   };
   const account = { address: "tsalt1qme", hex: `0x${"aa".repeat(20)}`, key: `0x${"0b".repeat(32)}`, secret: new Uint8Array(32).fill(7) };
   const set = { package: `0x${"cd".repeat(32)}`, size: "2048" };
-  const keys = [{ name_held: "notes2026" }, { name_sale: "notes2026" }, "clock", { app_keep: { name: "notes2026", days: 30, ...set } }];
+  const keys = [{ name_held: "notes2026" }, { name_sale: "notes2026" }, { app_keep: { name: "notes2026", days: 30, ...set } }];
 
   const signed = await appChain(reached, account).standing("notes2026", set, 30);
   assert.deepEqual(asked[0], [...keys, { address: "tsalt1qme" }]);
   assert.deepEqual(signed.account, { nonce: "7", spendable: 750n });
-  assert.deepEqual(signed.judge, { account: "0xa1", clock: "0xc1", under: { height: 90, version: 5, slot: 777, base_fee: "1000000000" } });
   assert.deepEqual([signed.held.version, signed.sale.why, signed.keep, signed.keepWhy], [4, "held", null, "no_app"]);
   assert.deepEqual([signed.height, signed.version, signed.slot, signed.baseFee], [90, 5, 777, 1_000_000_000n]);
   assert.deepEqual(appChain(reached, account).signer, { address: "tsalt1qme", hex: account.hex }, "the secret is the chain's alone to sign with");
@@ -980,10 +977,9 @@ test("what publishing reads of the chain is one proven read: the name, its sale,
   // other is the same record as before.
   const nobody = appChain(reached, null);
   const unsigned = await nobody.standing("notes2026", null, { more: 30 });
-  assert.deepEqual(asked[1], [{ name_held: "notes2026" }, { name_sale: "notes2026" }, "clock", { app_keep: { name: "notes2026", more: 30 } }]);
+  assert.deepEqual(asked[1], [{ name_held: "notes2026" }, { name_sale: "notes2026" }, { app_keep: { name: "notes2026", more: 30 } }]);
   assert.equal(nobody.signer, null);
   assert.equal(unsigned.account, null);
-  assert.deepEqual(unsigned.judge, { account: null, clock: "0xc1", under: signed.judge.under });
   assert.deepEqual([unsigned.held.version, unsigned.sale.why, unsigned.keepWhy], [4, "held", "no_app"]);
   // And no call is counted or sent in nobody's name: said before anything is asked of the chain.
   for (const call of [() => nobody.fee({ fund_app: { name: "notes2026" } }, 1n, unsigned), () => nobody.send({ fund_app: { name: "notes2026" } }, 1n, unsigned)]) {

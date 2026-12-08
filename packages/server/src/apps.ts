@@ -60,9 +60,6 @@ export interface Standing {
    *  is priced. */
   keep: AppKeepView | null;
   keepWhy: string | null;
-  /** The account's record and the chain's clock as the read gave them: what a call is judged over before it is
-   *  signed. */
-  judge: Judge;
 }
 
 /** The days an app's keeping is priced for: a number of them from the day the call lands on — what a publisher
@@ -595,7 +592,7 @@ export function appChain(reached: Reached, signer: AccountKey | null, opening: (
   // The signer's account is the last record asked: a read with nobody to sign asks one record less.
   const records = (chain: Chain, name: string, set: { package: string; size: string } | null, days: KeepDays) =>
     chain.records([
-      { name_held: name }, { name_sale: name }, "clock",
+      { name_held: name }, { name_sale: name },
       { app_keep: typeof days === "number" ? { name, days, ...(set === null ? {} : { package: set.package, size: set.size }) } : { name, more: days.more } },
       ...(signer === null ? [] : [{ address: signer.address }]),
     ]);
@@ -619,11 +616,25 @@ export function appChain(reached: Reached, signer: AccountKey | null, opening: (
     };
   };
   const by = (key: AccountKey): By => ({ proof: "key", key: key.key });
+  /** What a judgment of the account's transaction of `fields` is given: its record, the chain's clock and the records
+   *  the call reads beside them, as the chain's client names them, proven under one header. */
+  const judgeOf = async (chain: Chain, key: AccountKey, fields: Fields): Promise<Judge> => {
+    const beside = chain.light.judgeReads(key.address, fields.to, fields.data);
+    const read = await chain.records([{ address: key.address }, "clock", ...beside]);
+    const [account, clock, ...given] = read.records;
+    const { header } = read;
+    return {
+      account: account?.bytes ?? null,
+      clock: clock?.bytes ?? null,
+      records: beside.map((each, at) => ({ key: each, bytes: given[at]?.bytes ?? null })),
+      under: { height: header.height, version: header.version, slot: header.slot, base_fee: header.base_fee },
+    };
+  };
   return {
     signer: signer === null ? null : { address: signer.address, hex: signer.hex },
     async standing(name, set, days) {
       const read = await reached.run((chain) => records(chain, name, set, days));
-      const [held, sale, clock, keep, account] = read.records;
+      const [held, sale, keep, account] = read.records;
       const shown = account?.record as { account?: { nonce: string; balance: string; locked: string } } | null | undefined;
       const { header } = read;
       return {
@@ -636,11 +647,6 @@ export function appChain(reached: Reached, signer: AccountKey | null, opening: (
         sale: (sale?.record ?? null) as NameSaleView | null,
         keep: (keep?.record ?? null) as AppKeepView | null,
         keepWhy: keep?.why ?? null,
-        judge: {
-          account: account?.bytes ?? null,
-          clock: clock?.bytes ?? null,
-          under: { height: header.height, version: header.version, slot: header.slot, base_fee: header.base_fee },
-        },
       };
     },
     async fee(call, value, standing) {
@@ -654,8 +660,10 @@ export function appChain(reached: Reached, signer: AccountKey | null, opening: (
       const key = signing();
       return reached.run(async (chain) => {
         const fields = fieldsOf(chain, call, value, standing);
-        // The network's own word of the transaction, before it is signed: one it would refuse is not sent.
-        const judged = chain.light.message(fields, by(key), standing.judge);
+        // The network's own word of the transaction, before it is signed: one it would refuse is not sent. It is
+        // judged over the account, the chain's clock and what the call reads beside them (`judgeReads`), all of one
+        // read made for it — the client refuses a judgment that lacks one.
+        const judged = chain.light.message(fields, by(key), await judgeOf(chain, key, fields));
         if (judged.refused !== undefined) return { applied: false, reason: judged.refused };
         const signed = chain.light.sign(fields, `0x${toHex(key.secret)}`);
         const sent = await chain.send(signed.envelope);

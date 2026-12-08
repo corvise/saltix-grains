@@ -1502,14 +1502,20 @@ export interface ToSign {
 }
 /** What a transaction is judged over before its signers are asked for it (`Light.message`): the sender's record and
  * the chain's clock's (the key `"clock"`), each as one read gave it — the read's `bytes`; null where the state holds
- * none — and the header that read was proven `under`, as the read showed it. Both are written always. The judgment
- * is the kernel's own, of a newcomer to a home's intake (specs/49-kernel.md §5.5, rules 11 and 13 to 18), over a
- * state that holds those records and nothing else: a token's call is judged a transfer's. The clock is the state's,
- * never the header's slot: it falls behind the slots by what the chain stood still (specs/50-ordering.md §5.4), and
- * a probation's end and a dispute's are counted by it. */
+ * none —, the `records` of the keys `Light.judgeReads` names for the transaction's call, each with its `bytes` of the
+ * same read, and the header that read was proven `under`, as the read showed it. All are written always: a record
+ * left out is judged as nothing at its key — a token's leave was judged a transfer to an address of nothing, carried
+ * out at once, where the network only registered it. The judgment is the kernel's own, of a newcomer to a home's
+ * intake (specs/49-kernel.md §5.5, rules 11 and 13 to 18), over a state that holds those records and nothing else.
+ * The clock is the state's, never the header's slot: it falls behind the slots by what the chain stood still
+ * (specs/50-ordering.md §5.4), and a probation's end and a dispute's are counted by it. */
 export interface Judge {
     account: Hex | null;
     clock: Hex | null;
+    records: {
+        key: KeyForm;
+        bytes: Hex | null;
+    }[];
     under: {
         height: number;
         version: number;

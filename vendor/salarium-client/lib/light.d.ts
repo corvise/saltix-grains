@@ -66,6 +66,10 @@ export declare class Light {
      * transaction too (`when`, `refused`): asked before anyone signs, so that a call one device's signature would only
      * register is put to the quorum. */
     message(fields: Fields, by: By, judge?: Judge): ToSign;
+    /** The keys of the state a judgment of `account`'s transaction calling `to` with `data` reads beside the account's
+     * record and the chain's clock (the kernel's admission): what a host reads with those two, proven under one header,
+     * and gives `message`'s `judge` as its `records`. None for a transaction that calls nobody. */
+    judgeReads(account: string, to: string | null, data?: Hex): KeyForm[];
     /** The transaction of `by`'s proof of `signatures`, in the proof's order, each checked against its signer's key. */
     assemble(fields: Fields, by: By, signatures: Hex[]): Made;
     /** The address and the data of an operation an account makes for itself. */
