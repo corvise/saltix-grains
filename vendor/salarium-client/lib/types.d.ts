@@ -1603,6 +1603,13 @@ export type Call = {
         names: string[];
     };
 }
+/** From protocol version 10 (specs/49-kernel.md §9.8): a name passed to the caller declined — its offer gone, the
+ * name its owner's as it was. */
+ | {
+    decline_name: {
+        name: string;
+    };
+}
 /** A name taken by the offer its owner `seller` made: the transaction's value pays its price. */
  | {
     take_name: {
