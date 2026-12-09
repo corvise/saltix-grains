@@ -647,7 +647,12 @@ export type DeviceKeyView = {
  * whichever rule set wrote it (specs/49-kernel.md §6.3, §6.8, §6.9) — the fields of the record's own names, the
  * device limit the rules read where an earlier rule set's record holds none, and `protected`: whether the second
  * protection is on, which from protocol version 11 its person turns on and off (`set_protected`) — of an account
- * not protected the root alone is a quorum. Times are the chain's clock's seconds. */
+ * not protected the root alone is a quorum —, and `data_root` with `data_head`, the anchor of the account's data
+ * (specs/49-kernel.md §6.10; specs/63-data-protection.md §6.3): the first and the newest link of its device chain,
+ * each by its id, as a quorum last named them (`anchor_data`, from protocol version 12) — zero where the record
+ * names none. The chain holds neither word to anything: a reader holds the links to them. A device of `kind` 4 is
+ * a way back's signer, which signs only beside the root and speaks for nobody off the chain. Times are the chain's
+ * clock's seconds. */
 export interface PersonView {
     root_digest: Hex;
     root_index: number;
@@ -677,13 +682,16 @@ export interface PersonView {
     log_seq: number;
     log_tip: Hex;
     protected: boolean;
+    data_root: Hex;
+    data_head: Hex;
 }
 /** Who signs for an account off the chain (the key `signers`): the kernel's one reading of its address's record at
  * the chain's clock, under the header's version (specs/49-kernel.md §6.9; specs/09-relay.md §13.3). `root` is the
  * root that signs — `current`, the one whose digest the controller holds, given as `root_digest`; `first`, of an
  * address whose record holds no controller: the first root, whose digest makes the address, alone; `silent`, none:
  * a protected account's from protocol version 11, and a shared account's. `devices` are those that sign: of a
- * protected account those not on probation at that clock, of any other every device. **A host holds no rule of who
+ * protected account those not on probation at that clock, of any other every device — and never a way back's
+ * signer, a device of kind 4 (§6.10). **A host holds no rule of who
  * signs**: it asks this, as a relay's node asks the same reading of its own state. */
 export interface SignersView {
     log_seq: number;
@@ -1635,6 +1643,15 @@ export type Call = {
  | {
     set_protected: {
         on: boolean;
+    };
+}
+/** From protocol version 12 (specs/49-kernel.md §6.10): the anchor of the account's data named — its device
+ * chain's first link and its newest, each by its id. A quorum's alone: one signer's is refused, never registered.
+ * A way back's signer is `add_device` with `kind` 4, a quorum's alone too. */
+ | {
+    anchor_data: {
+        root: Hex;
+        head: Hex;
     };
 } | {
     set_policy: {
