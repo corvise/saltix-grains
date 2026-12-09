@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- vendor: **the chain's client of `bb158ceb0`, which runs protocol version 11** (49-kernel §6.9; 58-node-interface
+  draft 77, §5.10): a network that moved to the version is read by this client, and by none before it. A person's
+  account is read as the rules read it whichever rule set wrote its record — `Chain.account` answers `AccountRead`,
+  the record with its `person` (`PersonView`, with `protected`: whether the account's second protection is on) —,
+  the `accounts` module's call `set_protected` turns that protection on and off, and the key `signers` says who signs
+  for an account off the chain (`SignersView`: the root that speaks — `first`, `current` or `silent` — and the
+  devices that do; of a protected account its established devices alone, 09-relay §13.3). Nothing of the SDK's own
+  changes.
 - server, vendor: **a transaction is judged over every record the network's admission reads of its call** (the
   chain's client of `b58103418`: `Light.judgeReads`, `Judge.records`, written always): `appChain`'s `send` reads the
   account, the chain's clock and what the call reads beside them in one read made for the call, and `Standing` no

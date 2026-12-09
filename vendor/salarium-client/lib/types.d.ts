@@ -179,6 +179,20 @@ export type KeyForm = {
 } | {
     name_held: string;
 }
+/** A person's account as the rules read it, by its address in either written form: shown as `PersonView`, `null`
+ * where the address holds no person's account — **whichever rule set wrote its controller's record**
+ * (specs/49-kernel.md §6.3, §6.8, §6.9): a version appends a rule set, and a host that reads the record by a rule
+ * set's own name stops reading it at the account's next transaction under that version. */
+ | {
+    person: string;
+}
+/** Who signs for an account off the chain — at a relay, in its vault (specs/09-relay.md §13.3) —, by its address
+ * in either written form: shown as `SignersView`, read of the address's record and the chain's clock under the
+ * header's version; `null` under a version the client does not run. It is no one key of the state: `keys` refuses
+ * it. */
+ | {
+    signers: string;
+}
 /** What a call must carry for an app's keeping, by the name's characters: shown as `AppKeepView`, read of the
  * name's record and the chain's clock — a `set_app_paid` of `package` with its declared `size`, or with neither a
  * `fund_app` of the app the name carries —, for `days` days from the day the call lands on; or, with `more` in
@@ -469,7 +483,8 @@ export interface RouteView {
  * token, `null` from silver; the tokens it `created` at the issuer, those its tier `allowed` all time and those
  * `left`, at `price` wei each; and the contract each call goes to — `record` the patrons' record where its code
  * stands and the version lists the funds (from protocol version 6), `issuer` the token issuer where its code stands
- * and the version names it the network's —, `null` where none takes the call. The whole record is `null` under a
+ * and the version names it the network's —, `null` where none takes the call; and the bounds of a token it would make, the
+ * kernel's own — `most_decimals`, `most_units` in the token's smallest units. The whole record is `null` under a
  * protocol version the client does not run. */
 export interface PatronView {
     given: string;
@@ -485,6 +500,8 @@ export interface PatronView {
     left: number;
     price: string;
     issuer: Hex | null;
+    most_decimals: number;
+    most_units: string;
 }
 /** A token's liquidity in wei of the network's coin (specs/60-bank.md §6): the coin's side of its pool with the coin
  * (`salt`), each hub side's worth along the hub's pool with the coin (`through`, in `via`'s order), their sum, and
@@ -612,6 +629,70 @@ export interface AccountView {
         class: number;
     }[];
     code: unknown;
+}
+/** An account as `Chain.account` reads it: its record's fields, and `person` — the person's account it holds as the
+ * rules read it, whichever rule set wrote its controller's record; `null` for an account that is no person's: a
+ * key's, a shared one, one that never sent anything. **Who signs for a person's account, its devices and whether it
+ * is protected are read of `person`, never of `controller`**, which names the record's own form. */
+export interface AccountRead extends AccountView {
+    person: PersonView | null;
+}
+/** A device's key as a record shows it, by the kernel's name of its kind. */
+export type DeviceKeyView = {
+    Ed25519: Hex;
+} | {
+    P256: Hex;
+};
+/** A person's account as the rules read it (the key `person`): the kernel's one reading of its controller's record,
+ * whichever rule set wrote it (specs/49-kernel.md §6.3, §6.8, §6.9) — the fields of the record's own names, the
+ * device limit the rules read where an earlier rule set's record holds none, and `protected`: whether the second
+ * protection is on, which from protocol version 11 its person turns on and off (`set_protected`) — of an account
+ * not protected the root alone is a quorum. Times are the chain's clock's seconds. */
+export interface PersonView {
+    root_digest: Hex;
+    root_index: number;
+    devices: {
+        key: DeviceKeyView;
+        kind: number;
+        limit: string;
+        spent: string;
+        day: string;
+        added: string;
+        proven: string;
+    }[];
+    policy: {
+        delay: string;
+        dispute_timeout: string;
+        device_limit: string;
+    };
+    pending: {
+        id: Hex;
+        call: Hex;
+        by: "Root" | {
+            Device: DeviceKeyView;
+        };
+        effective: string;
+    }[];
+    dispute: string | null;
+    log_seq: number;
+    log_tip: Hex;
+    protected: boolean;
+}
+/** Who signs for an account off the chain (the key `signers`): the kernel's one reading of its address's record at
+ * the chain's clock, under the header's version (specs/49-kernel.md §6.9; specs/09-relay.md §13.3). `root` is the
+ * root that signs — `current`, the one whose digest the controller holds, given as `root_digest`; `first`, of an
+ * address whose record holds no controller: the first root, whose digest makes the address, alone; `silent`, none:
+ * a protected account's from protocol version 11, and a shared account's. `devices` are those that sign: of a
+ * protected account those not on probation at that clock, of any other every device. **A host holds no rule of who
+ * signs**: it asks this, as a relay's node asks the same reading of its own state. */
+export interface SignersView {
+    log_seq: number;
+    root: "current" | "first" | "silent";
+    root_digest: Hex | null;
+    devices: {
+        key: DeviceKeyView;
+        kind: number;
+    }[];
 }
 /** A receipt checked by its path. */
 export interface ReceiptView {
@@ -1547,6 +1628,13 @@ export type Call = {
  | {
     set_device_limit: {
         limit: Integer;
+    };
+}
+/** From protocol version 11 (specs/49-kernel.md §6.9): the account's second protection turned on or off. On, any
+ * signer's at once; off, a quorum's at once and one signer's after the account's long delay. */
+ | {
+    set_protected: {
+        on: boolean;
     };
 } | {
     set_policy: {

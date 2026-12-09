@@ -93,12 +93,13 @@ export class Chain {
     signer(account, key) {
         return this.#run({ signer: { account, key } });
     }
-    /** An account's record, proven — `null` where the address holds nothing —, under a header of height `from` at the
-     * least where it is given. */
+    /** An account's record, proven — `null` where the address holds nothing —, with the person's account it holds as
+     * the rules read it (`person`: the key `person`'s reading of the same record, which a node is asked once), under a
+     * header of height `from` at the least where it is given. */
     async account(address, from) {
-        const [record] = (await this.records([{ address }], from)).records;
+        const [record, person] = (await this.records([{ address }, { person: address }], from)).records;
         const shown = record?.record;
-        return shown?.account ?? null;
+        return shown ? { ...shown.account, person: (person?.record ?? null) } : null;
     }
     /** The transaction of `envelope` — one `Light` made — sent: held by a node's intake, or refused by a rule every node
      * holds, with the node that said so. */

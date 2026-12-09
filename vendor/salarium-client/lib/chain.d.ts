@@ -34,7 +34,7 @@ import { Light } from "./light.js";
 import type { Module } from "./module.js";
 import { Node } from "./node.js";
 import type { Relay } from "./relay.js";
-import type { AccountPast, AccountView, AppHolds, BankPage, BroughtPackage, CheckedHeader, DeviceKey, Hex, KeepersCount, KeyForm, Incoming, Memberships, OpenedApp, Outcome, ReadRecords, Sent, SharedPage, SignerVerdict, Started, TopsBoard, TopsPage, ZoneAnswer, ZoneReading } from "./types.js";
+import type { AccountPast, AccountRead, AppHolds, BankPage, BroughtPackage, CheckedHeader, DeviceKey, Hex, KeepersCount, KeyForm, Incoming, Memberships, OpenedApp, Outcome, ReadRecords, Sent, SharedPage, SignerVerdict, Started, TopsBoard, TopsPage, ZoneAnswer, ZoneReading } from "./types.js";
 export interface ChainOptions {
     module: Module;
     /** The node it reads from. */
@@ -120,9 +120,10 @@ export declare class Chain {
      * verifier asks — an established phone of the account, not being removed, no dispute lasting. A key that makes
      * the account as a key's account's does is answered at once, and no node is asked. */
     signer(account: string, key: DeviceKey): Promise<SignerVerdict>;
-    /** An account's record, proven — `null` where the address holds nothing —, under a header of height `from` at the
-     * least where it is given. */
-    account(address: string, from?: number): Promise<AccountView | null>;
+    /** An account's record, proven — `null` where the address holds nothing —, with the person's account it holds as
+     * the rules read it (`person`: the key `person`'s reading of the same record, which a node is asked once), under a
+     * header of height `from` at the least where it is given. */
+    account(address: string, from?: number): Promise<AccountRead | null>;
     /** The transaction of `envelope` — one `Light` made — sent: held by a node's intake, or refused by a rule every node
      * holds, with the node that said so. */
     send(envelope: Hex): Promise<Sent>;
