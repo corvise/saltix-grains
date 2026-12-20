@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync, copyFileSync } from
 import { join, basename, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  AppKey, ChainRelayRefused, EXIT_CONFIG, GivenRelayRefused, handleProblem, isChatOnly, verifyManifest, grainGet, grainQuote, parseHandle, nodeCall, checkGrainProfile, profileText,
+  AppKey, ChainRelayRefused, EXIT_CONFIG, chainWords, GivenRelayRefused, handleProblem, isChatOnly, verifyManifest, grainGet, grainQuote, parseHandle, nodeCall, checkGrainProfile, profileText,
   supportKind, type GrainCall, type Manifest, type NetworkName,
 } from "@saltix/grain-server";
 import { MANIFEST_FILE, KEY_FILE, initNames, readManifest, readKey, newKey, lint, signedFor, publicKeyOf, ownerOf } from "./project.js";
@@ -42,9 +42,9 @@ import {
   type SentRecord, accessDecided, forgetSent, placeholderHosted, recordOf, recordSent,
 } from "./publish-flow.js";
 import { type Fit, IconError, parseColour, runIcon } from "./icon.js";
-import { accessRun, appNameOf, configureRun, doctorRun, faucetRun, fundRun, lintApp, publishRun, retireRun, showRun } from "./app-publish.js";
-import { gitignoreOk } from "./pair.js";
-import { chainWords, keepReached, reachFor, relayWords } from "./reach.js";
+import { accessRun, appNameOf, configureRun, doctorRun, draftApp, faucetRun, fundRun, lintApp, publishRun, retireRun, showRun } from "./app-publish.js";
+import { ensureGitignore, gitignoreOk } from "./pair.js";
+import { keepReached, reachFor, relayWords } from "./reach.js";
 
 const HELP = `grain — make, serve, check, sign, register and retire grains (Saltix 12-grains)
 
@@ -53,7 +53,8 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            a new grain: grain.json (its page sealed), connect.json (rewrite it for
                                            the app), owner.key, public/ (a page that works on its own; --sign-in a
                                            page for some people only, which checks first and renders after); --chat
-                                           a chat-only one (no page: grain.json, connect.json and chat.json); each
+                                           a chat-only one (no page: grain.json, connect.json and chat.json), and in
+                                           a page's project the program that answers its chat, beside the page; each
                                            with a package.json whose npm install links the grain command. --name is
                                            the app's English name (the slug when not given), --name-ru its Russian
                                            one; a --name in Cyrillic alone is taken as the Russian name, and said
@@ -84,6 +85,12 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            one; and its last line, where the last grain publish from here left it
                                            and what is left (public/ or grain.json changed since v1: grain publish
                                            sets v2; connect.json still grain init's words), in grain doctor's words
+  grain draft [--out .grain/draft] [--json] the app as it stands, to show somebody before it is published: the very
+                                           package grain publish would bring, in files — manifest, bundle.zip and
+                                           icon.png —, checked as lint checks it. It needs no key, no name and no
+                                           connection, and publishes nothing. An agent on its owner's computer
+                                           shows them in Saltix; a sealed app's only (a page in public/). With
+                                           --json, {"name", "size", "dir", "files"} for a program to read
   grain icon <picture> --out icon.png [--fit crop|contain|mark] [--background #rrggbb] [--preview F]
                                            a 512x512 icon to Saltix's standard from any PNG or JPEG: opaque, sRGB,
                                            no metadata, at most 64 KiB (a palette when that is what fits); crop
@@ -458,6 +465,59 @@ async function keyCall(build: () => Promise<GrainCall>, secret: Uint8Array, flag
   return landed === false ? 1 : 0;
 }
 
+/** Files of a project, each written at its place in `dir`. */
+function writeAll(dir: string, files: [path: string, text: string][]): void {
+  for (const [path, text] of files) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+}
+
+/** What `grain init --chat` says is next, for a chat alone and for one that joined a page. */
+const CHAT_NEXT = "next: npm install, then npm test: the chat runs under test on this computer (testChat). Once the app exists its server is " +
+  "paired by a scan — grain status, then grain pair —, and npm start answers the app's chat in Saltix";
+
+/**
+ * `grain init --chat` where a project stands already: a page's gets the program that answers the app's chat, beside the
+ * page and changing nothing of it. Everything is judged before anything is written; a file the program would write
+ * over is its owner's, and stops it.
+ */
+function chatJoinsPage(dir: string, flags: Map<string, string | true>, log: DevLog): number {
+  const path = join(dir, MANIFEST_FILE);
+  const { manifest } = readManifest(path);
+  if (flags.get("chat") !== true || isChatOnly(manifest)) {
+    throw new Error(`${path} exists already` + (isChatOnly(manifest) || existsSync(join(dir, CHAT_SPEC_FILE)) ? ""
+      : ": --chat adds a program that answers the app's chat to it"));
+  }
+  for (const flag of ["slug", "name", "name-ru"]) {
+    if (flags.has(flag)) throw new UsageError(`--${flag} is a new project's: ${path} says this app's name already`);
+  }
+  const names = manifest.name as { en: string; ru?: string };
+  const files = chatTemplate.chatFiles(manifest.slug, names);
+  const there = files.map(([file]) => file).find((file) => existsSync(join(dir, file)));
+  if (there !== undefined) throw new Error(`${join(dir, there)} exists already: nothing was added`);
+  const packagePath = join(dir, "package.json");
+  const [sdk, cli] = [chatTemplate.sdkDependency(dir), chatTemplate.cliDependency(dir)];
+  let own: Record<string, unknown>;
+  try {
+    own = JSON.parse(existsSync(packagePath) ? readFileSync(packagePath, "utf8") : chatTemplate.pagePackageJson(manifest.slug, cli)) as Record<string, unknown>;
+  } catch (e) {
+    throw new Error(`${packagePath}: ${(e as Error).message}: nothing was added`);
+  }
+  const { text, kept } = chatTemplate.packageWithChat(own, JSON.parse(chatTemplate.chatPackageJson(manifest.slug, sdk, cli)) as Record<string, unknown>);
+  log.at(dir);
+  writeAll(dir, [...files, ["package.json", text]]);
+  ensureGitignore(dir);
+  console.log(`"${manifest.slug}" has a program for its chat in ${dir}, beside its page: ${files.map(([file]) => file).join(", ")}; chat.json holds the ` +
+    `commands people run, chat.mjs what each answers`);
+  if (kept.length > 0) {
+    console.log(`note: package.json keeps its own ${kept.join(" and ")}: the program is run by node server.mjs and tested by node --test "test/*.test.mjs"`);
+  }
+  console.log(CHAT_NEXT);
+  log.step("init", "ok", "chat_added");
+  return 0;
+}
+
 /** `grain icon`'s run: a picture it cannot make an icon of is refused in the steps' log by its reason, then said. */
 function iconRun(run: () => number, log: DevLog): number {
   try {
@@ -466,6 +526,39 @@ function iconRun(run: () => number, log: DevLog): number {
     if (e instanceof IconError) log.step("icon", "refused", e.reason);
     throw e;
   }
+}
+
+/** What stops a project, and what it is warned of, with nothing of the network asked: what `grain lint` says of it and
+ *  what `grain draft` is refused by. */
+function projectProblems(manifestPath: string, keyPath: string): { errors: string[]; warnings: string[] } {
+  const { manifest, signed } = readManifest(manifestPath);
+  const owner = existsSync(keyPath) ? publicKeyOf(readKey(keyPath)) : undefined;
+  const { errors, warnings } = lint(manifest, owner);
+  if (signed && !verifyManifest(signed)) errors.push("signature: does not check against owner_key");
+  // What Saltix's Connect sheet shows before anyone signs in: the profile, the icon, the permissions (19-connect §12).
+  const projectDir = dirname(resolve(manifestPath));
+  for (const more of [lintConnect(projectDir, manifest), lintIcon(projectDir, manifest)]) {
+    errors.push(...more.errors);
+    warnings.push(...more.warnings);
+  }
+  warnings.push(...lintPermissionsUse(projectDir, manifest));
+  // An older grain init's placeholder origin (a new project starts sealed): a page nobody hosts, which grain publish
+  // seals into the network instead; grain bundle seals it now, and the warning goes.
+  if (placeholderHosted(manifest)) {
+    warnings.push(`entry: ${"hosted" in manifest.entry ? manifest.entry.hosted.url : ""} is an older grain init's placeholder (an example domain, no host): ` +
+      "grain publish seals public/ into the network in its place, and grain bundle seals it now; only a page you host yourself names its own https origin");
+  }
+  // A page's frame: inside the safe area, or edge to edge with viewport-fit=cover (12-grains §7). A chat-only grain has
+  // none.
+  if (!("chat" in manifest.entry)) {
+    const publicDir = join(dirname(resolve(manifestPath)), "public");
+    warnings.push(...lintPages(publicDir));
+    // What grain bundle refuses, said before it does: a bundle is served by the network to anyone by its hash.
+    for (const s of secretsUnder(publicDir)) {
+      errors.push(`public/${s.name}: ${s.what} under public/ would go into the bundle, which the network serves to anyone: move it out (grain bundle refuses it)`);
+    }
+  }
+  return { errors, warnings };
 }
 
 /** All of stdin, when it is piped in. */
@@ -500,6 +593,10 @@ async function main(argv: string[], log: DevLog): Promise<number> {
   switch (command) {
     case "init": {
       const dir = resolve(positional[0] ?? ".");
+      const chat = flags.get("chat") === true;
+      const signIn = flags.get("sign-in") === true;
+      if (chat && signIn) throw new UsageError("--chat or --sign-in: a chat-only app has no page to sign in to");
+      if (existsSync(join(dir, MANIFEST_FILE))) return chatJoinsPage(dir, flags, log);
       // The slug is the app's name on the network (people open it as @slug): a name's form. One made of the
       // directory's name takes _ wherever that has something else.
       const slug = text(flags, "slug", basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^[^a-z]+/, "").replace(/_+$/, "").slice(0, 32).replace(/_+$/, ""));
@@ -510,10 +607,6 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       const short = slug.length < 8
         ? `note: "${slug}" is shorter than 8 characters, and such a name is sold by auction, in Saltix: grain publish buys a slug of 8 or more at once`
         : null;
-      if (existsSync(join(dir, MANIFEST_FILE))) throw new Error(`${join(dir, MANIFEST_FILE)} exists already`);
-      const chat = flags.get("chat") === true;
-      const signIn = flags.get("sign-in") === true;
-      if (chat && signIn) throw new UsageError("--chat or --sign-in: a chat-only app has no page to sign in to");
       const given = (flag: string) => (flags.has(flag) ? text(flags, flag) : undefined);
       const names = initNames(slug, given("name"), given("name-ru"));
       mkdirSync(chat ? dir : join(dir, "public"), { recursive: true });
@@ -533,18 +626,13 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       writeFileSync(join(dir, "CLAUDE.md"), template.claudeMd);
       if (chat) {
         writeFileSync(join(dir, MANIFEST_FILE), JSON.stringify(manifest, null, 2) + "\n");
-        writeFileSync(join(dir, "chat.json"), template.chatJson(slug, names.en, names.ru));
-        writeFileSync(join(dir, "server.mjs"), chatTemplate.chatServer(slug));
-        writeFileSync(join(dir, "chat.mjs"), chatTemplate.chatHandlers(slug));
-        mkdirSync(join(dir, "test"), { recursive: true });
-        writeFileSync(join(dir, "test", "chat.test.mjs"), chatTemplate.chatTest(slug));
+        writeAll(dir, chatTemplate.chatFiles(slug, names));
         writeFileSync(join(dir, "package.json"), chatTemplate.chatPackageJson(slug, chatTemplate.sdkDependency(dir), chatTemplate.cliDependency(dir)));
         writeFileSync(join(dir, "README.md"), template.chatReadme(slug));
         console.log(`a chat-only grain "${slug}" in ${dir}; owner public key ${ownerKey}: its secret is in ${KEY_FILE} (keep it secret)`);
         if (names.note) console.log(`note: ${names.note}`);
         if (short) console.log(short);
-        console.log(`next: npm install, then npm test: the chat runs under test on this computer (testChat). An app's chat is being moved onto ` +
-          `the network: grain doctor says where that stands. Its server is paired by a scan once the app exists: grain status, then grain pair`);
+        console.log(CHAT_NEXT);
         log.step("init", "ok", "chat");
         return 0;
       }
@@ -597,33 +685,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return await new Promise<number>(() => {});
     }
     case "lint": {
-      const { manifest, signed } = readManifest(manifestPath);
-      const owner = existsSync(keyPath) ? publicKeyOf(readKey(keyPath)) : undefined;
-      const { errors, warnings } = lint(manifest, owner);
-      if (signed && !verifyManifest(signed)) errors.push("signature: does not check against owner_key");
-      // What Saltix's Connect sheet shows before anyone signs in: the profile, the icon, the permissions (19-connect §12).
-      const projectDir = dirname(resolve(manifestPath));
-      for (const more of [lintConnect(projectDir, manifest), lintIcon(projectDir, manifest)]) {
-        errors.push(...more.errors);
-        warnings.push(...more.warnings);
-      }
-      warnings.push(...lintPermissionsUse(projectDir, manifest));
-      // An older grain init's placeholder origin (a new project starts sealed): a page nobody hosts, which grain publish
-      // seals into the network instead; grain bundle seals it now, and the warning goes.
-      if (placeholderHosted(manifest)) {
-        warnings.push(`entry: ${"hosted" in manifest.entry ? manifest.entry.hosted.url : ""} is an older grain init's placeholder (an example domain, no host): ` +
-          "grain publish seals public/ into the network in its place, and grain bundle seals it now; only a page you host yourself names its own https origin");
-      }
-      // A page's frame: inside the safe area, or edge to edge with viewport-fit=cover (12-grains §7). A chat-only grain has
-      // none.
-      if (!("chat" in manifest.entry)) {
-        const publicDir = join(dirname(resolve(manifestPath)), "public");
-        warnings.push(...lintPages(publicDir));
-        // What grain bundle refuses, said before it does: a bundle is served by the network to anyone by its hash.
-        for (const s of secretsUnder(publicDir)) {
-          errors.push(`public/${s.name}: ${s.what} under public/ would go into the bundle, which the network serves to anyone: move it out (grain bundle refuses it)`);
-        }
-      }
+      const { errors, warnings } = projectProblems(manifestPath, keyPath);
       // The network's own word on a project nothing above stops: its package made and checked by the chain's code, as
       // every node that keeps it checks one, and where the last publish from here left it.
       const app = errors.length === 0 ? await lintApp(manifestPath) : null;
@@ -633,6 +695,19 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       log.step("lint", errors.length > 0 ? "refused" : "ok", errors.length > 0 ? (app !== null ? "package" : "errors") : warnings.length > 0 ? "warnings" : "clean");
       if (app !== null && app.error === null) console.log(app.line);
       return errors.length === 0 ? 0 : 1;
+    }
+    case "draft": {
+      const out = text(flags, "out", join(dirname(resolve(manifestPath)), ".grain", "draft"));
+      const { errors } = projectProblems(manifestPath, keyPath);
+      const made = errors.length === 0 ? await draftApp(manifestPath, out) : null;
+      if (made !== null && made.error !== null) errors.push(made.error);
+      for (const e of errors) console.error(`error: ${e}`);
+      log.step("draft", errors.length > 0 ? "refused" : "ok", errors.length > 0 ? (made !== null ? "package" : "errors") : "made");
+      if (made === null || made.error !== null) return 1;
+      console.log(flags.get("json") === true
+        ? JSON.stringify({ name: made.name, size: made.size, dir: resolve(out), files: made.files })
+        : `@${made.name}: a draft of ${made.size} bytes in ${out}, as grain publish would bring it; nothing was published`);
+      return 0;
     }
     case "icon": {
       const fix = flags.get("fix") === true;

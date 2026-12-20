@@ -8,11 +8,12 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { shortAddress } from "@saltix/grain";
 import { encodeAddress, fromHex } from "@saltix/grain-server";
-import { findBrowser } from "../dist/browser.js";
+import { Browser, findBrowser } from "../dist/browser.js";
 import {
   LOOK_CLEAR, LOOK_SCATTER, checkReason, findingLines, judge, judgeTaps, overlap, sameLook, underNavigationBar, underStatusBar,
 } from "../dist/check.js";
@@ -51,7 +52,7 @@ test("something tappable under the wallet's controls is an error, at each screen
   const errors = findings.filter((f) => f.level === "error");
   assert.equal(errors.length, 1);
   assert.equal(errors[0].what, "controls");
-  assert.match(errors[0].detail, /^button#menu "Menu" is under the wallet's controls ⋯ \| ✕/);
+  assert.match(errors[0].detail, /^button#menu "Menu" is under the wallet's controls ⌄ \| ⋯, where a tap minimizes the app or opens its sheet/);
   assert.deepEqual(errors[0].where, ["fold-475 dark", "fold-475 light"], "not where the controls sit in their band above the page");
   assert.equal(checkReason(findings), "controls");
   // Touching edges are not an overlap; a pixel's sliver is not either.
@@ -421,6 +422,85 @@ draw();
   assert.match(ok.stdout, /^ok {4}tap {12}tapped 1 button once each at phone dark$/m);
   assert.match(ok.stdout, /^next: nothing: the page checks at every screen in both themes and answers every tap/m);
   assert.equal(spawnSync("node", [main, "dev", "--tap"], { cwd: fresh, encoding: "utf8" }).status, 2);
+});
+
+/** The simulator plays the capsule of an app Saltix keeps running (12-grains §7, as amended 2026-12-19 and 2026-12-20): ⌄
+ *  minimizes — the page hidden and untouchable, never unloaded, told `visibility` —, *Open it* brings it back, Back past
+ *  the page's history minimizes and never closes, and Close is the first row of ⋯'s sheet. Driven in a real browser over
+ *  `grain dev`, as a developer clicks it. */
+test("the simulator's capsule is Saltix's for an app it keeps running: ⌄ minimizes and tells the page, Back minimizes, Close is ⋯'s first row", live, async () => {
+  const dir = page();
+  const port = await new Promise((resolve) => {
+    const s = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
+  const server = spawn("node", [main, "dev", "--port", String(port)], { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
+  let b = null;
+  try {
+    await new Promise((resolve, reject) => {
+      let said = "";
+      const timer = setTimeout(() => reject(new Error(`grain dev did not serve in 30 s: ${said}`)), 30_000);
+      server.stdout.on("data", (d) => {
+        said += d;
+        if (said.includes(`on 127.0.0.1:${port}`)) { clearTimeout(timer); resolve(); }
+      });
+      server.on("exit", (code) => { clearTimeout(timer); reject(new Error(`grain dev ended (${code}): ${said}`)); });
+    });
+    b = Browser.launch(browser, join(scratch("grain-capsule-"), "profile"));
+    await b.ready();
+    const session = await b.tab();
+    const send = (method, params = {}) => b.send(method, params, session);
+    await send("Page.enable");
+    await send("Runtime.enable");
+    const ev = async (expression) => {
+      const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+      return r.result.value;
+    };
+    const until = async (expression, what, ms = 20_000) => {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        if (await ev(expression).catch(() => false)) return;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.fail(`waited ${ms} ms for ${what}`);
+    };
+    const el = (id) => `document.getElementById(${JSON.stringify(id)})`;
+    await send("Page.navigate", { url: `http://127.0.0.1:${port}/_simulator/?manifest=%2F.well-known%2Fsaltix-grain` });
+    await until("typeof window.saltixSimulator === 'object' && window.saltixSimulator.version === 1", "the simulator");
+    await ev("window.saltixSimulator.drive?.()");
+    await until("!!window.saltixSimulator.sheet()", "the Connect sheet");
+    await ev("window.saltixSimulator.continue()");
+    await until(`${el("splash")}.hidden && !['', 'about:blank'].includes(${el("grain")}.src)`, "the page");
+    // What the page hears of the wallet, in its own window.
+    const listen = () => ev(`(() => { const w = ${el("grain")}.contentWindow; w.__heard = []; w.addEventListener("message", (e) => { if (e.data?.saltixSim) w.__heard.push(e.data.event + " " + JSON.stringify(e.data.data)); }); return true; })()`);
+    const heard = () => ev(`${el("grain")}.contentWindow.__heard.slice()`);
+    await listen();
+    assert.deepEqual(await ev(`[...${el("capsule")}.querySelectorAll("button")].map((x) => x.textContent)`), ["⌄", "⋯"], "Minimize, then ⋯: no ✕");
+    const page = await ev(`${el("grain")}.src`);
+    await ev(`${el("minimize")}.click()`);
+    assert.deepEqual(await ev(`[${el("minimized")}.hidden, ${el("capsule")}.hidden, ${el("grain")}.style.visibility, ${el("grain")}.src]`), [false, true, "hidden", page],
+      "minimized: the page hidden, never unloaded");
+    await until(`${el("grain")}.contentWindow.__heard.includes('visibility {"visible":false}')`, "the page told it is not visible");
+    await ev(`${el("restore")}.click()`);
+    assert.deepEqual(await ev(`[${el("minimized")}.hidden, ${el("capsule")}.hidden, ${el("grain")}.style.visibility]`), [true, false, ""], "shown again");
+    await until(`${el("grain")}.contentWindow.__heard.at(-1) === 'visibility {"visible":true}'`, "the page told it is visible");
+    await ev(`${el("back")}.click()`);
+    assert.deepEqual(await ev(`[${el("minimized")}.hidden, ${el("closed")}.hidden]`), [false, true], "Back past the page's history minimizes, never closes");
+    await ev(`${el("restore")}.click()`);
+    await ev(`${el("more")}.click()`);
+    assert.equal(await ev(`${el("sheet")}.querySelector("button[data-row]").dataset.row`), "close", "Close is the sheet's first row");
+    await listen();
+    await ev(`${el("sheet")}.querySelector("button[data-row=close]").click()`);
+    assert.deepEqual(await ev(`[${el("closed")}.hidden, ${el("grain")}.src, ${el("minimized")}.hidden]`), [false, "about:blank", true], "Close closes the app");
+    await ev(`${el("reopen")}.click()`);
+    await until(`${el("closed")}.hidden && ${el("splash")}.hidden && !['', 'about:blank'].includes(${el("grain")}.src)`, "the app opened anew");
+  } finally {
+    await b?.close();
+    server.kill("SIGTERM");
+  }
 });
 
 test("a browser that does not start is said in words, and nothing of it is left behind", { timeout: 60_000, skip: process.platform === "win32" }, () => {

@@ -352,8 +352,7 @@ test("init --chat makes a chat-only grain with a spec to build on", async () => 
   assert.deepEqual(m.entry, { chat: {} });
   assert.equal(m.permissions, 4);
   assert.ok(!existsSync(join(dir, "public")));
-  // What an app's program needs of the network is being moved onto it: the project says so, and names what works —
-  // the chat under test on this computer.
+  // The chat under test on this computer first, then its server paired by a scan.
   assert.match(made.stdout, /^next: npm install, then npm test: the chat runs under test on this computer \(testChat\)/m);
   assert.doesNotMatch(made.stdout, /grain configure|grain app-key|grain cert/, "no command of the registry is named as the next step");
   const lint = await run(["lint"], dir);

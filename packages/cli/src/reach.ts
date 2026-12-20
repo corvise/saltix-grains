@@ -3,12 +3,11 @@
 // (`.grain/chain.json`: the chain's public facts, nothing of an account). What every command of the chain stands
 // on — publishing, pairing, a project's standing —, and nothing of any of them.
 import { join } from "node:path";
-import { CHAIN, chainFailure, keepChain, keptChain, reachChain, type Reached } from "@saltix/grain-server";
-import { NodeError, Refused } from "@salarium/client";
-import type { DevLog } from "./devlog.js";
+import { CHAIN, CHAIN_STATE_FILE, keepChain, keptChain, reachChain, type Reached } from "@saltix/grain-server";
+import { GRAIN_DIR, type DevLog } from "./devlog.js";
 
 /** What the client holds between a project's runs. */
-export const CHAIN_FILE = join(".grain", "chain.json");
+export const CHAIN_FILE = join(GRAIN_DIR, CHAIN_STATE_FILE);
 
 /** The chain reached for a command in `dir`, with the relays `--relay` named; its steps go to the log by their
  *  names, a relay by its place's number alone. */
@@ -28,8 +27,3 @@ export const keepReached = (dir: string, reached: Reached): void => keepChain(jo
 /** The words that reach the same relays again in a command a tool suggests: ` --relay …` for each one given, none
  *  where the release's own are asked. */
 export const relayWords = (relays: readonly string[]): string => relays.map((relay) => ` --relay ${relay}`).join("");
-
-/** A failure on the way to the chain in a person's words; anything else as it is. */
-export function chainWords(e: unknown): Error {
-  return e instanceof Refused || e instanceof NodeError ? new Error(chainFailure(e)) : e instanceof Error ? e : new Error(String(e));
-}

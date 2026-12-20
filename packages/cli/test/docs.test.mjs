@@ -71,7 +71,7 @@ test("the pairing command alone leads an agent to the SDK, how it works first, a
   for (const words of ["[Do I need a server?](docs/how-it-works.md#do-i-need-a-server)", "`npx grain init ../<slug> --slug <slug>`",
       "**this computer proposes, the owner confirms**", "**Build the page, and publish each version by its owner's confirmation**",
       "`npx grain publish`", "`.grain/publish.html`", "**Show the person the code and wait**", "**Nothing is paid from this computer**",
-      "a paired server answers nobody there",
+      "**The paired key is all an app's program needs to answer in the app's chat**",
       "**Pair it, every session from `grain status`**", "`npx grain pair`", "`.grain/pair.html`", "the 6-digit code, and wait",
       "**Add this server**", "`npx grain doctor`", "**Never ask the person to paste, type or send a key.**",
       "**Never ask the person for a key, a token or an address they did not give you**", "`--app`, `--owner`, `--genesis`",
@@ -103,7 +103,7 @@ test("the pairing command alone leads an agent to the SDK, how it works first, a
   assert.ok(brief.includes("This computer proposes each version, and I confirm it in Saltix."), "whose the app is, and why the computer only proposes");
   assert.ok(brief.includes("  git clone https://github.com/corvise/saltix-grains.git && cd saltix-grains"));
   assert.ok(brief.includes("  npx grain init ../{slug} --slug {slug} && cd ../{slug} && npm install"), "the app's own project: a page");
-  assert.ok(brief.includes("no key ever passes through this chat") && brief.includes("Never ask me to paste, type or send a key: there is none to pass."));
+  assert.ok(brief.includes("no key ever passes through this chat") && brief.includes("Never ask me to paste, type or send a key."));
   // Pairing (24-app-studio §3a): grain status, then grain pair, whose QR code (or .grain/pair.html) and 6-digit code the
   // agent shows and waits.
   const pairAt = brief.indexOf("`npx grain pair --app {slug} --owner {owner} --genesis {genesis}`");
@@ -118,7 +118,8 @@ test("the pairing command alone leads an agent to the SDK, how it works first, a
   assert.ok(publishAt > pairAt, "paired first, then published");
   assert.ok(brief.indexOf("`npx grain dev`") > pairAt && brief.indexOf("`npx grain dev`") < publishAt, "the page is seen before it is published");
   assert.ok(brief.includes("brings the files to the network by itself") && brief.includes("Nothing is paid from this computer."));
-  assert.ok(brief.includes("A chat with the app's users is not on this network yet: build its page."), "what the network does not hold is not promised");
+  assert.ok(brief.includes("It may have a program too, which answers the app's chat while it runs with this computer's key (docs/chats.md)."));
+  assert.ok(brief.includes("Payments, and a page's requests to its program, are not on this network yet."), "what the network does not hold is not promised");
   for (const gone of ["--chat", "npm start", "Say hello", "registry", "salt:grain/"]) assert.ok(!brief.includes(gone), `no ${gone} in the brief`);
   assert.ok(brief.includes("One app, one key"));
   assert.doesNotMatch(brief, /npm run example/, "never the example: its spec would outrank the project's");

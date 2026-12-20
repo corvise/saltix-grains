@@ -4,8 +4,8 @@
 //   records as relays do (this relay, this connection's challenge, the time, the signatures), forwards frames with
 //   `from`, keeps kept frames in the addressee's mailbox until a signed ack (and delivers them again on the next
 //   registration), keeps files (`file_new`, then `PUT /_file/<id>` with `X-Offset`, `GET …/status`, `POST …/done`,
-//   `GET /_file/<id>`) and an app's numbers (`grain_stats`, the newest of each grain). Plain `ws://` and `http://`:
-//   loopback only.
+//   `GET /_file/<id>`), an app's numbers (`grain_stats`, the newest of each grain) and what an address is called
+//   (`profile_put`, the latest of each). Plain `ws://` and `http://`: loopback only.
 // - `createDevRegistry`: what a node's wallet interface says of one grain (`node_status`, `grain_get`, `account_get`,
 //   `relay_tickets`): its owner, server keys, access and team, changed in place, each change a new beacon block; and a node's
 //   named blobs (`blob_put`, `blob_get`, 32-images §7–§8) as the node takes them: an icon the registry names, a bundle in
@@ -21,6 +21,7 @@ import { type IncomingMessage, type Server, type ServerResponse, createServer } 
 import { randomBytes } from "node:crypto";
 import { type WebSocket, WebSocketServer } from "ws";
 import { ed25519 } from "@noble/curves/ed25519";
+import { accountProfileIssuedAt } from "./account-profile.js";
 import { type NetworkName, accountId, encodeAddress } from "./address.js";
 import { Reader, derive, fromBase64, fromHex, toBase64, toHex } from "./bytes.js";
 import { verifyEd25519 } from "./keys.js";
@@ -46,7 +47,13 @@ interface Session extends WebSocket {
   address?: string;
   /** The app the connection serves (`app_serve`), once the relay said it does. */
   serves?: string;
+  /** Grain aliases the connection speaks as too (09-relay §3: `register_alias {record, grain: true, app}`), each with
+   *  the app it is a user's key in, or null. */
+  aliases?: Map<string, string | null>;
 }
+
+/** Grain aliases a connection holds at the most (09-relay §3). */
+const GRAIN_ALIASES_MAX = 32;
 
 interface DevFile {
   size: number;
@@ -65,6 +72,8 @@ export interface DevRelay {
   sent: DevFrame[];
   /** The newest numbers of each grain its servers reported (`grain_stats`), by slug. */
   stats: Map<string, SignedGrainStats>;
+  /** What each address says it is called (`profile_put`, 09-relay §1.5), the latest of each: base64url, and when. */
+  profiles: Map<string, { profile: string; issuedAt: number }>;
   /**
    * The apps' server keys' addresses, by app (Saltix 09-relay §13.4, *An app's chat*): what a relay of the Salarium
    * chain reads of an app's documents. An address named here is an app's server, and is held as a relay holds one:
@@ -76,6 +85,11 @@ export interface DevRelay {
   apps: Map<string, Set<string>>;
   /** `(id, offset, bytes) => status | undefined`: answer a piece with this status instead (404 also drops the file). */
   filePutHook: ((id: string, offset: number, bytes: number) => number | undefined) | null;
+  /** `(id, from) => bytes | undefined`: a download from `from` is cut after this many bytes of its body, its connection
+   *  ended there, as a network that drops it does (09-relay §10.5.2: a reader goes on with `Range` from where it stood). */
+  fileGetHook: ((id: string, from: number) => number | undefined) | null;
+  /** Refuse every grain alias registered from now on (`alias_refused`, detail `refused`), as a relay may. */
+  refuseAliases: boolean;
   /** The file routes on the relay's port: true when it answered. */
   handle(req: IncomingMessage, res: ServerResponse): boolean;
   /** The endpoint clients dial. */
@@ -99,6 +113,7 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
   const mailboxes = new Map<string, Map<string, DevFrame>>();
   const files = new Map<string, DevFile>();
   const stats = new Map<string, SignedGrainStats>();
+  const profiles = new Map<string, { profile: string; issuedAt: number }>();
   const apps = new Map<string, Set<string>>();
   /** Whether `address` is some app's server key's: one the relay holds until its connection serves. */
   const serverOf = (address: string): boolean => [...apps.values()].some((servers) => servers.has(address));
@@ -125,6 +140,7 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
     send(ws, { type: "hello", nonce: toBase64Url(nonce), sts, relay: toBase64Url(relayKey), network, prices: { frame: "0", file_mib: "0", turn_kib: "0" } });
     ws.on("close", () => {
       if (ws.address) sessions.get(ws.address)?.delete(ws);
+      for (const alias of ws.aliases?.keys() ?? []) sessions.get(alias)?.delete(ws);
     });
     ws.on("message", (data) => {
       let f: DevFrame;
@@ -141,6 +157,10 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
       if (f.type === "register") return register(ws, f, nonce, sts);
       if (!ws.address) return send(ws, { type: "error", message: "not_registered", detail: f.type });
       switch (f.type) {
+        case "register_alias":
+          return registerAlias(ws, f, nonce, sts);
+        case "unregister_alias":
+          return unregisterAlias(ws, String(f.aliasPubkey));
         case "app_serve":
           return appServe(ws, f);
         case "get_key":
@@ -153,6 +173,8 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
           return fileNew(ws, f);
         case "grain_stats":
           return grainStats(ws, f);
+        case "profile_put":
+          return profilePut(ws, f);
         default:
           return send(ws, { type: "error", message: "unsupported", detail: f.type });
       }
@@ -171,6 +193,22 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
     if (begins) for (const frame of mailbox(ws.address!).values()) send(ws, frame);
   }
 
+  // What an address says it is called (09-relay §1.5): the latest of each address, a later one kept named in a refusal.
+  function profilePut(ws: Session, f: DevFrame) {
+    const profile = String(f.profile);
+    let issuedAt: number | null = null;
+    try {
+      issuedAt = accountProfileIssuedAt(fromBase64Url(profile));
+    } catch {
+      // Said below, as bytes that begin no profile are.
+    }
+    if (issuedAt === null) return send(ws, { type: "error", message: "profile_refused", detail: "malformed", profile: null });
+    const kept = profiles.get(ws.address!);
+    if (kept && kept.issuedAt > issuedAt) return send(ws, { type: "error", message: "profile_refused", detail: "stale", profile: kept.profile });
+    profiles.set(ws.address!, { profile, issuedAt });
+    send(ws, { type: "profile_stored", address: ws.address, issuedAt, avatar: true });
+  }
+
   // An app's numbers (09-relay §3): the newest of each grain; the same ones again are taken again, older ones are stale.
   function grainStats(ws: Session, f: DevFrame) {
     let signed: SignedGrainStats;
@@ -186,24 +224,55 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
     send(ws, { type: "grain_stats_taken", slug: signed.stats.slug, at: signed.stats.at });
   }
 
-  function register(ws: Session, f: DevFrame, nonce: Uint8Array, sts: number) {
+  /** A registration's record read and held to this relay, this connection's challenge and the time: its address, or
+   *  why not. */
+  function recordOf(f: DevFrame, nonce: Uint8Array, sts: number): { address: string; epoch: number } | "malformed" | "invalid" {
     let r;
     try {
       r = decodeAddressRecord(fromBase64Url(String(f.record)));
     } catch {
-      return send(ws, { type: "error", message: "auth_failed", detail: "malformed" });
+      return "malformed";
     }
     const ok = recordProblem(r, Date.now()) === null && toHex(r.relay) === toHex(relayKey) && toHex(r.nonce) === toHex(nonce) &&
       Math.abs(r.issuedAt - sts) <= SKEW_MS;
-    if (!ok) return send(ws, { type: "error", message: "auth_failed", detail: "invalid" });
-    const address = encodeAddress(network, accountId(r.key.accountKey));
+    if (!ok) return "invalid";
+    return { address: encodeAddress(network, accountId(r.key.accountKey)), epoch: r.key.keyEpoch };
+  }
+
+  function register(ws: Session, f: DevFrame, nonce: Uint8Array, sts: number) {
+    const read = recordOf(f, nonce, sts);
+    if (typeof read === "string") return send(ws, { type: "error", message: "auth_failed", detail: read });
+    const address = read.address;
     records.set(address, String(f.record));
     ws.address = address;
     if (!sessions.has(address)) sessions.set(address, new Set());
     sessions.get(address)!.add(ws);
-    send(ws, { type: "registered", pubkey: address, keyEpoch: r.key.keyEpoch, turn: null });
+    send(ws, { type: "registered", pubkey: address, keyEpoch: read.epoch, turn: null });
     // The mailbox: every kept frame not yet acknowledged — an app's server's once it serves (`appServe`).
     if (!serverOf(address)) for (const frame of mailbox(address).values()) send(ws, frame);
+  }
+
+  // A grain alias (09-relay §3): a user's key in an app, on this connection beside its address — its own record, held
+  // as a registration's is; the app it names is said again at each registration (§13.4). Its mailbox is handed over.
+  function registerAlias(ws: Session, f: DevFrame, nonce: Uint8Array, sts: number) {
+    const read = recordOf(f, nonce, sts);
+    if (typeof read === "string") return send(ws, { type: "alias_refused", aliasPubkey: null, detail: read });
+    const alias = read.address;
+    if (f.grain !== true) return send(ws, { type: "alias_refused", aliasPubkey: alias, detail: "grain" });
+    if (relay.refuseAliases) return send(ws, { type: "alias_refused", aliasPubkey: alias, detail: "refused" });
+    ws.aliases ??= new Map();
+    if (!ws.aliases.has(alias) && ws.aliases.size >= GRAIN_ALIASES_MAX) return send(ws, { type: "error", message: "too_many_aliases", detail: "grain" });
+    records.set(alias, String(f.record));
+    ws.aliases.set(alias, typeof f.app === "string" ? f.app : null);
+    if (!sessions.has(alias)) sessions.set(alias, new Set());
+    sessions.get(alias)!.add(ws);
+    send(ws, { type: "alias_registered", aliasPubkey: alias });
+    for (const frame of mailbox(alias).values()) send(ws, frame);
+  }
+
+  function unregisterAlias(ws: Session, alias: string) {
+    if (!ws.aliases?.delete(alias)) return;
+    sessions.get(alias)?.delete(ws);
   }
 
   function message(ws: Session, f: DevFrame) {
@@ -212,8 +281,12 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
     }
     if (f.payload.length > 64 * 1024) return send(ws, { type: "error", message: "payload_too_large" });
     // An app's server key writes only as its app's server: its own address has no activation (09-relay §13.4).
-    if (serverOf(ws.address!) && !ws.serves) return send(ws, { type: "error", message: "activation_required", detail: "message" });
-    const frame: DevFrame = { type: "message", to: f.to, from: ws.address, payload: f.payload, msgId: f.msgId, sts: Date.now(), ...(f.ephemeral ? { ephemeral: true } : {}) };
+    // From the connection's address, or a grain alias it registered: a user's key in an app writes to that app's
+    // server keys alone (09-relay §13.4) — here no person's frame is held, so the rule is the alias's own.
+    const from = f.from === undefined ? ws.address! : String(f.from);
+    if (from !== ws.address && !ws.aliases?.has(from)) return send(ws, { type: "error", message: "bad_frame", detail: "message" });
+    if (from === ws.address && serverOf(ws.address!) && !ws.serves) return send(ws, { type: "error", message: "activation_required", detail: "message" });
+    const frame: DevFrame = { type: "message", to: f.to, from, payload: f.payload, msgId: f.msgId, sts: Date.now(), ...(f.ephemeral ? { ephemeral: true } : {}) };
     if (!f.ephemeral) mailbox(f.to).set(f.msgId, frame);
     // A frame for an app's server reaches a connection that serves: before that it is kept, and nothing more.
     const to = live(f.to).filter((peer) => !serverOf(f.to as string) || peer.serves !== undefined);
@@ -233,11 +306,13 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
       if (r.u8() !== 0) throw new Error("device");
       r.end();
       const signed = verifyEd25519(key, derive("Salarium mailbox ack v1", body), proof.subarray(proof.length - 64));
-      if (!signed || msgId !== f.msgId || encodeAddress(network, accountId(key)) !== ws.address) throw new Error("proof");
+      const whose = encodeAddress(network, accountId(key));
+      // The connection's own mailbox, or a grain alias's it registered.
+      if (!signed || msgId !== f.msgId || (whose !== ws.address && !ws.aliases?.has(whose))) throw new Error("proof");
+      mailbox(whose).delete(String(f.msgId));
     } catch {
       return send(ws, { type: "error", message: "bad_proof" });
     }
-    mailbox(ws.address!).delete(String(f.msgId));
   }
 
   function fileNew(ws: Session, f: DevFrame) {
@@ -283,7 +358,19 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
       }
       if (req.method === "GET" && !tail) {
         if (!file.done) return res.writeHead(404).end();
-        return res.writeHead(200, { "content-type": "application/octet-stream", "content-length": file.size }).end(file.bytes);
+        // `Range: bytes=<n>-`, as a relay takes it: the rest of the file from n, a 206 that says where it begins.
+        const range = /^bytes=(\d+)-$/.exec(String(req.headers.range ?? ""));
+        const from = range ? Number(range[1]) : 0;
+        if (range && (from <= 0 || from >= file.bytes.length)) return res.writeHead(416, { "content-range": `bytes */${file.bytes.length}` }).end();
+        const body = file.bytes.subarray(from);
+        const cut = relay.fileGetHook?.(id, from);
+        res.writeHead(range ? 206 : 200, {
+          "content-type": "application/octet-stream", "content-length": body.length,
+          ...(range ? { "content-range": `bytes ${from}-${file.bytes.length - 1}/${file.bytes.length}` } : {}),
+        });
+        if (cut === undefined || cut >= body.length) return res.end(body);
+        // Cut short: what was sent reaches the reader, then its connection ends.
+        return res.write(body.subarray(0, cut), () => res.socket?.destroy());
       }
       res.writeHead(405).end();
     });
@@ -291,8 +378,10 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
   }
 
   const relay: DevRelay = {
-    network, records, mailboxes, files, sent, stats, apps,
+    network, records, mailboxes, files, sent, stats, profiles, apps,
     filePutHook: null,
+    fileGetHook: null,
+    refuseAliases: false,
     handle,
     endpoint: () => {
       const address = server.address();

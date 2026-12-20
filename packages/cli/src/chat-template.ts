@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { chatJson } from "./template.js";
 
 /** How a project in \`dir\` depends on the package whose root is \`root\`: its version, when it came from a registry's
  *  package; else the checkout's package by its path, since the SDK is not on npm yet. */
@@ -51,28 +52,45 @@ export const pagePackageJson = (slug: string, cli: string) => JSON.stringify({
   devDependencies: { "@saltix/grain-cli": cli },
 }, null, 2) + "\n";
 
+/** The files of an app's program, each by its place in the project: a chat-only app's, or those that join a page. */
+export const chatFiles = (slug: string, names: { en: string; ru?: string }): [path: string, text: string][] => [
+  ["chat.json", chatJson(slug, names.en, names.ru)],
+  ["server.mjs", chatServer(slug)],
+  ["chat.mjs", chatHandlers(slug)],
+  [join("test", "chat.test.mjs"), chatTest(slug)],
+];
+
+/**
+ * A page project's package.json with what its program needs (`chatPackageJson`'s scripts and dependencies). What the
+ * project says already stays, and `kept` names the scripts of its own that stand where the program's would.
+ */
+export function packageWithChat(own: Record<string, unknown>, chat: Record<string, unknown>): { text: string; kept: string[] } {
+  const part = (of: Record<string, unknown>, field: string) => (of[field] ?? {}) as Record<string, string>;
+  const merged = { ...own };
+  for (const field of ["scripts", "dependencies", "devDependencies"]) merged[field] = { ...part(chat, field), ...part(own, field) };
+  const kept = Object.entries(part(chat, "scripts")).filter(([name, run]) => part(merged, "scripts")[name] !== run).map(([name]) => name);
+  return { text: JSON.stringify(merged, null, 2) + "\n", kept };
+}
+
 /** A chat-only grain's server: the key in `app.key` is its whole configuration (Saltix 24-app-studio §3a). */
 export const chatServer = (slug: string) => `// The chat of ${slug}, run by its server key (Saltix 24-app-studio §3a): \`grain pair\` made it on this computer and
-// wrote app.key once the registry named it; the key names the app, its network and the server key the registry trusts.
-// The server finds the network's relays by itself when it starts (nothing to configure) and answers chat.json's commands.
+// wrote app.key once the app's documents named it; the key names the app, its network and itself, and is all the
+// server needs. It reaches the Salarium chain by itself when it starts (nothing to configure), reads there that the app
+// names this key, and answers chat.json's commands in the app's chat.
 //
 //   npm start             the key from SALTIX_APP_KEY, the file SALTIX_APP_KEY_FILE names (a systemd credential), or
 //                         app.key beside this file (owner-only); with none, it refuses to start (78) and says to run
 //                         grain pair
-//   SALTIX_RELAYS         relay tickets (SALARIUM-RELAY:…, space-separated) from a computer whose SDK reaches the
-//                         network (grain doctor --json prints them as relays.answered), tried
-//                         first: only where the relays the server finds do not answer (grain doctor says so). A server
-//                         signs only under the genesis two relays agree on: give two tickets of two different relays
-//                         (one alone never starts it), or NODE_RPC. One that cannot be a relay refuses to start (78);
-//                         one past its life is left out with a warning, and the rest still serve
-//   NODE_RPC              your own node's wallet interface, instead of the relays
-//   STATE_DIRECTORY       where chat.store.json and relays.json (the relays that answered, for the next start) are
-//                         kept (systemd sets it with StateDirectory=; else here and .grain/): chat.store.json also
-//                         remembers the spec served, so chat.json changed without raising "version" is refused (78)
+//   STATE_DIRECTORY       where the server keeps what it goes on from (systemd sets it with StateDirectory=; else here,
+//                         and .grain/ for the chain's part): chat.store.json, the requests answered and the spec served,
+//                         so that chat.json changed without raising "version" is refused (78); chain.json and holds.json,
+//                         the chain's public facts and the app's record as this server last read them
+//   SALTIX_RELAYS         relays to reach the chain through in place of the release's own, space-separated, each
+//                         wss://host:port/#<the SHA-256 of its certificate>: only where those do not answer from here.
+//                         One that cannot be a relay refuses to start (78)
+//   NODE_RPC              a development registry's node, in place of the chain
 //
-// Updates reach the owner here: grain publish in this project leaves .grain/proposal.json, and this server proposes it
-// to the team in the app's console — the owner approves it in Saltix under Awaiting you, with no QR code to scan (the
-// owner may be somebody else, with the phone elsewhere) — and tries again every minute until the owner's console has it.
+// A new version of the app is grain publish's to propose: the owner approves it in the app's chat in their Saltix.
 //
 // The log is one JSON line per event, and never holds a key or what users wrote.
 import { readFileSync } from "node:fs";
@@ -82,7 +100,7 @@ import { ChatServer, appKeyFromEnvironment, chatSpecFromJson, fileChatStore, rel
 import { handlers } from "./chat.mjs";
 
 /** The exit code when the setup cannot work as it stands (EX_CONFIG, the SDK's EXIT_CONFIG): no key (not paired yet: run
- *  grain pair), the key is not one or the registry does not name it, chat.json changed under a version this server
+ *  grain pair), the key is not one or the app does not name it, chat.json changed under a version this server
  *  served, or SALTIX_RELAYS holds what cannot be a relay. Restarting would not help. */
 const DEAD_KEY = 78;
 
@@ -99,11 +117,9 @@ try {
     spec: chatSpecFromJson(JSON.parse(readFileSync(beside("chat.json"), "utf8"))),
     store: fileChatStore(join(process.env.STATE_DIRECTORY || ".", "chat.store.json")),
     version: JSON.parse(readFileSync(beside("package.json"), "utf8")).version,
-    node: process.env.NODE_RPC,
+    state: process.env.STATE_DIRECTORY || undefined,
     relays: relaysFromEnvironment(),
-    relayCache: process.env.STATE_DIRECTORY ? join(process.env.STATE_DIRECTORY, "relays.json") : undefined,
-    // What grain publish leaves here for the owner to approve in the app's console (24-app-studio §4).
-    proposals: fileURLToPath(beside(".grain/proposal.json")),
+    node: process.env.NODE_RPC,
     log,
     onStop: () => process.exit(DEAD_KEY),
   });

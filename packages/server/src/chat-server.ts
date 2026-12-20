@@ -7,8 +7,9 @@
 //
 // Its key speaks for the grain in either of two ways: registered (the grain's registry record names it; a developer
 // key carries it, and is the server's whole configuration), or certified by the owner key for at most 31 days.
-import { unwatchFile, watchFile } from "node:fs";
+import { existsSync, unwatchFile, watchFile } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { join } from "node:path";
 import { ed25519 } from "@noble/curves/ed25519";
 import { sha256 } from "@noble/hashes/sha256";
 import { ID_BYTES, accountId, decodeAddress, encodeAddress } from "./address.js";
@@ -37,9 +38,10 @@ import {
 import { ChatMemberUnchecked, type JudgedMember, type SignInMember, type TeamMember, accessOf, judgeMember, teamOf } from "./members.js";
 import { GivenRelayRefused, REFRESH_MS, type RelayCache, RelayFinder, checkGivenRelay, fileRelayCache, projectRelayCache } from "./discovery.js";
 import { Refused } from "@salarium/client";
-import type { Reached } from "./chain.js";
+import { CHAIN, CHAIN_STATE_FILE, ChainRelayRefused, type Reached, chainWords, keepingChain, keptChain, reachChain } from "./chain.js";
 import {
-  type AppHoldsStore, type AppView, ChainView, NamedView, type ProofAsked, RelayGateways, type WalletInterface, nodeInterface, reachedNetwork,
+  APP_HOLDS_FILE, type AppHoldsStore, type AppView, ChainView, NamedView, type ProofAsked, RelayGateways, type WalletInterface, fileAppHolds, nodeInterface,
+  reachedNetwork,
 } from "./network.js";
 import { type GrainNotification, signNotification } from "./notification.js";
 import { namedApp } from "./documents.js";
@@ -83,18 +85,21 @@ export interface ChatServerOptions {
   /**
    * The server's key as `grain pair` wrote it to `app.key` once the registry named it (`appKeyFromEnvironment`;
    * 24-app-studio §3a) — or a developer key made in Saltix before pairing (§3, retired), in the same form
-   * (`salarium-app:1:…`): its whole configuration. The server reads the slug, the network and the server key from it,
-   * finds the network's relays by itself (41-transport §18.5: no list) and its node through them, and checks that the
+   * (`salarium-app:1:…`): its whole configuration. The server reads the app, the network and the server key from it.
+   * **A key of this release's network needs nothing else**: the server reaches the Salarium chain by itself, through
+   * the release's entry points or the `relays` given, reads the app's record of the chain's own client and serves the
+   * app there, as with `reached`. For a registry of your own (`node`, `wallet`, `endpoints`) it checks that the
    * registry names the key. Keep it out of code and logs: an owner-only file, or an environment variable.
    */
   appKey?: string | AppKey;
   /** The chat spec: signed by the owner key (`grain chat-spec`; the object, or the hex of its Borsh), or unsigned, which
    *  a registered server key signs at start while every command is free. Its slug is the grain's. On the Salarium chain
-   *  (`reached`) it may be left out: the team's console needs none (22-grain-chats §11), and a server with none
+   *  it may be left out: the team's console needs none (22-grain-chats §11), and a server with none
    *  serves the console alone — hellos, what the app tells its team, a version proposed. */
   spec?: SignedGrainChatSpec | GrainChatSpec | string;
   /**
-   * The Salarium chain, reached (`reachChain`): the app is a name of it. The server reads the app's record — its
+   * The Salarium chain, reached already (`reachChain`), for a program that asks it more than its chat does: without it
+   * a key of the release's network reaches the chain by itself. The app is a name of it. The server reads the app's record — its
    * owner, its server keys, its team — of the chain's own client (`NamedView`), connects to the relays the chain was
    * reached through and asks to serve the app there (Saltix 09-relay §13.4, *An app's chat*), which is what lets a
    * server key write with no messenger activation of its own. With it: the server key (`appKey`, or `slug` and
@@ -104,6 +109,16 @@ export interface ChatServerOptions {
   /** With `reached`: where what the server's reads of its app left it is kept between runs (`fileAppHolds`), so that a
    *  keeper that fell behind hands a server that started again no older document than it held. Memory by default. */
   holds?: AppHoldsStore;
+  /**
+   * The directory where a server that reaches the chain by itself keeps what it goes on from at its next start: the
+   * chain's public facts (`chain.json`) and the app's record as it read it (`holds.json`, unless `holds` says where),
+   * nothing of a key or a user. By default `.grain/` when the working directory holds one (the app's project: its
+   * commands keep the same there), else nothing is kept; null keeps nothing. A supervised program gives its own
+   * (`STATE_DIRECTORY`).
+   */
+  state?: string | null;
+  /** How the server reaches the chain by itself (tests play one). */
+  reach?: typeof reachChain;
   /** Without a developer key: the grain's slug. */
   slug?: string;
   /** Without a developer key: the server key's Ed25519 secret. It signs every message and never leaves the process. */
@@ -121,7 +136,9 @@ export interface ChatServerOptions {
   /** The relays' endpoints to use, yours alone: with a developer key, instead of the relays it finds by itself. */
   endpoints?: RelayEndpoint[];
   /**
-   * Relay tickets (`SALARIUM-RELAY:…`) or endpoints (`wss://host:port/#<pin>`) to try first, before the cache and the
+   * On the Salarium chain: the relays to reach it through in place of the release's entry points, each
+   * `wss://host:port/#<the SHA-256 of its certificate>`; one that is no such endpoint refuses the start
+   * (`chat_relay_refused`, 78). For a registry's network: relay tickets (`SALARIUM-RELAY:…`) or endpoints to try first, before the cache and the
    * release's entry points, when the server finds its relays by itself (41-transport §18.5): a ticket from a
    * computer whose SDK reaches the network (`TICKET_ADVICE`), where the entry points are blocked. One that cannot be a relay refuses the start
    * (`chat_relay_refused`, 78); a ticket past its life is left out with a warning, and the rest still serve.
@@ -171,8 +188,8 @@ export interface ChatServerOptions {
    * for this server). Given, the server proposes what it finds there to the team in the app's console when it starts
    * and whenever the file changes — a `Publish` card the owner approves in Saltix under **Awaiting you**, no QR code —,
    * raises the proposal's version to the registry's + 1 where the registry moved on, tries again every minute while the
-   * owner's console has not got it, and writes back what became of it. It needs the registry (a developer key, or
-   * `node`). Off without it.
+   * owner's console has not got it, and writes back what became of it. Of a registry's flow alone (`node`, or a key of
+   * its network): on the Salarium chain `grain publish` proposes each version itself, and this is left unread.
    */
   proposals?: string;
 }
@@ -180,6 +197,14 @@ export interface ChatServerOptions {
 /** Why a server with a registered key stopped: the registry dropped the key from the grain's record (`revoked`: no key
  *  left; `replaced`: other keys), retired the grain, or has no such grain. */
 export type ChatStopReason = "revoked" | "replaced" | "retired" | "unregistered";
+
+/** What speaks of a registry, or of a network of one's own, among the options, by the name of the first given: none of
+ *  it goes with the Salarium chain, where the app's record is its name's and the relays are the chain's own. */
+function registryOption(o: ChatServerOptions): string | null {
+  const { cert, wallet, endpoints, chain, ownerKey } = o;
+  // An environment's variable set to nothing (`NODE_RPC=`) names no node.
+  return Object.entries({ cert, node: o.node || undefined, wallet, endpoints, chain, ownerKey }).find(([, given]) => given !== undefined)?.[0] ?? null;
+}
 
 /** Whether the app's record `grain` names `key` (hex) as a live app's server key: null, or why not. The one rule of
  *  it, whoever holds the record: a registry, or the Salarium chain's documents as a reader has them. */
@@ -520,6 +545,16 @@ export class ChatAsk<A extends Args = Args> {
   }
 }
 
+/** What a start read of its options: the key and whose it is, the clock at the start, the log. */
+interface StartOf {
+  appKey: AppKey | null;
+  secret: Uint8Array;
+  slug: string;
+  key: string;
+  now: number;
+  log: ChatLog;
+}
+
 /** What the server is: its slug, key and how the key speaks for the grain, the network, and where it reads the chain. */
 interface Setup {
   slug: string;
@@ -697,8 +732,17 @@ export class ChatServer {
     if (!secret || secret.length !== 32) throw new Error("the server key: a developer key (appKey), or a 32-byte secret");
     if (!slug) throw new Error("slug: the grain's (or a developer key, which names it)");
     const key = toHex(ed25519.getPublicKey(secret));
-    if (options.reached) return ChatServer.startNamed(options, options.reached, { appKey, secret, slug, key, now, log });
-    if (options.spec === undefined) throw new Error("spec: the chat spec (chat.json) — only a server on the Salarium chain (reached) serves with none");
+    const own = { appKey, secret, slug, key, now, log };
+    if (options.reached) return ChatServer.startNamed(options, options.reached, own);
+    const reach = options.reach ?? (appKey?.isFor(CHAIN.network, CHAIN.genesis) ? reachChain : null);
+    if (registryOption(options) === null) {
+      if (reach !== null) return ChatServer.startReaching(options, reach, own);
+      if (appKey?.network === CHAIN.network && !options.relays?.length) {
+        throw new ChatSetupError("chat_wrong_network", `the server key is for ${appKey.network} ${appKey.genesis}…, but this release of the SDK is of ` +
+          `${CHAIN.network} ${CHAIN.genesis.slice(0, 16)}…: was the network founded anew? Update the SDK and pair this computer again (grain pair --new)`);
+      }
+    }
+    if (options.spec === undefined) throw new Error("spec: the chat spec (chat.json) — only a server on the Salarium chain serves with none");
     const cert = options.cert ?? null;
     // The relays given are checked first, whatever reaches the network: one that cannot be a relay is the setup's to
     // fix (78), never a supervisor's restart loop.
@@ -826,19 +870,52 @@ export class ChatServer {
   }
 
   /**
+   * The start of a server whose key is of the release's network: the chain is reached from here, by its own client
+   * through the release's entry points or the relays given, what that client holds kept for the next start (`state`),
+   * and the app served as a name of it (`startNamed`). A failure says what to do in words that name no relay by its
+   * address; one that a restart does not mend — a relay given that is none, relays of another network than the SDK's
+   * release — is the setup's (78).
+   */
+  private static async startReaching(options: ChatServerOptions, reach: typeof reachChain, own: StartOf): Promise<ChatServer> {
+    const { log } = own;
+    const state = options.state === undefined ? (existsSync(".grain") ? ".grain" : null) : options.state;
+    const file = state === null ? null : join(state, CHAIN_STATE_FILE);
+    try {
+      const reached = await reach({
+        relays: options.relays, saved: file === null ? undefined : keptChain(file),
+        // A relay by its place's number, never its address; a task that went well is nothing to tell.
+        on: (event) => {
+          if (event.event === "done") return;
+          log("refusal" in event ? "warn" : "info", `chat_chain_${event.event}`, {
+            ...("reader" in event ? { relay: event.reader } : {}), ...("refusal" in event ? { refusal: event.refusal } : {}),
+          });
+        },
+      });
+      const { genesis } = reachedNetwork(reached);
+      const holds = options.holds ?? (state === null ? undefined : fileAppHolds(join(state, APP_HOLDS_FILE), genesis));
+      const server = await ChatServer.startNamed({ ...options, relays: undefined, holds }, reached, own);
+      if (file !== null) server.keeping = keepingChain(file, reached, genesis);
+      return server;
+    } catch (e) {
+      if (e instanceof ChainRelayRefused) {
+        log("error", "chat_relay_refused", { reason: "form", position: e.position + 1 });
+        throw new ChatSetupError("chat_relay_refused", `relays (SALTIX_RELAYS): ${e.message}`);
+      }
+      if (e instanceof Refused && e.refusal === "network") throw new ChatSetupError("chat_wrong_network", chainWords(e).message);
+      throw chainWords(e);
+    }
+  }
+
+  /**
    * The same start for an app of the Salarium chain (`ChatServerOptions.reached`; 22-grain-chats §11): the network is
    * the chain's own, the app's record its name's — proven by the chain's client —, its server keys what its document
    * names, and the relays those the chain was reached through, asked to serve the app (09-relay §13.4). No registry,
    * certificate or wallet interface is read; with no spec the server serves the team's console alone.
    */
-  private static async startNamed(
-    options: ChatServerOptions, reached: Reached,
-    own: { appKey: AppKey | null; secret: Uint8Array; slug: string; key: string; now: number; log: ChatLog },
-  ): Promise<ChatServer> {
+  private static async startNamed(options: ChatServerOptions, reached: Reached, own: StartOf): Promise<ChatServer> {
     const { appKey, secret, slug, key, now, log } = own;
-    for (const [name, given] of Object.entries({ cert: options.cert, node: options.node, wallet: options.wallet, endpoints: options.endpoints, relays: options.relays, chain: options.chain, ownerKey: options.ownerKey })) {
-      if (given !== undefined) throw new Error(`${name}: not with reached — on the Salarium chain the server reads its app and finds its relays through the chain's own client`);
-    }
+    const given = registryOption(options) ?? (options.relays === undefined ? null : "relays");
+    if (given !== null) throw new Error(`${given}: not with reached — on the Salarium chain the server reads its app and finds its relays through the chain's own client`);
     const { name: network, genesis } = reachedNetwork(reached);
     if (appKey && !appKey.isFor(network, genesis)) {
       throw new ChatSetupError("chat_wrong_network", `the server key is for ${appKey.network} ${appKey.genesis}…, but the chain reached is ${network} ` +
@@ -849,6 +926,13 @@ export class ChatServer {
     const grain = await view.grain(slug, true);
     const refused = registeredKeyStatus(grain, key);
     if (refused) throw new ChatKeyNotRegistered(refused, slug, true);
+    // The console alone answers no user, so whose key is first is nothing to it.
+    if (options.spec !== undefined && grain?.servers?.[0] !== key) {
+      log("warn", "chat_not_first_key", {
+        keys: grain?.servers?.length ?? 0,
+        hint: "Saltix 0.4.66 and earlier writes to the first server key the app names: a user of such a Saltix reaches that key's server, not this one, until it is the only one named",
+      });
+    }
     const setup: Setup = { slug, secret, key, cert: null, chain, ownerKey: null, view, wallet: null, grain, reached };
     const signed = ChatServer.signedSpec(options.spec ?? consoleSpec(slug), setup);
     const problem = ChatServer.problem(setup, signed, null, now);
@@ -936,7 +1020,7 @@ export class ChatServer {
     this.judgeAccess();
     if (!this.certificate) void this.publishStats().catch((e: Error) => this.log("warn", "chat_stats_failed", { reason: e.message }));
     this.timers.push(setInterval(() => void this.sweep(), SWEEP_MS));
-    if (this.options.proposals && this.view) {
+    if (this.options.proposals && this.view && this.reached === null) {
       // What grain publish left for this server: proposed now, when the file changes, and again every minute while the
       // owner's console has not got it (the owner's wallet says hello when the app is opened).
       const path = this.options.proposals;
@@ -965,6 +1049,8 @@ export class ChatServer {
     return this.reached === null ? undefined : pairOffersSlug;
   }
 
+  /** Ends the keeping of what the chain's client holds, for a server that reached the chain by itself (`state`). */
+  private keeping: (() => void) | null = null;
   /** The proposal file watched, to unwatch at close. */
   private watching: string | null = null;
   /** One look at the proposal file at a time: a change during a proposal is read after it. */
@@ -1212,7 +1298,7 @@ export class ChatServer {
     try {
       this.record = await this.view.grain(this.slug, true);
     } catch (e) {
-      this.log("warn", "chat_registry_unreachable", { reason: (e as Error).message });
+      this.log("warn", "chat_registry_unreachable", { reason: chainWords(e).message });
       return null;
     }
     const stopped = this.judgeKey();
@@ -1248,12 +1334,7 @@ export class ChatServer {
   /** Stop answering: the registry no longer names the key, so wallets refuse what it signs. */
   private stop(reason: ChatStopReason): void {
     this.stopReason = reason;
-    for (const t of this.timers) clearInterval(t);
-    this.timers.length = 0;
-    if (this.watching) unwatchFile(this.watching);
-    this.watching = null;
-    this.relay.off("frame", this.onFrameListener);
-    if (!this.options.relay) this.relay.close();
+    this.end();
     this.log("error", "chat_stopped", {
       reason, slug: this.slug, key: this.key.slice(0, 16),
       hint: this.reached
@@ -1268,8 +1349,15 @@ export class ChatServer {
   }
 
   close(): void {
+    this.end();
+  }
+
+  /** What runs of the server, ended: its timers, what it watches and keeps, its connection unless it was given one. */
+  private end(): void {
     for (const t of this.timers) clearInterval(t);
     this.timers.length = 0;
+    this.keeping?.();
+    this.keeping = null;
     if (this.watching) unwatchFile(this.watching);
     this.watching = null;
     this.relay.off("frame", this.onFrameListener);
@@ -1732,7 +1820,7 @@ export class ChatServer {
     try {
       speaks = await this.view!.speaks(proof, asked);
     } catch (e) {
-      this.log("warn", "chat_team_unchecked", { reason: (e as Error).message });
+      this.log("warn", "chat_team_unchecked", { reason: chainWords(e).message });
       return null;
     }
     if (!speaks) {
@@ -1874,7 +1962,7 @@ export class ChatServer {
     } catch (e) {
       // Stopped: the frame stays in the mailbox, unanswered by this key.
       if (e instanceof ChatKeyNotRegistered) return;
-      this.log("warn", "chat_hello_unchecked", { reason: (e as Error).message });
+      this.log("warn", "chat_hello_unchecked", { reason: chainWords(e).message });
       f.ack();
       return;
     }
@@ -1932,7 +2020,7 @@ export class ChatServer {
     } catch (e) {
       // Stopped: the frame stays in the mailbox, unanswered by this key.
       if (e instanceof ChatKeyNotRegistered) return;
-      this.log("warn", "chat_ask_unchecked", { reason: (e as Error).message });
+      this.log("warn", "chat_ask_unchecked", { reason: chainWords(e).message });
       f.ack();
       return;
     }
@@ -2017,7 +2105,7 @@ export class ChatServer {
           taken = false;
           return;
         }
-        this.log("warn", "chat_member_unchecked", { reason: (e as Error).message });
+        this.log("warn", "chat_member_unchecked", { reason: chainWords(e).message });
         ask = new ChatAsk(this, f.from, signed);
         await ask.fail("This app could not check its members just now. Try again in a minute.");
         acks.forEach((ack) => ack());

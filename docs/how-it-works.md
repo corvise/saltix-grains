@@ -14,7 +14,7 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
 | | On the network now | Being moved onto it |
 |---|---|---|
 | A page that works on its own | made, tried, published and kept, with no server: `grain init`, `grain dev`, `grain lint`, `grain icon`, `grain publish`, `grain show`, `grain doctor`, its keeping paid for by anyone with `grain fund`, taken off by its owner with `grain retire`, and test SALT from `grain faucet`; **a version of an app made in Saltix, confirmed there**: `grain publish` in the paired project proposes it to the owner — in the app's chat in their Saltix (0.4.19 or later), or by a QR code their Saltix (0.4.18 or later) scans —, the owner's Saltix sets the name's record, and the command brings the bytes ([below](#publish-from-a-computer-confirm-in-saltix)) | opening the app in Saltix's Apps tab, which arrives with the Saltix release that follows |
-| An app's program | who serves it and who may use it, as documents the app's key signs: its **server keys**, each named by its own word (`grain configure`), and its **access** — anyone, or its owner and members with their roles (`grain access`); a server reads both, proven, and checks a team's sign-in by them (`NamedView`, `Members`); **its server, paired by a scan**: `grain pair` shows a QR code, the owner's Saltix (0.4.18 or later) scans it and names the server's key in the app's documents, `grain status` says where that stands; **its console** — the app's chat with its own team: a paired key serves the app at the network's relays, the team's Saltix (0.4.19 or later) says hello to it, and what it says reaches them there, a version to approve first (`grain publish`) | its chat with its users — commands, requests, the chat spec —, payments it delivers on, notifications, a team's sign-in from Saltix: the sections below say how they work, and their commands say plainly when their part has not moved |
+| An app's program | who serves it and who may use it, as documents the app's key signs: its **server keys**, each named by its own word (`grain configure`), and its **access** — anyone, or its owner and members with their roles (`grain access`); a server reads both, proven, and checks a team's sign-in by them (`NamedView`, `Members`); **its server, paired by a scan**: `grain pair` shows a QR code, the owner's Saltix (0.4.18 or later) scans it and names the server's key in the app's documents, `grain status` says where that stands; **its console** — the app's chat with its own team: a paired key serves the app at the network's relays, the team's Saltix (0.4.19 or later) says hello to it, and what it says reaches them there, a version to approve first (`grain publish`); **its chat with its users** (Saltix 0.4.22 or later): the program, started with the paired key and nothing else, reaches the chain by itself, hands each user its chat spec and answers their commands — anyone's in a public app, its members' in a private one | payments it delivers on, an app's numbers, and what a page asks of its program: opening the chat (`grain.chat.open`), live frames between users (`grain.relay`), notifications, a team's sign-in from Saltix — Saltix answers a page's with 4200 until then; the sections below say how they work, and their commands say plainly when their part has not moved |
 | What the network keeps of an app | its manifest, icon and bundle (a page of up to 16 MiB) at 8 nodes, and with them its documents — its server keys, its access — as its key signed them | files of any size beside the bundle, kept as fragments at 30 nodes; the Connect profile as a document the app signs |
 
 ## The pieces
@@ -59,7 +59,7 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
   server keys and its access are there now (`grain configure`, `grain access`), its Connect profile and a username
   follow, and the pieces below that lean on the rest — the chat, pairing by a scan — are as they will be once it has.
 - **The page** (if the app has one) is HTML, JavaScript and CSS that Saltix opens full screen in a WebView, with its
-  own controls `⋯ | ✕` in the corner. It talks to Saltix only through the bridge, `window.saltix`, which
+  own controls `⌄ | ⋯` in the corner (`⋯ | ✕` on a draft), and keeps it running until it is closed. It talks to Saltix only through the bridge, `window.saltix`, which
   [`@saltix/grain`](../packages/grain) wraps: the user's key in this app and its sign-in, payments through Saltix's own
   sheet, storage (1 MiB per user, encrypted, synced across the user's devices), frames to other users of the app through
   the relays, notifications, the safe area ([grains §5](protocol/grains.md#5-the-bridge)). Its files are either
@@ -116,8 +116,8 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
 (`grain.signIn({ url })`, `fetch`). That endpoint is an HTTPS origin you run, named in the manifest's `connect` (a
 sealed page reaches nothing else). A program that only answers the chat never needs one. A page-only app needs nothing
 at all: `grain publish` puts its files into the network ([Publish](#publish-a-page) below). The rows that say **Yes**
-are an app's program: its server is paired today, and its chat's part of the network is being moved
-([The network today](#the-network-today)).
+are an app's program: its server is paired by a scan and answers the app's chat; which of the other rows wait for their
+part of the network is [The network today](#the-network-today)'s to say.
 
 ## The lifecycle, as one checklist
 
@@ -128,7 +128,8 @@ are an app's program: its server is paired today, and its chat's part of the net
    `grain publish`, for the account that signs it.
 2. **Set up and pair.**
    - The SDK is not on npm yet: clone it, `npm install && npm run build`, and make the app's project beside it with
-     `npx grain init ../<slug> --chat --slug <slug>` (a chat) or `npx grain init ../<slug> --slug <slug>` (a page), then
+     `npx grain init ../<slug> --chat --slug <slug>` (a chat) or `npx grain init ../<slug> --slug <slug>` (a page; a chat
+     joins it by `npx grain init . --chat` there), then
      `npm install` in the project, which links the SDK and the `grain` command from the checkout.
    - Then the key, by **pairing** (Saltix 24-app-studio [§3a](protocol/app-studio.md#3a-pairing-a-server-by-qr-code)),
      every session from `npx grain status`. Not `paired`: `npx grain pair` with the command from the app's page in
@@ -145,9 +146,8 @@ are an app's program: its server is paired today, and its chat's part of the net
      `npx grain doctor` names what is left, and what the next version would change of those words.
    - **An app is paired once it exists**: while its name carries none, `grain pair` says so and makes no key. The app
      is created in Saltix (My apps → New app), or by `npx grain publish` from its project.
-   - **An app's chat is being moved onto the network**, its console first: a paired key reaches the app's own team
-     in the app's chat — `grain publish` proposes each version there. A chat with the app's users has not moved:
-     until it has, a paired server answers nobody there, and the chat is built and tested on your computer.
+   - **The paired key is all the app's chat needs**: the program started with it (`npm start`) reaches the network by
+     itself and answers the app's users, and the app's own team, where `grain publish` proposes each version.
    - **A developer key made in Saltix** is retired: Saltix makes no new ones; one made before keeps working until the
      owner pairs a server in its place, and the server warns at start. (`grain app-key make` is not that key: on a test
      network with no phone it writes `app.key` for a server key file of this computer's own:
@@ -181,8 +181,8 @@ are an app's program: its server is paired today, and its chat's part of the net
    verified".
 6. **Publish.** A page is a package the network keeps: `grain publish` seals `public/`, sets the name's record to the
    package with its keeping paid, brings the bytes to the nodes and opens the app back as a phone will
-   ([below](#publish-a-page)); with nothing changed it publishes nothing. A chat goes live as soon as its program
-   runs, once the program's part of the network has moved.
+   ([below](#publish-a-page)); with nothing changed it publishes nothing. A chat is live while its
+   program runs.
 7. **Run the program where it stays up** (when the app has one): your computer while you test, then any small server
    with outbound internet, under a supervisor that does not restart it on exit status 78 (a key that cannot work).
    [Below](#run-the-program).

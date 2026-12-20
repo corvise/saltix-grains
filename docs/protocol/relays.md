@@ -167,6 +167,34 @@ Ed25519 secret)`, so it keeps one messaging key across restarts and SDKs ([grain
 Wallets register their users' grain aliases on their own connections (`register_alias {record, grain: true}`, at most
 32 per connection besides 8 ordinary aliases): a server never needs it.
 
+## What an address is called: profile_put
+
+A program that writes to people from an address of its own — an agent, a notifier; never an app's server, whose name is
+the chain's — says what it is called (09-relay §1.5, the form the Salarium chain's relays take), and every Saltix that
+shows its chat shows that name where the person gave it none:
+
+```text
+Profile {
+  version:    u8            1
+  account:    [u8; 20]      the account's id
+  first_name: String        1–64 characters, in NFC: no control, format or private use character, no white space at
+  last_name:  String        either end, no "@" first; the last name may be empty
+  issued_at:  u64           Unix ms: of two profiles of an account the later counts
+  signer:     u8 0 ‖ account_key [u8; 32] ‖ u8 0      the account's own key, with no device's certificate
+}
+SignedProfile { profile, signature: [u8; 64] }        Ed25519 over derive("Salarium profile v1", Borsh(profile))
+
+profile_put {profile}   base64url Borsh(SignedProfile), of the connection's own address
+  → profile_stored {address, issuedAt, avatar}
+  → error {message: "profile_refused", detail, profile}
+```
+
+`detail` `"stale"` means that the relay keeps a later one, which `profile` carries: sign again, dated after it. A new
+profile is taken once a minute (burst 5; past it `rate_limited`, `detail` `"profile_put"`), the one a relay keeps
+already costs nothing, and one lapses 30 days after its `issued_at`. It is public, and no identity: anyone may take any
+name. The SDK: `RelayClient.present({firstName})` puts it at each registration and signs it again every seven days;
+`accountNameOk` says whether a name is one, `accountNameOf` makes the nearest of any text, `signAccountProfile` signs.
+
 ## Messaging keys: get_key
 
 ```text
@@ -322,7 +350,7 @@ FileRef {
   key:   [u8; 32]         AES-256-GCM key, fresh per file
   iv:    [u8; 12]         its nonce
   hash:  [u8; 32]         SHA-256 of the plaintext
-  size:  u64              the plaintext's bytes, at most 50 MiB
+  size:  u64              the plaintext's bytes, at most 50 MiB — 2 GiB where `piece` (below) names its pieces
   name:  String           at most 255 bytes, no control characters, no "/" or "\"
   mime:  String           a media type, at most 127 bytes
 }
@@ -331,12 +359,23 @@ FileRef {
 - The ciphertext is AES-256-GCM of the plaintext under `key` and `iv`, the 16-byte tag at its end. A reader fetches
   `https://<host>:<port>/_file/<id>` from the endpoint, pinning `cert_sha256`, and checks the plaintext's SHA-256
   against `hash` before using it.
-- **Borsh**: the struct above, inside signed structures (a chat's `File` block and `File` value).
-- **JSON**, as a message of its own: `{"cmd": "file_ref", "id", "key", "iv", "hash", "size", "name", "mime", "relay"?}`,
-  `key` and `iv` in standard base64 with padding, `hash` in hex (lower case written, either read).
+- **A file sealed a piece at a time** (09-relay §10.5.2, `vectors/file-pieces-v1.json`): a reference with `piece`
+  — the plaintext's bytes a piece, 1 048 576, the one size a reader takes; another is no file — names a ciphertext of
+  pieces. Piece `n`, counted from 0, is AES-256-GCM under `key` with `iv` whose last four bytes are XORed by `n`
+  big-endian, and the associated data `"Salarium file piece v1" ‖ n (4 bytes, big-endian) ‖ last (1 byte)`; each with
+  its tag after it. A reader opens each piece by itself, so it never holds the file whole, holds a ciphertext of
+  another length, or a piece that does not open, as no file, and checks `hash` once the last piece is open. A writer
+  seals a file of at most 50 MiB whole and a larger one a piece at a time, at most 2 GiB. A grain's chat carries files
+  sealed whole: the Borsh form has no `piece`.
+- **Borsh**: the struct above, inside signed structures (a chat's `File` block and `File` value), of a file sealed
+  whole.
+- **JSON**, as a message of its own: `{"cmd": "file_ref", "id", "key", "iv", "hash", "size", "name", "mime", "relay"?,
+  "piece"?}`, `key` and `iv` in standard base64 with padding, `hash` in hex (lower case written, either read).
 
-The SDK: `sealFile`, `openFile`, `uploadFile`, `downloadFile`, `encodeFileRef`, `fileRefToJson`, `fileRefProblem`;
-`chat.upload`.
+The SDK: `sealFile`, `openFile`, `uploadFile`, `downloadFile` (a file sealed whole, read up to the bytes its reference
+names), `downloadFileTo` (any file, to a file on the disk: a piece at a time, a stream cut short gone on with `Range`,
+what is not the file — `NotTheFile` — never asked again), `openPiece`, `sealPiece`, `piecesOf`, `sealedBytesOf`,
+`encodeFileRef`, `fileRefToJson`, `fileRefProblem`; `chat.upload`.
 
 ## An app's numbers
 
@@ -436,6 +475,7 @@ the app's to do: the sponsor keeps WORK in its channel, and the certificate caps
 | An address record or ack proof | 2 048 bytes encoded |
 | Files | 50 MiB + 16 bytes each; 4 uploads in progress; 100 MiB a day free; 8 requests at once per IP |
 | `grain_stats` | one a minute, burst 4 |
+| `profile_put` | a new profile a minute an address, burst 5; 1 024 bytes encoded |
 
 Errors are `error {message, detail?}`: `auth_failed`, `not_registered`, `already_registered`, `too_many_aliases`,
 `bad_frame`, `frame_too_large`, `payload_too_large`, `bad_address` (`to` is not of this network), `bad_proof`,

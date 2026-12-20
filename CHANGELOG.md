@@ -2,6 +2,97 @@
 
 ## [Unreleased]
 
+- docs, cli, simulator: **the wallet's controls are `⌄ | ⋯` for an app of the network, which Saltix keeps running**
+  (Saltix 12-grains §7, amended 2026-12-20): Minimize, then ⋯, whose sheet holds Close first; `⋯ | ✕` for a draft, in the
+  same box, so `grain_info.controls` and the `--saltix-controls-*` variables are as they were and no page changes. The
+  system's Back goes through the page's history first, then minimizes the app. **And an app keeps running until it is
+  closed** (§7, 2026-12-19), which the SDK said nowhere: minimized or left, its page runs on, told `visibility {visible:
+  false}`, drawn nowhere, its camera and microphone ended, what it asks of the person waiting, and comes back as it was,
+  never loaded anew; at most four run at once; its sound is one of the phone's. AGENTS.md, every project's AGENTS.md
+  (`fullScreenRules`), the guide, README, *Designing for Saltix* and the protocol's page say both; `grain lint` names
+  what a tap under the controls does. The simulator plays it: ⌄ hides the page, untouchable, and tells it
+  `visibility`, *Open it* brings it back; Close is the mock sheet's first row; Back past the page's history minimizes;
+  its *Hide* and *Show*, which told the page it was hidden while it stayed drawn and touchable, are gone.
+
+- server, docs: **files past 4 MiB, and files sealed a piece at a time** (Saltix 09-relay §10.5.2): `downloadFile`
+  read every file's answer under the bound of a relay's answers of other kinds (4 MiB) and refused every file past it —
+  an agent took no archive, PDF or photo larger than that from its owner. It now reads up to the ciphertext the
+  reference names. `downloadFileTo(ref, own, path)` takes any file to the disk, never whole in memory: a file Saltix
+  sealed a piece at a time (`piece`, 1 MiB; up to 2 GiB) a piece at a time, each opened by itself before a byte of it is
+  written, the hash held to the reference's at the end; a stream cut short goes on with `Range`; a relay that gives what
+  is not the file (`NotTheFile`: another length, a piece that does not open, a hash) is not asked again, nor for what the
+  disk refused, thrown as it came (`ENOSPC` where there is no room); nothing is left at the path unless it is the file
+  whole; a relay that keeps the file no more is `FileGone`. `FileRef.piece`, its JSON form, `openPiece`, `sealPiece`, `piecesOf`,
+  `sealedBytesOf`, held to `vectors/file-pieces-v1.json`; the Borsh form and a grain's chat refuse a file sealed a piece
+  at a time. The development relay answers `Range` and can cut a download short (`fileGetHook`). A test of a relay that
+  always shows a later profile no longer counts on the clock standing still between a refusal and the signing.
+- grain, simulator, docs: **the camera, the microphone and the location** (Saltix 12-grains §6.1; bridge version 4):
+  a page asks as any page does — `getUserMedia`, `geolocation` — with the kind in `grain.json`'s `permissions`, and the
+  wallet asks the person on its own sheet (*Allow*, *Only this time*, *Don't allow*), keeps the answer for the app and
+  ends every capture as the app leaves the screen. `grain.permissions.state()` says where each kind stands (`granted`,
+  `ask`, `denied`, `undeclared`) and the `permissions` event a change the person made in the app's Access;
+  `ACCESS_BRIDGE` is 4. The simulator answers `grain_permissions` from the loaded manifest and speaks bridge 4.
+- server, docs: **another app's chat used by a program with a key of its own** (Saltix 48-agents §21): `AppChatUser`
+  opens an app of the chain by its name, issue and server keys — its key in the app a wallet's of the program's grain
+  secret (`appChatKey`), registered as a grain alias with its app —, asks and takes the spec by the wallet's rules,
+  sends a command, words or a card's button, each held to the spec first (`AppChatRefused`), and waits for the app's
+  card past its `working` one; every message held to the app's document of server keys by `namedChatMessageProblem`.
+  `RelayClient` speaks as grain aliases (`alias`, `unalias`, `send`'s `as`, a frame's `to`, the `alias` event), and the
+  development relay holds them as a relay does. `namedApp` says the name's issue and whether the app is open to all.
+  docs/chats.md says how. 21 of 21 mutants caught.
+- server, cli, docs: **an app's chat answered by the agent that keeps its program** (Saltix 48-agents §20):
+  `agentAnswer({ text, user, lang })` hands a person's words that no command fits to the agent, which answers them as
+  the app where its owner lets it answer anyone, and resolves with the answer to send or why there is none
+  (`owner_only`, `limited`, `late`, `no_agent`, `failed`) — never a throw for the agent's sake, at most 100 seconds.
+  Tools and answers share one link over the program's standard input, whichever began it; the handshake always says
+  `tools`. A program the agent keeps is told so by `SALTIX_AGENT_PROGRAM`, which the SDK takes out of the environment as
+  it loads: one run in a terminal, by a service or under a test is told `no_agent` at once, and a program it starts is
+  kept by none. A tool for guests is offered to the app's people too, its asker `{ kind: "app_user", program, user }`.
+  A changed list is told only once the agent asked for the first. AGENTS.md, docs/agents/app.md (with the handler) and
+  every project's AGENTS.md say so. 36 of 36 mutants of `agent.ts` caught.
+- server, cli, docs: **an app's program tells the agent that keeps it, and serves it tools** (Saltix 48-agents §18, §19):
+  `agentNews(text)` writes a line of news its owner reads as a card; `agentTools(tools, { name, version })` serves the
+  app's tools by MCP over the program's standard input and output, each held to the agent's bounds as it is given, the
+  owner's alone unless `guests: true`, each call handed who asks — the owner, or a guest by the address a relay proved —
+  from the agent's word in `_meta`, never from the model's arguments. Every project's AGENTS.md says so (*An agent that
+  keeps your program*), and so do AGENTS.md and docs/agents/app.md, with an example.
+- server, cli: **an app's chat program starts on the Salarium chain by its paired key alone.** `ChatServer.start` with a
+  key of the release's network reaches the chain by itself — the chain's own client, the release's entry points or the
+  `relays` given —, reads the app's record there and serves its users and its team; it looked for the removed registry,
+  so the program `grain init` writes, `examples/hello-grain` and `examples/support-agent` answered nobody on the
+  network. What it goes on from at its next start it keeps in a directory (`state`: the project's `.grain/`, or a
+  supervisor's `STATE_DIRECTORY`). A start that fails says what to do and names no relay by its address; a key of a
+  network founded before this release, or a relay given that is none, is the setup's (78). A server whose key is not the
+  first its app names says that Saltix 0.4.66 and earlier writes to the first alone (`chat_not_first_key`). On the chain
+  `proposals` is left unread: `grain publish` proposes each version itself. The guides, every project's `AGENTS.md` and
+  `grain doctor` no longer say that an app's chat with its users waits for its part of the network: it has been there
+  since Saltix 0.4.22.
+- cli: **a page's project gets a chat by one command**: `grain init . --chat` adds the program that answers the app's
+  chat — `chat.json`, `chat.mjs`, `server.mjs`, its test, and what `package.json` needs to run it — beside the page and
+  changes nothing of it; a file that is there already stops it before anything is written, and a script of the
+  project's own stays. A project was either a page or a chat, and an app with both was put together by hand.
+- cli: **`grain draft` makes an app to show before it is published** (Saltix 48-agents §17.1): the very package
+  `grain publish` would bring, in files — its manifest, its sealed page, its icon —, checked as `grain lint` checks it,
+  with no key, no name and no connection; `--json` says the name and the files for a program. An agent on its owner's
+  computer shows it to them in Saltix.
+- server: **a program with an address of its own says what it is called** (`RelayClient.present`, `account-profile.ts`;
+  Saltix 09-relay §1.5): people's Saltix shows its chat by that name, where it showed a bare address. The name is signed
+  by the address's key, put at each registration, signed again every week and past a later one a relay keeps, and asked
+  no oftener than a relay takes one; `accountNameOk` is the network's rule of a name, held to its vectors, and
+  `accountNameOf` the nearest name to any text. The development relay keeps them (`profiles`). An app's server needs
+  none: its app's name is the chain's.
+- server: **a program with an address of its own writes to people on the Salarium chain** (`person-keys.ts`, `RelayClient`'s
+  `people`): a person's messaging key is taken from their record at the relays held to who the chain says signs for the
+  account, with no key event log, which this chain's relays do not keep; an account's whose key a Keystone holds by the
+  enrollment it signed. Before, such a program could seal nothing to a person's account here.
+- server: **an account's calls have a module of their own** (`account-calls.ts`, `accountCalls`): an account's standing
+  with its proof, a call's cost, and the call judged by the network's own rule, signed, sent and waited for — what
+  publishing an app goes by, for any program whose key is held here; its outcome names the transaction.
+- server: **a relay's hints reach a listener** (`RelayClient`'s events `account` and `shared`): each with the height of a
+  header that proves what changed. A hint is a reason to read the chain, never its word.
+- server: **the relay client's log names nobody**: `relay_key_refused`, `relay_unopened` and `relay_registered` carried
+  an address — of whom a program writes to, of who wrote to it, its own —, which no log of the SDK may.
+
 - vendor: **the chain's client of `bb158ceb0`, which runs protocol version 11** (49-kernel §6.9; 58-node-interface
   draft 77, §5.10): a network that moved to the version is read by this client, and by none before it. A person's
   account is read as the rules read it whichever rule set wrote its record — `Chain.account` answers `AccountRead`,

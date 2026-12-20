@@ -104,6 +104,11 @@ export async function standingOf(
  *  its reader to hand its next one. */
 export interface NamedApp {
   record: NameRecord | null;
+  /** The name's issue (54-apps §10.2), decimal: what a person's keys in the app are kept by; null where nobody holds it,
+   *  or where the record the client shows says none. */
+  issued: string | null;
+  /** Whether the app's document of kind 2 opens it to all (or it has none); null where the name carries no app. */
+  open: boolean | null;
   package: string | null;
   appKey: string | null;
   /** What the app says of itself, as the manifest its name carries has it; null where the name carries no app. */
@@ -131,16 +136,22 @@ export interface AppOwnWords {
  */
 export async function namedApp(reached: Reached, name: string, holds: AppHolds = {}): Promise<NamedApp> {
   const { opened, before } = await openedHolding(reached, name, holds);
-  const held = opened.record as { owner: string } | null;
+  const held = opened.record as { owner: string; issued?: unknown } | null;
   const carries = opened.app !== null && opened.manifest !== null;
   return {
     record: held === null ? null : { owner: bare(held.owner), carries, servers: carries ? (opened.said?.servers?.keys ?? []).map(bare) : [] },
+    issued: held === null ? null : issuedOf(held.issued),
+    open: carries ? (opened.said?.access?.public ?? true) : null,
     package: carries ? bare(opened.app!.package) : null,
     appKey: !carries || opened.manifest!.app_key === null ? null : bare(opened.manifest!.app_key),
     words: carries ? ownWords(opened.manifest!) : null,
     holds: heldOf(opened, before),
   };
 }
+
+/** A record's issue in decimal, or null where it says none a reader can take. */
+const issuedOf = (issued: unknown): string | null =>
+  typeof issued === "string" && /^(0|[1-9][0-9]{0,19})$/.test(issued) ? issued : typeof issued === "number" && Number.isSafeInteger(issued) && issued >= 0 ? String(issued) : null;
 
 const ownWords = (manifest: NonNullable<OpenedApp["manifest"]>): AppOwnWords => ({
   name: { ...manifest.name },

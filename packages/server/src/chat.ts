@@ -417,7 +417,8 @@ export function takesValue(kind: ParamKind, value: ChatValue): boolean {
   if ("flag" in kind && "flag" in value) return true;
   if ("file" in kind && "file" in value) {
     const f = value.file;
-    return fileRefProblem(f) === null && f.size <= kind.file.max && (kind.file.mimes.length === 0 || kind.file.mimes.includes(f.mime));
+    // A grain's chat carries files sealed whole (09-relay §10.5.2): its Borsh form has no pieces.
+    return fileRefProblem(f) === null && f.piece === undefined && f.size <= kind.file.max && (kind.file.mimes.length === 0 || kind.file.mimes.includes(f.mime));
   }
   return false;
 }
@@ -1015,7 +1016,7 @@ function blockOk(b: Block, slug: string): boolean {
     return rows.length >= 1 && rows.length <= 16 && rows.every(([label, value]) => textOk(label, 1, 40) && textOk(value, 1, 200));
   }
   if ("secret" in b) return textOk(b.secret.label, 0, 40) && textOk(b.secret.value, 1, 256);
-  if ("file" in b) return fileRefProblem(b.file.file) === null && textOk(b.file.title, 0, 80) && /^[a-z0-9]{1,16}$/.test(b.file.format);
+  if ("file" in b) return fileRefProblem(b.file.file) === null && b.file.file.piece === undefined && textOk(b.file.title, 0, 80) && /^[a-z0-9]{1,16}$/.test(b.file.format);
   if ("invoice" in b) {
     try {
       return decodeInvoice(b.invoice.invoice).invoice.slug === slug;
@@ -1144,10 +1145,31 @@ export function chatMessageProblem(
     proposed?: (payload: string) => string; offered?: (payload: string) => string;
   },
 ): ChatProblem | null {
+  return messageProblem(s, check, (server) => serverKeyHolds(server, check.spec.slug, check.ownerKey, check.servers ?? [], check.spec, check.now));
+}
+
+/**
+ * Why a wallet does not take a message of an app on the Salarium chain (22-grain-chats §11, *A user's chat*), or null:
+ * §4's rules, its key one the app's document of server keys names — the document the reader proved — and no
+ * certificate, which speaks for nobody there.
+ */
+export function namedChatMessageProblem(
+  s: SignedChatMessage,
+  check: { chain: ChainParams; servers: readonly string[]; spec: GrainChatSpec; from: string; now: number; proposed?: (payload: string) => string; offered?: (payload: string) => string },
+): ChatProblem | null {
+  return messageProblem(s, check, (server) => "registered" in server && check.servers.includes(server.registered));
+}
+
+/** §4's rules of a message, its server key held to whom `holds` says speaks for the app. */
+function messageProblem(
+  s: SignedChatMessage,
+  check: { chain: ChainParams; spec: GrainChatSpec; from: string; now: number; proposed?: (payload: string) => string; offered?: (payload: string) => string },
+  holds: (server: ServerKey) => boolean,
+): ChatProblem | null {
   if (s.message.slug !== check.spec.slug) return "slug";
   const key = serverKeyOf(s.server);
   if (!isPersonalAddressOf(check.from, key, check.chain.network)) return "sender";
-  if (!serverKeyHolds(s.server, check.spec.slug, check.ownerKey, check.servers ?? [], check.spec, check.now)) return "cert";
+  if (!holds(s.server)) return "cert";
   const bounds = chatMessageBoundsProblem(s.message, check.proposed, check.offered);
   if (bounds) return bounds;
   if (!messageTimely(s.message, check.now)) return "time";

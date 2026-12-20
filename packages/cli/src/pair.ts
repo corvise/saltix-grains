@@ -25,11 +25,10 @@ import QRCode from "qrcode";
 import type { AppHolds } from "@salarium/client";
 import {
   APP_JSON_FILE, APP_KEY_FILE, AppKey, ID_BYTES, MAX_PAIR_NAME, type NamedApp, type NetworkName, type PairTarget, type PairingOffer, PairingError,
-  type Reached, carriedIcon, decodeOffer, encodeAddress, encodeOffer, fileAppHolds, fromHex, handleProblem, judgeSlug, keyFingerprint, makeOffer,
+  APP_HOLDS_FILE, type Reached, carriedIcon, chainWords, decodeOffer, encodeAddress, encodeOffer, fileAppHolds, fromHex, handleProblem, judgeSlug, keyFingerprint, makeOffer,
   namedApp, offerCodeText, offerLink, offerWordHolds, pairTarget, pairTextOf, parseOfferText, reachedNetwork, refusedChar, registeredKeyStatus, serverWord,
   targetOwner, toHex, updateAdvice,
 } from "@saltix/grain-server";
-import { chainWords } from "./reach.js";
 import { UsageError } from "./args.js";
 import { HELLO_WAIT_MS, PAIRED_HELLO_MS, keepOffered, openConsole, ownerIntroduces, readOffered } from "./console.js";
 import { type DevLog, GRAIN_DIR, grainDir, reasonOf } from "./devlog.js";
@@ -44,7 +43,7 @@ export const PAIR_STATE_FILE = join(GRAIN_DIR, "pair.json");
 export const PAIR_PAGE_FILE = join(GRAIN_DIR, "pair.html");
 /** What the project's reads of its app left it, kept between its commands (`fileAppHolds`): the app's public bytes
  *  as the chain's client gave them, so that a next read fetches nothing twice and is handed no older document. */
-export const HOLDS_FILE = join(GRAIN_DIR, "holds.json");
+export const HOLDS_FILE = join(GRAIN_DIR, APP_HOLDS_FILE);
 export { APP_JSON_FILE };
 /** What `.gitignore` keeps out of git, whatever else it holds. */
 export const IGNORED = ["app.key", "*.key", ".grain/"];

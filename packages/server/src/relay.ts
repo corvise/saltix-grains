@@ -5,11 +5,13 @@ import { type LookupFunction, isIP } from "node:net";
 import type { TLSSocket } from "node:tls";
 import WebSocket from "ws";
 import { ed25519 } from "@noble/curves/ed25519";
+import { ACCOUNT_PROFILE_RENEW_MS, type AccountName, accountProfileIssuedAt, signAccountProfile } from "./account-profile.js";
 import { type NetworkName, accountId, encodeAddress } from "./address.js";
 import { toHex } from "./bytes.js";
 import type { LogRules } from "./keylog.js";
 import { logRulesOf, managedMessagingKey } from "./managed.js";
 import { rpc } from "./node.js";
+import { type People, messagingKeyFor } from "./person-keys.js";
 import {
   type KeyBinding, encodeAddressRecord, fromBase64Url, messagingKeyOf, signAddressRecord, signKeyBinding, signMailboxAck, toBase64Url,
 } from "./records.js";
@@ -106,7 +108,7 @@ export interface RelayOptions {
   app?: string;
   /** Events worth logging (no keys, no payloads). */
   log?: (level: "info" | "warn", event: string, meta?: Record<string, unknown>) => void;
-  /** How long `send` waits for a connection, ms. */
+  /** How long `send` waits for a connection, an alias to be held and a file's slot, ms: 15 s by default. */
   timeoutMs?: number;
   /**
    * When a kept frame leaves the mailbox: `"on_receipt"` (the default) acknowledges it as it arrives; `"by_handler"`
@@ -121,6 +123,14 @@ export interface RelayOptions {
    * account's key is not taken, and nothing is sealed to it or opened from it.
    */
   accounts?: LogRules;
+  /**
+   * On the Salarium chain: who signs for the people this address writes to (`peopleOf` a reached chain). Every key is
+   * then taken by `messagingKeyFor` — a key's account's, a person's held to the chain's own reading of who signs for
+   * it, and an account's whose key a signing device holds —, and no key event log is asked for, since this chain's
+   * relays keep none. An app's server that writes to its users alone needs none: a user's key in an app is a key's
+   * account.
+   */
+  people?: People;
 }
 
 /** What a relay's node made of the numbers `reportStats` sent (Saltix 09-relay §3): taken, or why not. */
@@ -135,6 +145,8 @@ export interface RelayActivation {
 /** A frame to your address, opened. `kept`: it was kept in your mailbox. */
 export interface RelayFrame {
   from: string;
+  /** Whom it is for: the client's own address, or one of its grain aliases (`alias`). */
+  to: string;
   payload: Uint8Array;
   kept: boolean;
   /** The sender's id of the frame; null for a live one. */
@@ -142,6 +154,21 @@ export interface RelayFrame {
   /** Take a kept frame off the mailbox with a signed proof (once; nothing for a live frame, or with `ackKept`
    *  `"on_receipt"`, which did it already). Without a connection it stays, and comes again on the next one. */
   ack(): void;
+}
+
+/** A user's key in an app that a connection speaks as too (Saltix 09-relay §3, §13.4: a grain alias with its app): the
+ *  key's Ed25519 secret, its X25519 messaging secret, and the app by its name. Neither secret leaves the process. */
+export interface GrainAlias {
+  secret: Uint8Array;
+  messagingSecret: Uint8Array;
+  app: string;
+}
+
+/** How a grain alias stands at the registered connection: held, or refused with the relay's word. */
+export interface AliasStanding {
+  address: string;
+  held: boolean;
+  detail?: string;
 }
 
 /** A file reserved next to the relay a client is registered at (09-relay §10.5): where its pieces go. */
@@ -167,6 +194,8 @@ const KEY_TTL_MS = 10 * 60_000;
 /** An address without a record may register any moment: ask again soon. */
 const NO_KEY_TTL_MS = 30_000;
 const KEY_TIMEOUT_MS = 10_000;
+/** How long a wait for the connection, an alias or a slot takes by default (`timeoutMs`). */
+const DEFAULT_TIMEOUT_MS = 15_000;
 /** How long a relay's TLS and WebSocket handshake may take. */
 const HANDSHAKE_MS = 10_000;
 const PING_MS = 30_000;
@@ -180,6 +209,8 @@ const SERVE_ANSWER_MS = 40_000;
  *  this many times at the most. */
 const PENDING_AGAIN_MS = 1_000;
 const PENDING_TRIES = 5;
+/** A profile past the account's rate at a relay is put again this much later (09-relay §6: a new one a minute). */
+const PROFILE_AGAIN_MS = 60_000;
 /** The frames sent that a relay may yet name in a refusal, at the most, and for how long each is kept. */
 const SENT_KEPT = 256;
 const SENT_KEPT_MS = 60_000;
@@ -278,6 +309,14 @@ export class RelayClient extends EventEmitter {
   private readonly sent = new Map<string, { frame: object; tries: number; at: number }>();
   /** The kept frames the registered connection handed on, by sender and `msgId`. */
   private readonly seen = new Set<string>();
+  /** The grain aliases this client speaks as too (09-relay §3), by their addresses: each one's keys and binding, and
+   *  whether the registered connection holds it now. */
+  private readonly aliases = new Map<string, { alias: GrainAlias; binding: KeyBinding | null; held: boolean; refused: string | null }>();
+  /** Who waits for an alias to be held, by its address. */
+  private readonly aliasWaiters = new Map<string, Array<(held: boolean) => void>>();
+  /** The challenge the connection being registered was given: an alias's record is signed over it as the connection's
+   *  own is. */
+  private challenge: { relay: Uint8Array; nonce: Uint8Array; sts: number } | null = null;
   /**
    * The frames opened while nobody listened for one yet. A relay hands a mailbox over the moment a connection
    * registers, and again the moment it begins to serve its app, while whoever made the connection may still be
@@ -293,6 +332,16 @@ export class RelayClient extends EventEmitter {
   private readonly slots = new Map<string, { resolve: (slot: FileSlot) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
   /** The newest numbers the app reported: sent again whenever the client registers. */
   private stats: SignedGrainStats | null = null;
+  /** What this address is called (`present`), and the profile last signed that says so, put at every registration. */
+  private name: AccountName | null = null;
+  private profile: { bytes: Uint8Array; issuedAt: number } | null = null;
+  /** The next profile is dated after this: the last one signed, or a later one a relay keeps. */
+  private profileAfter = 0;
+  /** Whether this connection's relay showed a later profile than ours: signed past it once a connection. */
+  private profileStale = false;
+  private profileTimer: NodeJS.Timeout | undefined;
+  /** How far the relay's clock is ahead of this computer's, by its hello. */
+  private ahead = 0;
   /** The rules managed accounts' logs are checked under, as the node gave them (asked once, again after a failure). */
   private rules: Promise<LogRules | null> | null = null;
 
@@ -375,7 +424,7 @@ export class RelayClient extends EventEmitter {
         reject(new Error(serving && this.options.app !== undefined
           ? "no relay took the registration and said this key serves the app in time"
           : "no relay took the registration in time"));
-      }, this.options.timeoutMs ?? 15_000);
+      }, this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
       const waiter = {
         serving,
         done: (error?: Error) => {
@@ -418,16 +467,77 @@ export class RelayClient extends EventEmitter {
    * Seal `payload` to `to` (a user's key in your grain) and send it: live only, or with `keep` kept in
    * `to`'s mailbox until a wallet takes it. Throws when `to` has no valid record or no relay is reachable.
    */
-  async send(to: string, payload: Uint8Array, options: { keep?: boolean } = {}): Promise<void> {
+  async send(to: string, payload: Uint8Array, options: { keep?: boolean; as?: string } = {}): Promise<void> {
+    const alias = options.as === undefined ? null : this.aliases.get(options.as);
+    if (alias === undefined) throw new Error("not an alias of this client: alias() it first");
     const key = await this.keyOf(to);
     if (!key) throw new Error(`no messaging key for ${to}: its wallet has not registered it at a relay`);
-    const sealed = toBase64Url(sealFrame(payload, key, this.messagingSecret));
+    const sealed = toBase64Url(sealFrame(payload, key, alias?.alias.messagingSecret ?? this.messagingSecret));
     if (sealed.length > MAX_PAYLOAD_TEXT) throw new RangeError("payload too large for a relay frame");
     await this.ready();
+    if (alias !== null) await this.aliasHeld(options.as!);
     const msgId = toHex(randomBytes(16));
-    const frame = { type: "message", to, payload: sealed, msgId, ...(options.keep ? {} : { ephemeral: true }) };
+    const frame = {
+      type: "message", to, payload: sealed, msgId, ...(alias !== null ? { from: options.as } : {}), ...(options.keep ? {} : { ephemeral: true }),
+    };
     this.write(frame);
     this.remember(msgId, frame);
+  }
+
+  /**
+   * Speak as a user's key in an app too (Saltix 09-relay §3, §13.4): a grain alias registered with its app on the
+   * connection now and on every one after, its own record signed by its own key. Frames to it come as `frame`s with
+   * `to` its address; `send` with `as` writes as it. Returns its address.
+   */
+  alias(alias: GrainAlias): string {
+    const address = encodeAddress(this.options.network, accountId(ed25519.getPublicKey(alias.secret)));
+    const was = this.aliases.get(address);
+    this.aliases.set(address, { alias, binding: was?.binding ?? null, held: false, refused: null });
+    if (this.ws !== null && this.challenge !== null) this.registerAlias(this.ws, address);
+    return address;
+  }
+
+  /** Speak as `address` no more: it leaves the connection, and no later one registers it. */
+  unalias(address: string): void {
+    if (!this.aliases.delete(address)) return;
+    this.settleAlias(address, false);
+    if (this.ws !== null) this.write({ type: "unregister_alias", aliasPubkey: address });
+  }
+
+  /** Resolves once the registered connection holds the alias; rejects where the relay refused it, or after
+   *  `timeoutMs`. */
+  private aliasHeld(address: string): Promise<void> {
+    const entry = this.aliases.get(address);
+    if (entry?.held) return Promise.resolve();
+    if (entry?.refused) return Promise.reject(new Error(`the relay holds no such alias of this connection: ${entry.refused}`));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => done(false), this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+      const done = (held: boolean) => {
+        clearTimeout(timer);
+        const waiting = this.aliasWaiters.get(address) ?? [];
+        this.aliasWaiters.set(address, waiting.filter((w) => w !== done));
+        if (held) resolve();
+        else reject(new Error("the relay holds no such alias of this connection"));
+      };
+      this.aliasWaiters.set(address, [...(this.aliasWaiters.get(address) ?? []), done]);
+    });
+  }
+
+  private settleAlias(address: string, held: boolean): void {
+    for (const done of this.aliasWaiters.get(address) ?? []) done(held);
+    this.aliasWaiters.delete(address);
+  }
+
+  /** `register_alias {record, grain: true, app}` on `ws`, the alias's record signed over the connection's challenge. */
+  private registerAlias(ws: WebSocket, address: string): void {
+    const entry = this.aliases.get(address);
+    const c = this.challenge;
+    if (!entry || !c) return;
+    entry.held = false;
+    entry.refused = null;
+    entry.binding ??= signKeyBinding(entry.alias.secret, messagingPublic(entry.alias.messagingSecret), c.sts);
+    const record = signAddressRecord(entry.alias.secret, entry.binding, c.relay, c.nonce, Math.max(c.sts, entry.binding.issuedAt));
+    ws.send(JSON.stringify({ type: "register_alias", record: toBase64Url(encodeAddressRecord(record)), grain: true, app: entry.alias.app }));
   }
 
   /** Keep a frame sent, by its id, for the refusal that may name it (`app_pending`): the newest `SENT_KEPT`, each for
@@ -470,7 +580,7 @@ export class RelayClient extends EventEmitter {
     await this.ready();
     const ref = toHex(randomBytes(8));
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => this.answerSlot(ref, new Error("the relay did not answer file_new in time")), this.options.timeoutMs ?? 15_000);
+      const timer = setTimeout(() => this.answerSlot(ref, new Error("the relay did not answer file_new in time")), this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
       this.slots.set(ref, { resolve: (slot) => resolve(slot), reject, timer });
       try {
         this.write({ type: "file_new", size, ref });
@@ -498,6 +608,64 @@ export class RelayClient extends EventEmitter {
    */
   clearStats(): void {
     this.stats = null;
+  }
+
+  /**
+   * Say what this address is called (Saltix 09-relay §1.5): a program that writes to people from an address of its own
+   * is shown by this name in their chats, where they gave it none, and by its bare address without it. Signed by the
+   * address's key, put at the relay now and at each registration, signed again before it lapses; public, and no
+   * identity. An app's server needs none: its app's name is the chain's. Throws a `TypeError` for a name no relay takes
+   * (`accountNameOk`).
+   */
+  present(name: AccountName): void {
+    const said = { firstName: name.firstName, lastName: name.lastName ?? "" };
+    if (this.name && this.name.firstName === said.firstName && this.name.lastName === said.lastName) return;
+    this.profile = this.signProfile(said);
+    this.name = said;
+    if (this.ws) this.putProfile(this.ws);
+  }
+
+  private signProfile(name: AccountName): { bytes: Uint8Array; issuedAt: number } {
+    const issuedAt = Math.max(Date.now() + this.ahead, this.profileAfter + 1);
+    const bytes = signAccountProfile(this.secret, name, issuedAt);
+    this.profileAfter = issuedAt;
+    return { bytes, issuedAt };
+  }
+
+  private get profileDue(): boolean {
+    return this.profile !== null && Date.now() + this.ahead - this.profile.issuedAt >= ACCOUNT_PROFILE_RENEW_MS;
+  }
+
+  private putProfile(ws: WebSocket): void {
+    if (!this.name || !this.profile) return;
+    if (this.profileDue) this.profile = this.signProfile(this.name);
+    ws.send(JSON.stringify({ type: "profile_put", profile: toBase64Url(this.profile.bytes) }));
+  }
+
+  /** The relay took no profile of ours: one it keeps is later (`kept`) — this address's name is what it was told last,
+   *  so it is signed again past that one, once a connection —, or it took too many: again in a minute. */
+  private profileRefused(ws: WebSocket, detail: string, kept: unknown, endpoint: RelayEndpoint): void {
+    this.log("warn", "relay_profile_refused", { relay: relayName(endpoint), detail });
+    if (ws !== this.ws || !this.name) return;
+    if (detail === "rate_limited") {
+      clearTimeout(this.profileTimer);
+      this.profileTimer = setTimeout(() => {
+        if (this.ws === ws) this.putProfile(ws);
+      }, PROFILE_AGAIN_MS);
+      this.profileTimer.unref();
+    } else if (detail === "stale" && !this.profileStale && typeof kept === "string") {
+      let later: number | null = null;
+      try {
+        later = accountProfileIssuedAt(fromBase64Url(kept));
+      } catch {
+        // No profile at all: nothing says what to sign past.
+      }
+      if (later === null) return;
+      this.profileStale = true;
+      this.profileAfter = Math.max(this.profileAfter, later);
+      this.profile = this.signProfile(this.name);
+      this.putProfile(ws);
+    }
   }
 
   private sendStats(ws: WebSocket, signed: SignedGrainStats): void {
@@ -528,6 +696,7 @@ export class RelayClient extends EventEmitter {
   close(): void {
     this.closed = true;
     clearTimeout(this.serveTimer);
+    clearTimeout(this.profileTimer);
     this.ws?.close();
     this.ws = null;
     this.serves = false;
@@ -675,9 +844,16 @@ export class RelayClient extends EventEmitter {
           // A kept frame nobody listened for comes again with this connection's mailbox: held twice, it would be
           // handed on twice.
           this.unhold((frame) => frame.kept);
-          ping = setInterval(() => ws.ping(), PING_MS);
-          this.log("info", "relay_registered", { relay: relayName(endpoint), address: this.address });
+          this.profileStale = false;
+          ping = setInterval(() => {
+            ws.ping();
+            if (this.profileDue) this.putProfile(ws);
+          }, PING_MS);
+          this.log("info", "relay_registered", { relay: relayName(endpoint) });
+          // The aliases are the connection's own to hold: each registered again on it.
+          for (const address of this.aliases.keys()) this.registerAlias(ws, address);
           if (this.stats) this.sendStats(ws, this.stats);
+          this.putProfile(ws);
           if (this.options.app === undefined) useful = true;
           else this.askToServe(ws, endpoint);
           this.arrived();
@@ -700,6 +876,7 @@ export class RelayClient extends EventEmitter {
           this.current = null;
           this.serves = false;
           clearTimeout(this.serveTimer);
+          clearTimeout(this.profileTimer);
           this.log("warn", "relay_lost", { relay: relayName(endpoint) });
           for (const address of [...this.asked.keys()]) this.answerKey(address, null, false);
           // A reservation is the connection's: one whose answer did not come is not coming.
@@ -747,6 +924,20 @@ export class RelayClient extends EventEmitter {
       }
       case "registered":
         return "registered";
+      case "alias_registered":
+      case "alias_refused": {
+        const address = String(f.aliasPubkey);
+        const entry = ws === this.ws ? this.aliases.get(address) : undefined;
+        if (!entry) return;
+        const held = f.type === "alias_registered";
+        const standing: AliasStanding = held ? { address, held } : { address, held, detail: String(f.detail) };
+        entry.held = held;
+        entry.refused = held ? null : standing.detail!;
+        if (!held) this.log("warn", "relay_alias_refused", { relay: relayName(endpoint), detail: standing.detail });
+        this.settleAlias(address, held);
+        this.emit("alias", standing);
+        return;
+      }
       case "app_serving": {
         // 09-relay §13.4: the relay read the app's server keys, and this address is one of them.
         if (ws !== this.ws || f.app !== this.options.app) return;
@@ -802,6 +993,10 @@ export class RelayClient extends EventEmitter {
           this.answerSlot(f.ref, new FileRefused(f.message === "file_refused" ? String(f.detail) : "payment_required"));
           return;
         }
+        if (f.message === "profile_refused" || (f.message === "rate_limited" && f.detail === "profile_put")) {
+          this.profileRefused(ws, f.message === "rate_limited" ? "rate_limited" : String(f.detail), f.profile, endpoint);
+          return;
+        }
         this.log("warn", "relay_error", { relay: relayName(endpoint), message: f.message, detail: f.detail });
         if (f.message === "auth_failed") return new Error(`registration refused: ${String(f.detail)}`);
         this.emit("relayError", { message: f.message, detail: f.detail });
@@ -810,6 +1005,15 @@ export class RelayClient extends EventEmitter {
       case "key_response": {
         const address = String(f.pubkey);
         if (!this.asked.has(address)) return;
+        if (this.options.people) {
+          void messagingKeyFor(address, f, this.options.people, Date.now(), this.options.network).then((found) => {
+            const refused = "refused" in found ? found.refused : null;
+            if (refused !== null && refused !== "missing") this.log("warn", "relay_key_refused", { problem: refused });
+            // What the chain could not say now is asked again at the next frame, never remembered as no key.
+            this.answerKey(address, "key" in found ? found.key : null, refused !== "unread");
+          });
+          return;
+        }
         if (f.record != null || typeof f.managed !== "string") {
           this.answerKey(address, messagingKeyOf(address, f.record as string | null, Date.now(), this.options.network), true);
           return;
@@ -820,7 +1024,7 @@ export class RelayClient extends EventEmitter {
         void this.logRules().then((rules) => {
           if (!rules) return this.answerKey(address, null, true);
           const found = managedMessagingKey(address, managed, log, Date.now(), this.options.network, rules);
-          if ("problem" in found) this.log("warn", "relay_key_refused", { address, problem: found.problem, ...(found.detail ? { detail: found.detail } : {}) });
+          if ("problem" in found) this.log("warn", "relay_key_refused", { problem: found.problem, ...(found.detail ? { detail: found.detail } : {}) });
           this.answerKey(address, "key" in found ? found.key : null, true);
         });
         return;
@@ -845,8 +1049,14 @@ export class RelayClient extends EventEmitter {
         return;
       }
       case "account":
-        // 09-relay §3: the canonical chain changed this address's account.
-        if (f.address === this.address) this.emit("account", f);
+      case "shared":
+        // On the Salarium chain a hint and nothing more (09-relay §13.4): the height of a header that proves this
+        // connection's own account as it stands — `shared`, the shared accounts it takes part in —, read of the chain
+        // by whoever listens. A registry's relay names the account it tells of.
+        if (f.address === undefined ? Number.isSafeInteger(f.height) : f.address === this.address) this.emit(f.type, f);
+        return;
+      case "profile_stored":
+        if (f.address === this.address) this.log("info", "relay_profile_stored", { relay: relayName(endpoint) });
         return;
       case "grain_stats_taken": {
         const outcome: StatsOutcome = { taken: true, slug: String(f.slug), at: Number(f.at) };
@@ -864,6 +1074,8 @@ export class RelayClient extends EventEmitter {
   }
 
   private register(ws: WebSocket, relay: Uint8Array, nonce: Uint8Array, sts: number): void {
+    this.ahead = sts - Date.now();
+    this.challenge = { relay, nonce, sts };
     if (!this.binding) this.binding = signKeyBinding(this.secret, messagingPublic(this.messagingSecret), Math.max(sts, this.bindingAfter));
     const issuedAt = Math.max(sts, this.binding.issuedAt);
     const record = signAddressRecord(this.secret, this.binding, relay, nonce, issuedAt);
@@ -871,7 +1083,11 @@ export class RelayClient extends EventEmitter {
   }
 
   private async onMessage(f: Record<string, unknown>): Promise<void> {
-    if (f.to !== this.address || typeof f.from !== "string" || typeof f.payload !== "string") return;
+    if (typeof f.to !== "string" || typeof f.from !== "string" || typeof f.payload !== "string") return;
+    const to = f.to;
+    // For the client's own address, or a grain alias it speaks as: opened, and taken off its mailbox, by that one's keys.
+    const alias = to === this.address ? null : this.aliases.get(to)?.alias;
+    if (alias === undefined) return;
     const from = f.from;
     const kept = f.ephemeral !== true && typeof f.msgId === "string";
     const msgId = typeof f.msgId === "string" ? f.msgId : null;
@@ -879,7 +1095,7 @@ export class RelayClient extends EventEmitter {
       // A relay hands a server's mailbox over as it registers and again as it begins to serve (09-relay §13.4): a
       // frame that came by both is handed on once. A connection's memory only — after the next registration a frame
       // not acknowledged comes again, as it must.
-      const id = `${from} ${msgId}`;
+      const id = `${to} ${from} ${msgId}`;
       if (this.seen.has(id)) return;
       if (this.seen.size >= SEEN_KEPT) this.seen.clear();
       this.seen.add(id);
@@ -887,7 +1103,7 @@ export class RelayClient extends EventEmitter {
     let payload: Uint8Array | null = null;
     try {
       const key = await this.keyOf(from);
-      if (key) payload = openFrame(fromBase64Url(f.payload), key, this.messagingSecret);
+      if (key) payload = openFrame(fromBase64Url(f.payload), key, alias?.messagingSecret ?? this.messagingSecret);
     } catch {
       payload = null;
     }
@@ -895,15 +1111,15 @@ export class RelayClient extends EventEmitter {
     const ack = () => {
       if (!kept || acked || !this.ws) return;
       acked = true;
-      const proof = toBase64Url(signMailboxAck(this.secret, msgId!, Date.now()));
-      this.write({ type: "message_ack", to: from, msgId, proof });
+      const proof = toBase64Url(signMailboxAck(alias?.secret ?? this.secret, msgId!, Date.now()));
+      this.write({ type: "message_ack", to: from, msgId, proof, ...(alias ? { from: to } : {}) });
     };
     // What does not open is nobody's to handle: it leaves the mailbox now.
     if (!payload || this.options.ackKept !== "by_handler") ack();
     if (!payload) {
-      this.log("warn", "relay_unopened", { from });
+      this.log("warn", "relay_unopened", { kept });
       return;
     }
-    this.heard({ from, payload, kept, msgId, ack });
+    this.heard({ from, to, payload, kept, msgId, ack });
   }
 }

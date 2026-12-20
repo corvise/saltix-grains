@@ -47,6 +47,113 @@ export function readAddress(module, text, prefix) {
 export function packageOf(module, form) {
     return module.call({ op: "package", package: form });
 }
+/**
+ * A package of bytes someone handed over (specs/58-node-interface.md §10.4): the manifest as a read of its app shows
+ * it, and each blob given held to it — its size, its hash, its form — as a keeper holds it. A blob the manifest names
+ * and nobody gave is named in the answer and held to nothing. Bytes the network would not keep throw `Refused` with
+ * the name of the first rule they break, and a blob of a kind the manifest names none of, `blob`.
+ */
+export function readPackage(module, bytes) {
+    return module.call({ op: "package_read", ...bytes });
+}
+/** The link that begins of an account's data chain (specs/63-data-protection.md §6.6): the module answers it outside
+ * its reads, and the secrets it is handed are wiped once used. */
+export function dataBegin(module, form) {
+    return module.call({ op: "data_begin", ...form });
+}
+/** The words one device gives of a link, placed by the form (specs/63-data-protection.md §6.6). */
+export function dataWords(module, form) {
+    return module.call({ op: "data_words", ...form });
+}
+/** A link with the words of however many devices, judged against the hold's head (specs/63-data-protection.md
+ * §6.6). */
+export function dataLink(module, link, words, held) {
+    return module.call({ op: "data_link", link, words, held: held ?? null });
+}
+/** The next link by one change of the chain's devices or keys, made by a member of the hold's head that holds the
+ * secret in force (specs/63-data-protection.md §6.6, §11.2). */
+export function dataNext(module, form) {
+    return module.call({ op: "data_next", ...form });
+}
+/** A hand-over of a new secret opened by the member it is for, once `link` is of the hold it gives. */
+export function dataHandover(module, form) {
+    return module.call({ op: "data_handover", ...form });
+}
+/** The keys an account's protection begins with (specs/63-data-protection.md §5.3): a new ring above the carried
+ * ones, a new contact key and app data secret, the grain secret carried. */
+export function dataKeys(module, form) {
+    return module.call({ op: "data_keys", ...form });
+}
+/** The envelope of an account's data keys for the vault item of `version`, under the root of the phrase and the
+ * device secret. */
+export function dataEnvelope(module, form) {
+    return module.call({ op: "data_envelope", ...form });
+}
+/** The generation an envelope names: the root its reader tries. */
+export function dataEnvelopeTold(module, sealed) {
+    return module.call({ op: "data_envelope_told", sealed });
+}
+/** An envelope opened by the root of the phrase and the device secret. */
+export function dataEnvelopeOpen(module, form) {
+    return module.call({ op: "data_envelope_open", ...form });
+}
+/** The head of a hold as it stands (specs/63-data-protection.md §6.6): its number and generation, its level and wait,
+ * whether it ended the chain, its members by their device and their chip's word key, and the devices it admits. */
+export function dataHead(module, held) {
+    return module.call({ op: "data_head", held });
+}
+/** A way back's signer for an account — the device of kind 4 a quorum adds — and, of a new sheet, its words, once;
+ * with `held`, the key its copy of the hold's head's generation is kept under, what a phone coming back reads it by. */
+export function wayBackSigner(module, form) {
+    return module.call({ op: "way_back_signer", ...form });
+}
+/** A way back's copy of the device secret `link` names — or the head of the hold `held` —, for the vault item of
+ * `version`. */
+export function wayBackSeal(module, form) {
+    return module.call({ op: "way_back_seal", ...form });
+}
+/** A transaction's message — what its proof's device signs — signed by a way back's signer: the quorum's half a
+ * phone coming back sends with the root (specs/63-data-protection.md §8.4). */
+export function wayBackSign(module, form) {
+    return module.call({ op: "way_back_sign", ...form });
+}
+/** What a way back's copy tells in the clear: its generation, and how its thing is asked for. */
+export function wayBackTold(module, sealed) {
+    return module.call({ op: "way_back_told", sealed });
+}
+/** A way back's copy opened at the head of the hold a phone coming back read, by its own phrase. */
+export function wayBackOpen(module, form) {
+    return module.call({ op: "way_back_open", ...form });
+}
+/** The new phone's code of a pairing (specs/63-data-protection.md §7.1) and its one-time key. */
+export function pairCode(module, form) {
+    return module.call({ op: "pair_code", ...form });
+}
+/** The member's `Scanned` of a phone's code. */
+export function pairScan(module, form) {
+    return module.call({ op: "pair_scan", ...form });
+}
+/** The phone's judgment at the head the member named: the link it joins by, and the message its chip signs. */
+export function pairJoin(module, form) {
+    return module.call({ op: "pair_join", ...form });
+}
+/** The phone's `Keys` and `Word`, its chip's signature given in `own.chip`. */
+export function pairWord(module, form) {
+    return module.call({ op: "pair_word", ...form });
+}
+/** The member's judgment of the phone's `Keys` and `Word`: the link to sign with the phone's `Joined` word, or that
+ * the phone is a member already. */
+export function pairJudge(module, form) {
+    return module.call({ op: "pair_judge", ...form });
+}
+/** The member's `Secret`, once its head is the pairing's link. */
+export function pairSecret(module, form) {
+    return module.call({ op: "pair_secret", ...form });
+}
+/** The device secret the member's `Secret` hands the phone, once its head is the link. */
+export function pairOpen(module, form) {
+    return module.call({ op: "pair_open", ...form });
+}
 export class Light {
     #module;
     #light;
@@ -153,6 +260,13 @@ export class Light {
         return this.#call({ op: "new_root", account, public_key: publicKey, next_digest: nextDigest }).message;
     }
     /**
+     * What a signing device signs to be a way back of `account` (specs/63-data-protection.md §8.1): the digest of the
+     * typed data under this network's domain, its type, and the notice the device shows.
+     */
+    wayBackMessage(account) {
+        return this.#call({ op: "way_back_message", account });
+    }
+    /**
      * What a server key signs to be named among an app's (specs/54-apps.md §6.1): its word for this network, the name
      * and the key that signs the app's documents. The server's key signs the message as it is.
      */
@@ -227,6 +341,22 @@ export class Light {
      */
     memberProof(proof, app, key, now) {
         return this.#call({ op: "member_proof", proof, app, key, now });
+    }
+    /**
+     * The code a wallet shows for a license, which its person types on the computer (specs/47-computers.md §16.1),
+     * under a session chosen anew at each asking: the session goes back with the computer's code
+     * ({@link computerAnswer}). No host mixes a code's digits.
+     */
+    computerCode(license) {
+        return this.#module.call({ op: "computer_code", license: String(license) }).code;
+    }
+    /**
+     * A computer's code, as scanned, judged against the code the wallet shows — its license and session — in
+     * §16.3's order, its proof by the kernel's own message: what {@link call}'s `set_license_keys` carries, or the
+     * first reason it is refused. No host reads a code's bytes.
+     */
+    computerAnswer(answer, license, session) {
+        return this.#call({ op: "computer_answer", answer, license: String(license), session });
     }
     /** The account of an Ed25519 key, in both written forms of its network. */
     address(key) {

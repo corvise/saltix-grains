@@ -13,10 +13,9 @@ needs none): [How a mini-app works](how-it-works.md). Building it with a coding 
 
 > **What is on the network today.** A page is published with no server, and kept by the network's nodes: [Publish a
 > page](#publish-a-page-straight-into-the-network), below, works as written. A server is paired with its app by a
-> scan, as steps 1 and 2 say. **An app's chat is being moved onto the Salarium chain**
-> ([the network today](how-it-works.md#the-network-today)): until it has, a paired server answers nobody there, and
-> the chat is built and tested on your computer meanwhile ([step 3](#3-add-a-command-3-minutes): `npm test` runs it
-> end to end with no network).
+> scan, and answers the app's chat in Saltix (0.4.22 or later) while it runs, as steps 1 to 3 say; `npm test` runs the
+> same chat end to end with no network ([step 3](#3-add-a-command-3-minutes)). Payments and the notifications of a page
+> wait for their part ([the network today](how-it-works.md#the-network-today)).
 
 ## 1. A project, paired with its app (3 minutes)
 
@@ -94,11 +93,11 @@ npm start
 ```
 
 ```text
-{"at":"…","level":"info","event":"ready","slug":"your_app","address":"dsalt1q…","network":"devnet","spec":4}
+{"at":"…","level":"info","event":"ready","slug":"your_app","address":"tsalt1q…","network":"testnet","spec":4}
 ```
 
-`server.mjs` reads `app.key` (or `SALTIX_APP_KEY`), finds the network's relays by itself, checks that the registry names
-the key for your app, signs `chat.json` with it and answers. The key never appears in its output. Without a key it
+`server.mjs` reads `app.key` (or `SALTIX_APP_KEY`), reaches the network by itself, checks there that your app names
+the key, signs `chat.json` with it and answers. The key never appears in its output. Without a key it
 refuses to start and says to run `grain pair` (exit 78, which a supervisor should not restart on); it exits with 78 too
 when the key cannot work (replaced, revoked, the app retired, another network's) or `chat.json` changed without raising
 its `version`.
@@ -216,7 +215,8 @@ grain doctor                                                       # everything 
 
 ## Publish a page: straight into the network
 
-An app with a page of its own (`grain init` without `--chat`; `grain dev` shows it as Saltix frames it) needs **no server
+An app with a page of its own (`grain init` without `--chat`; `grain dev` shows it as Saltix frames it; where it should
+answer people in a chat too, `grain init . --chat` in its project adds the program beside the page) needs **no server
 and no hosting**: `grain publish` seals `public/` into one bundle and puts it into the Saltix network from your computer,
 onto the nodes that keep it ([where the bundle goes](how-it-works.md#where-the-bundle-goes)). The app's name — the
 project's slug, which people open as `@name` — is a record on the chain that says which bytes are the app; every phone
@@ -311,7 +311,7 @@ network's genesis and what the app is for:
 Brief for a coding agent: build the Saltix mini-app "{name}" (@{slug}).
 Answer me in English: it is the language of my Saltix app.
 
-Saltix is a wallet and messenger on its own blockchain network (https://saltix.io). A mini-app opens inside Saltix as a page of its own: HTML in Saltix's WebView, talking to Saltix through the @saltix/grain bridge. The network's nodes keep the page and hand it out, so it needs no domain, hosting or certificate. I made this app in my Saltix: it is my account's, and my account's key never leaves my phone. This computer proposes each version, and I confirm it in Saltix. A chat with the app's users is not on this network yet: build its page.
+Saltix is a wallet and messenger on its own blockchain network (https://saltix.io). A mini-app opens inside Saltix as a page of its own: HTML in Saltix's WebView, talking to Saltix through the @saltix/grain bridge. The network's nodes keep the page and hand it out, so it needs no domain, hosting or certificate. I made this app in my Saltix: it is my account's, and my account's key never leaves my phone. This computer proposes each version, and I confirm it in Saltix. It may have a program too, which answers the app's chat while it runs with this computer's key (docs/chats.md). Payments, and a page's requests to its program, are not on this network yet.
 
 The app
 - Name: {name}
@@ -326,11 +326,11 @@ SDK: https://github.com/corvise/saltix-grains (public). Read first: docs/how-it-
   npx grain init ../{slug} --slug {slug} && cd ../{slug} && npm install
 Its page: Saltix lays an app's page inside the safe area; full screen only with viewport-fit=cover: then pad by grain_info.safe_area, keep tappable content clear of grain_info.controls, test at 475×751, 704×932 and 932×704 dp in grain dev (saltix-grains AGENTS.md).
 
-Then pair this computer with the app; no key ever passes through this chat. Run `npx grain status` first: it says what is connected and the next step. Then the pairing command from my Saltix, which names the app, its owner and the network and nothing secret: `npx grain pair --app {slug} --owner {owner} --genesis {genesis}` (or with `--no-wait`, then `npx grain pair` to wait). It makes this computer's key for the app, never printed, signs the key's proof for the app and its owner, and shows a QR code (also in .grain/pair.html) and a six-digit code. Show me the QR code and the code, then wait: I scan it with Saltix, compare the code and confirm, and the command ends once the network names the key. Never ask me to paste, type or send a key: there is none to pass.
+Then pair this computer with the app; no key ever passes through this chat. Run `npx grain status` first: it says what is connected and the next step. Then the pairing command from my Saltix, which names the app, its owner and the network and nothing secret: `npx grain pair --app {slug} --owner {owner} --genesis {genesis}` (or with `--no-wait`, then `npx grain pair` to wait). It makes this computer's key for the app, never printed, signs the key's proof for the app and its owner, and shows a QR code (also in .grain/pair.html) and a six-digit code. Show me the QR code and the code, then wait: I scan it with Saltix, compare the code and confirm, and the command ends once the network names the key. Never ask me to paste, type or send a key.
 
 One app, one key: the key is {slug}'s alone. Never copy it into another project, and never use another app's key or name here.
 
-Then build the page in public/ and show it with `npx grain dev`: the page as Saltix frames it, in a simulator. Ask me what the app should do. When a version is ready, run `npx grain publish`: it proposes the version to me one way, and says which. In the app's chat: tell me, and I open that chat in Saltix and tap Review and approve. Or by a QR code (also in .grain/publish.html): show it to me, and I scan it with Saltix. Either way wait: I read what the version changes and what its keeping costs, and confirm; the command then brings the files to the network by itself and says "published". The app then opens in my Saltix as @{slug}. Nothing is paid from this computer.
+Then build the page in public/ and show it with `npx grain dev`, as Saltix frames it. Ask me what the app should do. When a version is ready, run `npx grain publish`: it proposes the version to me one way, and says which. In the app's chat: tell me, and I open that chat in Saltix and tap Review and approve. Or by a QR code (also in .grain/publish.html): show it to me, and I scan it with Saltix. Either way wait: I read what the version changes and what its keeping costs, and confirm; the command then brings the files to the network by itself and says "published". The app then opens in my Saltix as @{slug}. Nothing is paid from this computer.
 
 Stuck? `npx grain doctor` says where the project stands and the exact next step; then docs/first-app.md ("When it does not start") and docs/agents/app.md.
 ```
@@ -398,7 +398,7 @@ proof. The same error is reported once an hour, with a count; the team gets at m
 ## Designing for Saltix
 
 An app with a screen of its own (a page: `grain init`, then `grain dev`) opens as a full app, with Saltix's controls
-`⋯ | ✕` floating in its top right corner, and its page laid out as browsers lay out a web page (Saltix [12-grains §7](protocol/grains.md#7-security-of-the-container)):
+`⌄ | ⋯` floating in its top right corner (`⋯ | ✕` on a draft), and its page laid out as browsers lay out a web page (Saltix [12-grains §7](protocol/grains.md#7-security-of-the-container)):
 **safe by default; full screen only with viewport-fit=cover and the insets.** One line says it, the one Saltix ends
 **Copy for an AI agent** with:
 
@@ -414,12 +414,18 @@ An app with a screen of its own (a page: `grain init`, then `grain dev`) opens a
   `@saltix/grain`, sets them where Saltix does not, below Saltix's own values, and takes them away on `stop()`). Never
   write them into `:root`'s inline style: an inline value beats Saltix's and goes stale when the phone turns.
   Backgrounds may run under the bars.
-- **The wallet's controls `⋯ | ✕` float in the top right corner**: over an edge-to-edge page, a 96 × 48 box, 8 px from
+- **The wallet's controls `⌄ | ⋯` float in the top right corner** (`⋯ | ✕` on a draft, in the same box): over an
+  edge-to-edge page, a 96 × 48 box, 8 px from
   the right inset and 4 px below the top one, which `grain_info.controls` and `--saltix-controls-top`, `-right`,
   `-width` and `-height` give. Never put anything tappable under it. A top bar's title stops short of it, or the bar
   starts below it.
-- **No close button of your own.** ✕ closes the app, and the system's Back goes through your page's history first, then
-  closes it. ⋯ opens the wallet's own sheet for the app (its chat, manage, share, reload, permissions).
+- **No close button of your own.** ⌄ minimizes the app; **Close** is the first row of ⋯'s sheet, the wallet's own (with
+  its chat, manage, share, reload, permissions); a draft shows ✕ instead of ⌄ and closes by it. The system's Back goes
+  through your page's history first, then minimizes the app (a draft: closes it).
+- **Your app keeps running until it is closed.** Minimized or left, the page runs on, told `visibility {visible:
+  false}`, drawn nowhere, its camera and microphone ended, what it asks of the person waiting; shown again, it is told
+  `visibility {visible: true}` and is as it was, never loaded anew. Pause what needs the screen on the first and resume
+  on the second; a voice note or a call pauses its sound.
 - **Name the colour at the top of your page** with `grain.setHeader("#rrggbb")`: the wallet draws its band, the status
   bar's icons and its controls to contrast with it, until your next call. Without it, Saltix takes the page's
   `theme-color` (the first whose `media` matches and which is an opaque colour), else its background, and reads it again
@@ -434,7 +440,7 @@ An app with a screen of its own (a page: `grain init`, then `grain dev`) opens a
 - **Test at 475×751, 704×932 and 932×704** (the Galaxy Z Fold's sizes; CSS px equal dp), on a 360×780 phone and on the
   iPhone-like screen in the simulator `grain dev` prints, light and dark: it frames the page as Saltix does, inside the
   safe area or edge to edge by your meta, draws the bars, the cutout and the controls where a phone and Saltix do, and
-  its ✕ and **Back** close the app as the phone's do. `grain dev --check` goes through every one of them headless and
+  its ⌄, ⋯'s **Close** and **Back** do what the phone's do. `grain dev --check` goes through every one of them headless and
   says what is under the controls, what threw, and what scrolls sideways, with a screenshot of each; `--tap` then taps
   each button once and says which throws, asks Saltix for what it refuses, or changes nothing. `grain lint` warns about a page that declares `viewport-fit=cover` and reads no inset
   (`cover-without-insets`), and about a bar pinned to the top of such a page that keeps clear of nothing
@@ -464,12 +470,12 @@ coding agent follows them too.
 ## What the server does for you
 
 - **Checks every request** as the protocol says: from its key's address, signed, alive, fitting the spec; a private
-  app's from its owner and members only, judged against the registry and the accounts' current keys.
+  app's from its owner and members only, judged by the app's own record and the accounts' current keys.
 - **Signs every card** with your key, answers each request once, keeps answers in the user's mailbox while the phone is
   offline, and takes requests that came while it was down.
-- **Watches the registry**: it starts only when the registry names the key, and stops — saying so in its log — once the
+- **Watches the app's record**: it starts only when the app names the key, and stops — saying so in its log — once the
   key is replaced or revoked.
-- **Reports its numbers**: users of the last day and 30 days and the requests, signed hourly and handed to its relay,
+- **Reports its numbers** (to a registry: an app's numbers wait for their part of the chain): users of the last day and 30 days and the requests, signed hourly and handed to its relay,
   which gossips them to every node; the marketplace and the explorer show them as "reported by the app". A private
   app reports none (its log says `stats_not_reported`) until it is public. It keeps nothing about a user longer than 30
   days for them.
@@ -483,15 +489,13 @@ coding agent follows them too.
 | It says | Do |
 |---|---|
 | `no key: this server is not paired with an app` | `npx grain pair` with the command from the app's page in Saltix, and scan its QR code |
-| `this server's key is not paired with an app yet` | `npx grain pair` again: it shows the offer and waits until the registry names the key |
+| `this server's key is not paired with an app yet` | `npx grain pair` again: it shows the offer and waits until the app names the key |
 | `warning: this server runs on a developer key made in Saltix…` | It runs. Pair a server in its place: `npx grain pair --new`, scan, then remove the old key on the app's page in Saltix |
 | `app.key: readable by others` | `chmod 600 app.key` |
-| `the registry does not name this server key for your_app: the owner replaced this server key` (or `names no server key`) | `npx grain pair --new` and pair the new key, or run the server that holds the new one |
-| `…: the grain is retired` | A retired slug is never used again: make a new app in Saltix and run the command from its page here (`npx grain pair --new --app …`) |
-| `…: the registry has no such grain` | Just made? Wait until Saltix shows the app live in My apps, then start again |
-| `the developer key is for devnet 7e70a4e3…, but the network answering is …: was the network reset?` | The test network was reset: `npx grain pair --new` |
+| `the app @your_app does not name this server key: the app's owner named other server keys in this one's place` (or `the app's documents name no server key`) | `npx grain pair --new` and pair the new key, or run the server that holds the one the app names |
+| `…: the app is retired` | The name carries no app: make it anew in Saltix (My apps → New app) and pair this computer with it |
+| `…: the name carries no app the network keeps` | Make the app in Saltix, or publish it from its project (`npx grain publish`), then pair this computer |
+| `the server key is for testnet 7e70a4e3…, but this release of the SDK is of testnet …` | The test network began again: update the SDK (`git pull && npm install && npm run build` in its checkout), then `npx grain pair --new` |
+| `the relays answer for another network than this release of the SDK was made for` (exit 78) | The same: update the SDK, then pair this computer again |
 | `not a developer key` / `a malformed developer key` (`app.key` is not a key file the server reads) | `npx grain pair --new` |
-| `no relay is known for mainnet` | Pass `node` (your own node's wallet interface) to `ChatServer.start`, or `NODE_RPC` to the example |
-| `this release of the SDK is most likely behind the devnet network: every entry point it carries showed another certificate than its pin` | The test network began again after this SDK was made, with new relays: update the SDK (`git pull && npm install && npm run build` in its checkout, which the message names), then run the command again |
-| `no relay of devnet answered (… tried …)` | Each relay is named with why: `npx grain doctor`; two relay tickets of two different relays in `SALTIX_RELAYS`, from a computer whose SDK reaches the network (`npx grain doctor --json` there prints them as `relays.answered`; a server signs only under the genesis two relays agree on; `--relay SALARIUM-RELAY:…` for a command needs one) |
-| `wallets write to the first server key the registry names` (a warning) | Requests reach the first key's server: run that one, or make yours first in Saltix |
+| `no relay of the network answered` | The network is out of reach from here: `npx grain doctor` says the same. Where only the release's relays are blocked, name others in `SALTIX_RELAYS`, each `wss://host:port/#<the SHA-256 of its certificate>` |

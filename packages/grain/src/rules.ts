@@ -4,12 +4,13 @@
 // keeps, and how a sealed grain is served. The simulator plays by these, so that a page meets Saltix's refusals on a
 // computer first; a page never needs them (`@saltix/grain/rules`, not part of `index.js`).
 
-/** Every method the bridge answers (bridge version 3): anything else is 4200, and is never counted. */
+/** Every method the bridge answers (bridge version 4): anything else is 4200, and is never counted. */
 export const BRIDGE_METHODS = [
   "grain_info", "grain_ready", "grain_close", "grain_expand", "grain_setHeader", "grain_haptic", "grain_copy", "grain_share",
   "grain_openLink", "grain_scanQr", "grain_login", "grain_requestAddress", "grain_pickContact", "grain_pay",
   "grain_storage_get", "grain_storage_set", "grain_storage_remove", "grain_storage_keys",
   "grain_relay_open", "grain_relay_send", "grain_relay_close", "grain_chat_open", "grain_manage_open", "grain_notifications_allow",
+  "grain_permissions",
 ] as const;
 
 export type BridgeMethod = (typeof BRIDGE_METHODS)[number];

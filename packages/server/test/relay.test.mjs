@@ -1,6 +1,6 @@
 // Writing to users through the relays: records of vectors/relay-v1.json byte for byte, notifications of
 // vectors/grains-v1.json, sealed frames, and the client against a relay that checks what it gets.
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:https";
@@ -11,13 +11,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { ed25519 } from "@noble/curves/ed25519";
 import { x25519 } from "@noble/curves/ed25519";
 import {
-  fromHex, toHex, accountId, encodeAddress, derive,
-  signKeyBinding, encodeKeyBinding, signAddressRecord, encodeAddressRecord, decodeAddressRecord, recordProblem, messagingKeyOf,
-  signMailboxAck, toBase64Url, fromBase64Url,
-  messagingPublic, sealFrame, openFrame, serverMessagingSecret,
-  encodeNotification, notificationMessage, signNotification, decodeNotification, notificationProblem,
-  RelayClient, usableEndpoint, relaysOfNode, signRelayTicket, readTicket, TICKETS,
-  Writer, concat, policyOf, signManagedBinding, signManagedRecord, encodeManagedRecord,
+  fromHex, toHex, accountId, encodeAddress, derive, signKeyBinding, encodeKeyBinding, signAddressRecord, encodeAddressRecord, decodeAddressRecord, recordProblem, messagingKeyOf, signMailboxAck, toBase64Url, fromBase64Url, messagingPublic, sealFrame, openFrame, serverMessagingSecret, encodeNotification, notificationMessage, signNotification, decodeNotification, notificationProblem, RelayClient, usableEndpoint, relaysOfNode, signRelayTicket, readTicket, TICKETS, Writer, concat, policyOf, signManagedBinding, signManagedRecord, encodeManagedRecord, managedSignerOf, signersOf, accountProfileIssuedAt, signAccountProfile,
 } from "../dist/index.js";
 import { scratch } from "../../../scripts/scratch.mjs";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
@@ -761,6 +755,48 @@ test("an app's numbers go to its relay, again on each registration, and the rela
   }
 });
 
+test("a relay that always shows a later profile, or takes no more for now, is not asked without end", { timeout: 30_000 }, async (t) => {
+  const secret = new Uint8Array(32).fill(0x72);
+  const said = journal();
+  const at = (f) => accountProfileIssuedAt(fromBase64Url(f.profile));
+  // What the relay answers a profile: at first that it keeps one later than whatever comes — a minute later, which the
+  // clock does not reach while the test runs, so that what is signed past it is that one's next millisecond exactly
+  // (a moment later was reached by a loaded machine's clock between the refusal and the signing, 2026-12-20).
+  const later = 60_000;
+  let answer = (f) => ({ type: "error", message: "profile_refused", detail: "stale", profile: toBase64Url(signAccountProfile(secret, { firstName: "Liar" }, at(f) + later)) });
+  const relay = await fakeRelay({ answers: { profile_put: (ws, f) => ws.send(JSON.stringify(answer(f))) } });
+  const client = await RelayClient.connect({ endpoints: [{ url: relay.url(), cert_sha256: null }], secret, network: "devnet", log: said.log });
+  t.after(async () => {
+    client.close();
+    await relay.close();
+  });
+  const puts = () => relay.sent.filter((f) => f.type === "profile_put");
+  const count = (event) => said.of(event).length;
+  client.present({ firstName: "Max" });
+  await until(() => count("relay_profile_refused") === 2, "both refused");
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(puts().length, 2, "signed past one refusal a connection");
+  assert.equal(at(puts()[1]), at(puts()[0]) + later + 1, "signed past the later one shown");
+  answer = () => ({ type: "error", message: "rate_limited", detail: "profile_put" });
+  mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => mock.timers.reset());
+  const turn = () => new Promise((r) => setImmediate(() => setImmediate(r)));
+  const settled = async (done, what) => {
+    for (let i = 0; i < 20_000 && !done(); i++) await turn();
+    assert.ok(done(), `${what}, in time`);
+  };
+  client.present({ firstName: "Max", lastName: "Baker" });
+  await settled(() => count("relay_profile_refused") === 3, "past the rate");
+  mock.timers.tick(59_000);
+  for (let i = 0; i < 200; i++) await turn();
+  assert.equal(puts().length, 3, "not before a minute");
+  answer = (f) => ({ type: "profile_stored", address: client.address, issuedAt: at(f), avatar: true });
+  mock.timers.tick(1_000);
+  await settled(() => count("relay_profile_stored") === 1, "taken a minute on");
+  assert.equal(puts().length, 4);
+  assert.equal(puts()[3].profile, puts()[2].profile, "the one that was not taken");
+});
+
 test("a server beside its node prefers its own relay, says typing and read, and hears its activation and account", async () => {
   const own = await fakeRelay();
   const other = await fakeRelay();
@@ -810,6 +846,73 @@ test("a server beside its node prefers its own relay, says typing and read, and 
     client.close();
     await own.close();
     await other.close();
+  }
+});
+
+test("a hint of the chain's is told by its height, and an account's frame only when it names this address", async () => {
+  const relay = await fakeRelay();
+  const client = await RelayClient.connect({ endpoints: [{ url: relay.url(), cert_sha256: null }], secret: new Uint8Array(32).fill(0x6f), network: "devnet", ...quiet });
+  try {
+    const told = [];
+    for (const event of ["account", "shared"]) client.on(event, (f) => told.push([event, f.height ?? f.address]));
+    const last = new Promise((r) => client.once("shared", r));
+    relay.deliver({ to: client.address, type: "account" });
+    relay.deliver({ to: client.address, type: "account", address: "dsalt1other" });
+    relay.deliver({ to: client.address, type: "account", height: 1204802 });
+    relay.deliver({ to: client.address, type: "account", address: client.address });
+    relay.deliver({ to: client.address, type: "shared", height: 1204805 });
+    await within(last, "the last hint");
+    assert.deepEqual(told, [["account", 1204802], ["account", client.address], ["shared", 1204805]]);
+  } finally {
+    client.close();
+    await relay.close();
+  }
+});
+
+test("on the Salarium chain a person's key is held to who the chain says signs for them, with no log asked for", async () => {
+  const accounts = goldenVectors("accounts-v1.json");
+  const account = fromHex(accounts.account.account_hex, 20);
+  const address = accounts.account.address;
+  const relay = await fakeRelay();
+  const messaging = new Uint8Array(32).fill(0x2b);
+  const now = Date.now();
+  const phone = { p256: fromHex(accounts.account.phone_secret_hex, 32) };
+  const binding = signManagedBinding(phone, account, messagingPublic(messaging), 0, now, 5);
+  // This chain's relays hand out no key event log.
+  relay.managed.set(address, { record: toBase64Url(encodeManagedRecord(signManagedRecord(phone, binding, relay.relayKey, now, new Uint8Array(16).fill(1)))), log: null });
+  const named = managedSignerOf(phone).device.p256;
+  let devices = [{ key: { P256: `0x${named}` }, kind: 0 }];
+  let reads = 0;
+  let silent = true;
+  const people = {
+    typed: { chainId: 1, genesis: new Uint8Array(32) },
+    signers: async () => {
+      reads += 1;
+      return silent ? null : { signers: signersOf(account, { log_seq: 5, root: "silent", root_digest: null, devices }), height: 9 };
+    },
+  };
+  const secret = new Uint8Array(32).fill(0x6b);
+  const logged = [];
+  const client = await RelayClient.connect({
+    endpoints: [{ url: relay.url(), cert_sha256: null }], secret, network: "devnet", people, log: (_level, event, meta) => logged.push({ event, ...meta }),
+  });
+  try {
+    await assert.rejects(client.send(address, Uint8Array.of(1)), /no messaging key/);
+    assert.ok(logged.some((l) => l.event === "relay_key_refused" && l.problem === "unread"), JSON.stringify(logged));
+    assert.ok(!JSON.stringify(logged).includes(address), "whom a program writes to never reaches its log");
+    // The chain answers again: the key is asked for at once, never remembered as none.
+    silent = false;
+    const sent = relay.next("message");
+    await client.send(address, new TextEncoder().encode("to a person"), { keep: true });
+    const serverKey = messagingPublic(serverMessagingSecret(secret));
+    assert.equal(new TextDecoder().decode(openFrame(fromBase64Url((await within(sent, "the frame sealed to the person")).payload), serverKey, messaging)), "to a person");
+    const heard = new Promise((r) => client.once("frame", r));
+    relay.deliver({ type: "message", to: client.address, from: address, payload: toBase64Url(sealFrame(new TextEncoder().encode("from a person"), serverKey, messaging)), msgId: "m-1", sts: Date.now() });
+    assert.equal(new TextDecoder().decode((await within(heard, "the person's frame opened")).payload), "from a person");
+    assert.equal(reads, 2, "a key taken is kept");
+  } finally {
+    client.close();
+    await relay.close();
   }
 });
 
@@ -872,6 +975,7 @@ test("a managed user's key comes from its record checked against its log: sealed
     try {
       await assert.rejects(fresh.send(address, Uint8Array.of(1)), /no messaging key/);
       assert.ok(logged.some((l) => l.event === "relay_key_refused" && l.problem === "revoked"), JSON.stringify(logged));
+      assert.ok(!JSON.stringify(logged).includes(address), "whom a server writes to never reaches its log");
     } finally {
       fresh.close();
     }

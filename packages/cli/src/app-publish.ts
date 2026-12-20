@@ -6,10 +6,10 @@
 // published (`.grain/published.json`). A name's record is set by the account that holds the name: a key file here,
 // or its owner's Saltix, to which this computer's paired server key proposes the version — in the app's chat, or by a
 // QR code (`publishRun`, console.ts).
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
-  APP_KEY_FILE, AppKey, CATEGORIES, CHAIN, DocumentRefused, NotPublished, appChain, categoryOf, chainModule, daysLeft, endpointText, fundApp, retireApp,
+  APP_KEY_FILE, AppKey, CATEGORIES, CHAIN, DocumentRefused, NotPublished, appChain, categoryOf, chainModule, chainWords, daysLeft, endpointText, fundApp, retireApp,
   fileAppHolds, handleProblem, coreOf, keptAt, keyFingerprint, madePackage, parseRoles, proposedOffer, publishApp, putDocument, reachChain,
   reachedNetwork,
   registeredKeyStatus, roleNames, serverWord, standingOf,
@@ -25,7 +25,7 @@ import { type DevLog, EXIT_WAITING, grainDir } from "./devlog.js";
 import { HOLDS_FILE, namedReads, namedServers, terminalQr } from "./pair.js";
 import { ICON_FILE, type OwnWord, namesNoIcon, readKey, readManifest, sameWords } from "./project.js";
 import { PUBLISH_PAGE_FILE, publishPage } from "./publish-flow.js";
-import { chainWords, keepReached, reachFor, relayWords } from "./reach.js";
+import { keepReached, reachFor, relayWords } from "./reach.js";
 import { type WaitOut, Waiting } from "./wait.js";
 
 export const PUBLISHED_FILE = join(".grain", "published.json");
@@ -594,6 +594,49 @@ export function recordInManifest(manifestPath: string, version: number, bundle: 
 /** A project changed since the version the network holds, in the words `grain lint` and `grain doctor` both use. */
 const changedSince = (version: number): string => `public/ or grain.json changed since v${version}: grain publish sets v${version + 1}`;
 
+/** The project's package as the chain's own code makes it, its key left out where `keyless` asks; or why the network
+ *  would not keep one. Nothing of the network is asked. */
+async function packageHere(manifestPath: string, keyless = false):
+  Promise<{ error: string } | ({ error: null; project: AppProject } & ReturnType<typeof madePackage>)> {
+  try {
+    const project = readAppProject(manifestPath);
+    const { app_key, ...unsigned } = project.words;
+    const words = keyless || app_key === undefined ? unsigned : project.words;
+    return { error: null, project, ...madePackage(await chainModule(), words, { ...(project.bundle ? { bundle: project.bundle } : {}), ...(project.icon ? { icon: project.icon } : {}) }) };
+  } catch (e) {
+    if (e instanceof Refused) return { error: `package: the network would not keep this app: ${e.message}` };
+    if (e instanceof Error && !(e instanceof TypeError)) return { error: e.message };
+    throw e;
+  }
+}
+
+/** The files `grain draft` leaves, by the package's parts. */
+export const DRAFT_FILES = { manifest: "manifest", icon: "icon.png", bundle: "bundle.zip" } as const;
+
+/**
+ * `grain draft`: the app as whoever is shown it before it is published holds it (Saltix 48-agents §17.1) — the very
+ * package `grain publish` would bring, with no key of its documents named, since it may have none yet —, its parts as files in
+ * `out`, and nothing there of a draft before. Only a sealed app has one: a hosted page is at its own address, and an
+ * app that is its chat alone has no page.
+ */
+export async function draftApp(manifestPath: string, out: string): Promise<{ error: string } | { error: null; name: string; size: number; files: Record<string, string> }> {
+  const here = await packageHere(manifestPath, true);
+  if (here.error !== null) return here;
+  if (!("sealed" in here.project.words.entry)) return { error: "entry: only a sealed app — a page in public/ — can be shown as a draft" };
+  mkdirSync(out, { recursive: true });
+  let size = 0;
+  const files: Record<string, string> = {};
+  for (const [part, file] of Object.entries(DRAFT_FILES)) {
+    const bytes = here.bytes.get(part);
+    rmSync(join(out, file), { force: true });
+    if (bytes === undefined) continue;
+    writeFileSync(join(out, file), bytes);
+    files[part] = file;
+    size += bytes.length;
+  }
+  return { error: null, name: here.project.name, size, files };
+}
+
 /**
  * What `grain lint` says of a project by the network's own rules, with nothing of the network asked. `error`: why
  * the network would not keep the app — the chain's own code makes its package and checks it as every node that
@@ -603,16 +646,9 @@ const changedSince = (version: number): string => `public/ or grain.json changed
  * chain holds now is `grain doctor`'s to ask.
  */
 export async function lintApp(manifestPath: string): Promise<{ error: string } | { error: null; line: string }> {
-  let project: AppProject;
-  let pack: string;
-  try {
-    project = readAppProject(manifestPath);
-    pack = madePackage(await chainModule(), project.words, { ...(project.bundle ? { bundle: project.bundle } : {}), ...(project.icon ? { icon: project.icon } : {}) }).made.package;
-  } catch (e) {
-    if (e instanceof Refused) return { error: `package: the network would not keep this app: ${e.message}` };
-    if (e instanceof Error && !(e instanceof TypeError)) return { error: e.message };
-    throw e;
-  }
+  const here = await packageHere(manifestPath);
+  if (here.error !== null) return here;
+  const { project, made: { package: pack } } = here;
   const state = readPublished(project.dir);
   const took = state !== null && state.name === project.name ? state : null;
   const left: string[] = [];
@@ -951,8 +987,8 @@ export function ownWordsChanged(project: Pick<AppProject, "name" | "words">, mad
 /**
  * `grain doctor`: where the project in `dir` stands on the Salarium network, and the exact next step — the project
  * and what it makes on this computer first, then what the chain holds of its name, each fact proven. `gitOk` says
- * whether the project keeps its keys out of git; `program`, whether it has a chat or a server, whose chat's part of
- * the network has not moved yet.
+ * whether the project keeps its keys out of git; `program`, whether it has a chat or a server: what starts it
+ * and what of it waits for its part of the network is said.
  */
 export async function doctorRun(
   dir: string, keyPath: string, relays: readonly string[], log: DevLog, checks: { gitOk: boolean; program: boolean },
@@ -973,9 +1009,8 @@ export async function doctorRun(
     const page = project !== null && !("chat" in project.words.entry);
     findings.push({
       ok: true, what: "program",
-      detail: "the app's chat with its users, its payments and its notifications are not on this network yet: they are coming. Its server is paired by a scan " +
-        "in the owner's Saltix now (grain status says how it stands), its chat with its own team carries each version to its owner, and " +
-        (page ? "its page is published now" : "its name and its record are published now — its chat answers once that part is there"),
+      detail: "the app's chat is answered while its program runs (npm start, with the key a scan in the owner's Saltix paired: grain status says how it stands). " +
+        (page ? "Payments, and what the page asks of its program, are not on this network yet: they are coming" : "Its payments are not on this network yet: they are coming"),
     });
   }
   if (project !== null) {

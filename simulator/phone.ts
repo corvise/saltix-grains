@@ -15,11 +15,13 @@
  *   background of its `<body>`, then `<html>`, else its canvas (by its `color-scheme`). It is read again when Saltix
  *   reads it: as the head is parsed and whenever the head changes, when the document is loaded, when the theme changes
  *   and when the system's dark preference does;
- * - the wallet's controls `⋯ | ✕`, a translucent capsule drawn to contrast with the band's colour, at the place
+ * - the wallet's controls `⌄ | ⋯`, as Saltix draws them for an app of the network, which it keeps running: a
+ *   translucent capsule drawn to contrast with the band's colour, at the place
  *   `frameFor` gives: the same function and numbers the page SDK documents, so what a developer sees here is where
  *   Saltix puts them;
- * - ✕ closes the app; the system's Back goes back in the page's history first, then closes it; ⋯ opens a mock of the
- *   wallet's sheet;
+ * - ⌄ minimizes the app: its page runs on, hidden and untouchable, told `visibility {visible: false}`, and comes back as
+ *   it was, told `visibility {visible: true}`; the system's Back goes back in the page's history first, then minimizes
+ *   it; ⋯ opens a mock of the wallet's sheet, whose first row, Close, closes it (12-grains §7);
  * - the loading screen (the app's initial and name, a thin progress line at the very top) while the page loads, gone
  *   once it has loaded, as in Saltix: `grain_ready` neither holds nor hides it;
  * - devices to test at: a phone (360 × 780 with a punch-hole), one on its side (the cutout on the left), the Galaxy Z
@@ -90,7 +92,7 @@ export interface PhoneHost {
   emit(event: string, data: object): void;
   /** Open the app's chat (the sheet's Chat). */
   openChat(): void;
-  /** Open the app again (after ✕). */
+  /** Open the app again (after Close). */
   reopen(): void;
   /** The app's icon, where the development server serves it (null: none, the monogram). */
   icon(): string | null;
@@ -106,8 +108,10 @@ export interface Phone {
   repaint(): void;
   /** The app is opening at the frame's current URL. */
   opened(): void;
-  /** Close the app: ✕, Back past the page's history, or `grain_close`. */
+  /** Close the app: the sheet's Close or `grain_close`. */
   close(why: string): void;
+  /** Minimize the app (⌄, or Back past the page's history): it runs on, hidden, told it is not visible. */
+  minimize(why: string): void;
   /** Where the wallet's own sheets are drawn, as a page inside the safe area is: below the controls' band, clear of the
    *  bars, the cutout and the corners (19-connect §12); and the screen's size. */
   sheetFrame(): { view: SafeArea; width: number; height: number };
@@ -159,6 +163,7 @@ export function setupPhone(host: PhoneHost): Phone {
   const mode = $("frame-mode");
   const splash = $("splash");
   const closed = $("closed");
+  const minimized = $("minimized");
   const sheet = $("sheet");
   const select = $<HTMLSelectElement>("size");
   let device = DEVICES[0]!;
@@ -327,6 +332,18 @@ export function setupPhone(host: PhoneHost): Phone {
     sheet.hidden = true;
   }
 
+  /** The app minimized, or shown again: its page is never unloaded, only hidden — drawn nowhere, taking no touch — and
+   *  told so, as Saltix tells it (12-grains §7); `tell` false where the page goes or a new one comes, which no
+   *  `visibility` is for. */
+  function showMinimized(on: boolean, tell = true): void {
+    if (minimized.hidden === !on) return;
+    minimized.hidden = !on;
+    capsule.hidden = on;
+    sheet.hidden = true;
+    host.frame.style.visibility = on ? "hidden" : "";
+    if (tell && host.frame.src !== "about:blank" && host.frame.src !== "") host.emit("visibility", { visible: !on });
+  }
+
   function hideSplash(): void {
     splash.hidden = true;
   }
@@ -344,6 +361,7 @@ export function setupPhone(host: PhoneHost): Phone {
     opened() {
       header = null;
       counting = true;
+      showMinimized(false, false);
       showClosed(false);
       splash.hidden = false;
       watched = null;
@@ -352,10 +370,15 @@ export function setupPhone(host: PhoneHost): Phone {
     },
     sheetFrame: () => ({ view: frameFor(systemOf(device), false).view, width: device.width, height: device.height }),
     close(why) {
+      showMinimized(false, false);
       host.frame.src = "about:blank";
       hideSplash();
       showClosed(true);
       host.log(`closed (${why})`);
+    },
+    minimize(why) {
+      showMinimized(true);
+      host.log(`minimized (${why}): visibility {visible: false}`);
     },
   };
 
@@ -383,7 +406,11 @@ export function setupPhone(host: PhoneHost): Phone {
     host.log(`${device.label}: insets sent`);
   };
   $<HTMLInputElement>("box").onchange = (e) => capsule.classList.toggle("outlined", (e.target as HTMLInputElement).checked);
-  $<HTMLButtonElement>("close").onclick = () => api.close("✕");
+  $<HTMLButtonElement>("minimize").onclick = () => api.minimize("⌄");
+  $<HTMLButtonElement>("restore").onclick = () => {
+    showMinimized(false);
+    host.log("shown again: visibility {visible: true}");
+  };
   $<HTMLButtonElement>("reopen").onclick = () => host.reopen();
   $<HTMLButtonElement>("more").onclick = () => {
     sheet.hidden = false;
@@ -395,7 +422,8 @@ export function setupPhone(host: PhoneHost): Phone {
     row.onclick = () => {
       sheet.hidden = true;
       const what = row.dataset.row!;
-      if (what === "chat") host.openChat();
+      if (what === "close") api.close("Close");
+      else if (what === "chat") host.openChat();
       else if (what === "reload") host.reopen();
       else host.log(`⋯ ${row.textContent}: the wallet's own (a mock here)`);
     };
@@ -407,12 +435,12 @@ export function setupPhone(host: PhoneHost): Phone {
       connect.click();
       return;
     }
-    if (!closed.hidden) return;
+    if (!closed.hidden || !minimized.hidden) return;
     if (!sheet.hidden) {
       sheet.hidden = true;
       return;
     }
-    // Back goes through the page's own history first (12-grains §7), then closes the app.
+    // Back goes through the page's own history first (12-grains §7), then minimizes the app, which keeps running.
     if (!counting && history.length - base - backs > 0) {
       try {
         host.frame.contentWindow!.history.back();
@@ -423,7 +451,7 @@ export function setupPhone(host: PhoneHost): Phone {
         // Another origin's page: its history is not ours to walk.
       }
     }
-    api.close("Back");
+    api.minimize("Back");
   };
   place();
   return api;

@@ -36,9 +36,10 @@ first, 8 characters or more to be bought at once (10 SALT). Every next version i
 network today is this path**, and an app's own word on who serves it and who may use it — its server keys and its
 access, documents the app's key signs (`grain configure`, `grain access`) —, a server paired by a scan (`grain
 pair`), and a version of an app made in Saltix confirmed there by its owner (`grain publish` proposes it in the
-app's chat in their Saltix, or shows a QR code). An
-app's chat with its users, its payments and notifications are being moved onto it, and a
-command whose part has not moved says so when run
+app's chat in their Saltix, or shows a QR code). An app's chat with
+its users is there too: its program, started with the paired key, reaches the chain by itself and answers them. Its
+payments, the notifications of its page and its Connect profile are being moved onto it, and a command whose part has
+not moved says so when run
 ([The network today](docs/how-it-works.md#the-network-today); the steps without a phone:
 [No phone, test network](docs/how-it-works.md#no-phone-test-network)). Servers, keys and pairing are for an app with a
 program: [Your first app in ten minutes](docs/first-app.md).
@@ -74,7 +75,7 @@ Saltix sets. Test at the Galaxy Z Fold's sizes in `grain dev` ([AGENTS.md](AGENT
 | [`@saltix/grain`](packages/grain) | the page's side of the bridge: typed `grain_*` methods, events, `inWallet()`, `slugLink()`, `walletLink()`, `grain.chat.open()`, `grain.layout()` (the page's safe area and the wallet's controls, as CSS variables below the wallet's own), `viewportFitCover()`, `frameFor()`, `pageColorOf()` and `frameColors()` (the frame and its colours as Saltix makes them, for tools that play the wallet), `shortAddress()` (an address as Saltix shortens it, `dsalt1qabcd…uvwxyz`), `grain.manage.open()` |
 | [`@saltix/grain-server`](packages/server) | the server's side: check sign-ins, make and sign invoices, certify an invoice key, find payments on chain, sign the manifest and the Connect profile, the registry's calls, Address v1, key event logs checked offline, and the grain's chat (`ChatServer`, from a developer key alone); `@saltix/grain-server/web` is what runs in a page |
 | [`@saltix/connect`](packages/connect) | "Sign in with Saltix" for websites and DApps: the page's side of Saltix Connect (`createConnect`: the session, the offer as a QR code and a link, the grant checked, the connection kept), the button standard (`signInButton`, `connect.css`), the dialog (`openConnectDialog`), a site's profile read as a wallet reads it, and the server's side for a site with a session of its own (`@saltix/connect/server`: `createServerConnect` makes the offer's keys, takes the login after every check and spends the offer once; the page is its courier, `createConnect({server})`; [`packages/connect/example`](packages/connect/example) is a whole site to copy, `npm run example:connect`) ([docs/connect.md](docs/connect.md)) |
-| [`@saltix/grain-cli`](packages/cli) | the `grain` command line: `init`, `pair`, `status`, `doctor`, `dev`, `lint`, `icon`, `sign`, `bundle`, `publish`, `retire`, `show`, `profile`, `support`, `connect-profile`, `chat-spec`, `cert`, `configure`, `access`, `rate`, `bind`, `app-key`, `sponsor`, `faucet`; every command run in a project logs its steps to `.grain/log.jsonl` (codes and timings, nothing secret) |
+| [`@saltix/grain-cli`](packages/cli) | the `grain` command line: `init`, `pair`, `status`, `doctor`, `dev`, `lint`, `draft`, `icon`, `sign`, `bundle`, `publish`, `retire`, `show`, `profile`, `support`, `connect-profile`, `chat-spec`, `cert`, `configure`, `access`, `rate`, `bind`, `app-key`, `sponsor`, `faucet`; every command run in a project logs its steps to `.grain/log.jsonl` (codes and timings, nothing secret) |
 | [`simulator/`](simulator) | the wallet's side of the bridge in a desktop browser, for development: a preview of Saltix's Connect sheet from `connect.json` before the app opens, the page framed as Saltix frames it (inside the safe area, or edge to edge with `viewport-fit=cover`) with the wallet's controls, on a phone, the Galaxy Z Fold's sizes and an iPhone-like screen, and a chat pane |
 | [`examples/hello-grain`](examples/hello-grain) | a grain with its server: sign-in, storage, an invoice paid and found on chain, and a chat that runs from its paired key (`npm run example`) |
 | [`examples/support-agent`](examples/support-agent) | an app's support answered by its program in the app's chat: the app's notes (`faq.json`), a language model whose key is in the environment, and a person's `@name` taking over (`createSupportAgent`, `npm run support-agent`) |
@@ -115,7 +116,7 @@ SALTIX_GENESIS=<hash> npm run example:connect   # a site that signs visitors in 
 
 - **In a desktop browser:** open `http://localhost:8090/` (the simulator), press *Load a manifest*,
   then *Open*. The page is framed as Saltix frames it: edge to edge under a status bar and a navigation bar (the
-  example declares `viewport-fit=cover`), with the wallet's ⋯ | ✕ in its corner; *Device* switches to a phone on its
+  example declares `viewport-fit=cover`), with the wallet's ⌄ | ⋯ in its corner; *Device* switches to a phone on its
   side, the Galaxy Z Fold's 475×751, 704×932 and 932×704, and an iPhone-like screen; *Theme* and *Language* are what
   `grain_info` says, and *Wallet* plays Saltix 0.1.53 too (sign-ins without a member proof). Before the first open it
   shows the Connect sheet from `connect.json`. Sign-in signatures are real; payments are not made. *Load the chat*
@@ -182,7 +183,8 @@ cd ../dice_roll && npm install && npx grain dev   # links the grain command; ser
 npx grain dev --check                     # the simulator headless: every screen, both themes; .grain/check/; exit 1 on an error
 npx grain dev --check --tap               # then each button tapped once: a throw or a refused request is an error
 npx grain lint                            # what stops grain.json and connect.json, and the package by the network's own
-                                          # check; warns of a top bar under ⋯ | ✕; its last line: what is left
+                                          # check; warns of a top bar under the controls; its last line: what is left
+npx grain draft                           # the package publishing would bring, in .grain/draft: to show before anything is published
 npx grain icon logo.png --out icon.png    # a 512x512 icon to the standard from any picture; grain.json names it
 npx grain icon --monogram D               # or one with no picture: a letter on a colour (--background #rrggbb)
 npx grain icon icon.png                   # an icon checked as wallets check it, and its hash
@@ -210,6 +212,7 @@ npx grain retire --slug dice --release    # and give the name up too: anyone may
 npx grain cert init && npx grain cert     # server.key, and cert.json: the owner key certifies it (31 days for chats)
 npx grain chat-spec --cert cert.json      # chat.json → chat.signed.json, served at /.well-known/saltix-grain-chat
 npx grain init ../coach --chat            # a chat-only grain: grain.json, chat.json, server.mjs (npm start), no page
+npx grain init . --chat                   # in a page's project: the same program beside the page, which stays as it is
 npx grain status                          # is this project's server paired with its app? and what to run next
 npx grain pair --app S --owner A --genesis G   # the command from the app's page in Saltix: a QR code for the owner's Saltix pairs this computer's own key
 npx grain pair                            # a project paired once keeps the fields; an app the registry holds needs its slug alone (grain.json's)
@@ -486,7 +489,7 @@ it, or the rule it breaks); the **key** (the account that signs what the project
 with proofs, **publish**: the name free — with what its first publish takes, the name's price and the keeping, against
 what the account holds —, another account's, or this account's with the package the network holds against the one
 `public/` makes now, the day its keeping is paid through, and how many of its keepers hold its bytes. An app with a
-program gets a line that says its part of the network is being moved.
+program gets a line that says what starts it and what of it waits.
 
 | Exit | `outcome` | Means |
 |---|---|---|
@@ -537,8 +540,8 @@ which `gateOf` answers with `update`). The server checks it with `SignIns`. `gra
 anything else first ([docs/agents/app.md](docs/agents/app.md#a-page-for-some-people-only-check-first-then-render)).
 
 **The page's frame** (bridge version 3, Saltix [12-grains §5](docs/protocol/grains.md#5-the-bridge), §7): Saltix opens every app as a full app, with its
-controls `⋯ | ✕` floating in the top right corner, and lays the page out inside the safe area, below the band that holds
-them, unless the page declares `viewport-fit=cover` (`viewportFitCover` reads it as Saltix does); then edge to edge.
+controls floating in the top right corner (`⌄ | ⋯` for an app of the network, which Saltix keeps running, `⋯ | ✕` for a
+draft, in the same box), and lays the page out inside the safe area, below the band that holds them, unless the page declares `viewport-fit=cover` (`viewportFitCover` reads it as Saltix does); then edge to edge.
 Saltix sets `--saltix-safe-top`, `--saltix-safe-bottom`, `--saltix-safe-left`, `--saltix-safe-right`,
 `--saltix-controls-top`, `--saltix-controls-right`, `--saltix-controls-width` and `--saltix-controls-height` on `:root`
 itself (0 inside the safe area). `grain.layout(onChange?)` reads `safe_area {top, bottom, left, right}` and `controls
@@ -550,7 +553,8 @@ and nothing else. Never write them into `:root`'s inline style yourself. An olde
 `frameFor` is the frame itself, and `pageColorOf` and `frameColors` its colours, for tools that play the wallet.
 Saltix's splash shows while the page loads and goes once it has loaded: `grain.ready()` neither holds nor hides it.
 Keep text inside the safe area and every tappable
-element out of the controls' box; no close button of your own (✕ and Back close the app).
+element out of the controls' box; no close button of your own (Close is in ⋯'s sheet, ✕ on a draft; ⌄ and Back
+minimize the app, which runs on, told `visibility`, until it is closed).
 [Designing for Saltix](docs/first-app.md#designing-for-saltix).
 
 **What a page gets, and what it does not** ([AGENTS.md](AGENTS.md#building-an-app-what-a-page-gets-from-saltix-and-what-it-does-not)):

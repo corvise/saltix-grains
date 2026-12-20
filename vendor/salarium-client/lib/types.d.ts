@@ -5,6 +5,12 @@
  */
 /** `0x` and lower-case hex digits. */
 export type Hex = string;
+/** An epoch's last block, by its height and hash: a checkpoint a host gives, and a rung of a release's ladder
+ * (specs/58-node-interface.md §5.7), named as a checkpoint is. */
+export interface Checkpoint {
+    height: number;
+    hash: Hex;
+}
 /** An unsigned integer: a number where it is safe, its decimal digits where it may not be. */
 export type Integer = number | string;
 /** What a network is to a client. */
@@ -161,15 +167,14 @@ export type KeyForm = {
     };
 }
 /** What a guest's pass costs and whom it is paid to: shown as `GuestPassPriceView`, read of the licenses' count,
- * the open day's record and the record of each form's address; `null` where the host's clock is days off. It is
- * no one key of the state: `keys` refuses it. */
+ * the open day's record and the record of each form's address — the days about the newest header's day, which a
+ * task `records` checks first: never the host's clock. It is no one key of the state: `keys` refuses it. */
  | "guest_pass_price"
 /** The chain's own accounts without a key: shown as `FundView[]`, read of each fund's address's record. It is no
  * one key of the state: `keys` refuses it. */
  | "funds"
-/** SALT's supply: shown as `SupplyView`, read of the calendar's days about the host's clock — the open day's
- * record among them —; `null` where the host's clock is days off. It is no one key of the state: `keys` refuses
- * it. */
+/** SALT's supply: shown as `SupplyView`, read of the calendar's days about the newest header's day, which a task
+ * `records` checks first — the open day's record among them. It is no one key of the state: `keys` refuses it. */
  | "supply"
 /** How the network sells a name, by its characters: shown as `NameSaleView`, read of the name's record, the record
  * of the name issuer's contract's address, the name's auction's two words there and the chain's clock. It is no
@@ -179,6 +184,26 @@ export type KeyForm = {
 } | {
     name_held: string;
 }
+/** A license as the chain holds it whichever form its record is of, by its number: its holder, its slot of issue
+ * and its kind (specs/49-kernel.md §10.5). */
+ | {
+    license_held: Integer;
+}
+/** How a computer's node key stands to a license (specs/47-computers.md §16.2): shown as `LicenseNodeView`, `null`
+ * where the state holds no such license, read of the license's record and the key's mark by the kernel's one
+ * reading of the two. What a wallet asks once it has judged the code a computer answered with, before it offers the
+ * call. It is no one key of the state: `keys` refuses it. */
+ | {
+    license_node: {
+        license: Integer;
+        node_key: Hex;
+    };
+} | {
+    node_mark: Hex;
+}
+/** How many of the network's licenses are of each kind, and how it sells them (specs/49-kernel.md §10.5). Neither
+ * is one key of the state: `keys` refuses them. */
+ | "license_kinds" | "license_sale"
 /** A person's account as the rules read it, by its address in either written form: shown as `PersonView`, `null`
  * where the address holds no person's account — **whichever rule set wrote its controller's record**
  * (specs/49-kernel.md §6.3, §6.8, §6.9): a version appends a rule set, and a host that reads the record by a rule
@@ -785,7 +810,8 @@ export interface Ask {
     method: string;
     request: unknown;
 }
-/** A task a client's run carries out: a start at a checkpoint, an epoch's last block by its height and hash; a sync; a
+/** A task a client's run carries out: a start at a checkpoint, an epoch's last block by its height and hash, with its
+ * release's ladder below it; a sync; a
  * read of keys — under a header of height `from` at the least, where it is given: the height a relay's `account`
  * frame told —; a read judged by a rule every reader shares — a relay's answer of a zone, a key that would speak
  * for an account —; a send of a transaction of the network's own type, by its envelope; a wait for one, for
@@ -794,6 +820,7 @@ export type Task = {
     checkpoint: {
         height: number;
         hash: Hex;
+        ladder?: readonly Checkpoint[];
     };
 } | "sync" | {
     records: {
@@ -1004,8 +1031,8 @@ export interface AppHolds {
  * them: the keys that speak for it with the category it lists itself under — `null` where none speaks —; who may
  * use it and who its members are, under the name's owner as the task's read proved it — open to all where the app
  * says nothing of its access, its owner's alone where what it said says nothing now —; and the kinds whose document
- * says nothing though the app has one (its body does not read, or it lapsed): a host's to report, never to act on.
- * A member's `roles` are the bits of 24-app-studio §2a: 1 uses the app, 2 develops it, 4 views it. */
+ * says nothing though the app has one (its body does not read, or it lapsed): a host's to report, never to act on;
+ * and of kind 6, where it was asked, the app's token list. A member's `roles` are the bits of 24-app-studio §2a: 1 uses the app, 2 develops it, 4 views it. */
 export interface AppSaid {
     servers: {
         keys: Hex[];
@@ -1019,6 +1046,14 @@ export interface AppSaid {
             roles: number;
         }[];
     };
+    /** Where the host asked kind 6 too: the tokens the app confirms and those it names scams, in the tokens' order,
+     * each with its note — the app's word, never the network's (54-apps §6.2); `null` where it has no list, where its
+     * list says nothing, or where none was asked. */
+    standings: {
+        token: Hex;
+        standing: "confirmed" | "scam";
+        note: string;
+    }[] | null;
     silent: number[];
 }
 /** A manifest as the client read it (specs/54-apps.md §4.1). */
@@ -2044,6 +2079,12 @@ export interface Package {
         size: number;
     }[];
 }
+/** A package as it was handed over (`readPackage`): its manifest's bytes and, of the blobs it names, those at hand. */
+export interface PackageBytes {
+    manifest: Hex;
+    icon?: Hex;
+    bundle?: Hex;
+}
 /** A document as whoever signs it says it (specs/54-apps.md §6): the app's name, a count above every count its key
  * signed of the kind, the slot it says nothing after — none where it names none —, the key that signs it, and what
  * it says by its kind: its server keys, each with its word (`Light.serverWord`), and its category; its access, the
@@ -2097,6 +2138,146 @@ export interface PublishOfferMade {
     package: Hex;
     expires_at: string;
 }
+/** A license's kind as a view says it (specs/49-kernel.md §10.5): a full node's, with what its record holds for its
+ * holder and how many mining licenses it admits; or a mining license, with the full node's license it was bought
+ * from — "0": of none — and whether that one admits it. */
+export type LicenseKindView = {
+    kind: "full";
+    due: string;
+    admitted: number;
+} | {
+    kind: "mining";
+    from: string;
+    admitted: boolean;
+};
+/** A computer a license's key set names (specs/47-computers.md §16.5): its node key, the fingerprint people tell
+ * computers apart by, and the epoch the set is in force from. */
+export interface LicenseComputerView {
+    key: Hex;
+    fingerprint: string;
+    from: string;
+}
+/** A license's move to another holder (specs/49-kernel.md §10.3): who takes it, `0x` and 40 digits, and the chain's
+ * clock, in seconds since the genesis, from which they may. */
+export interface LicenseMoveView {
+    to: Hex;
+    settles: string;
+}
+/** A license's part of the ordering (specs/50-ordering.md §15.1), as its record holds it whichever form the record
+ * is of: its key sets, the keys it has marked, whom its unit may count for — now, and what an epoch began with —, the
+ * runs `[from, member]` of whom its unit counted for (`"0"`: no one), the epoch it was renewed for, its last list,
+ * its rest and its streak, its penalty, the height an incident ended at and the list it last stood for. A number of
+ * sixty-four bits is decimal digits. */
+export interface LicenseOrderingView {
+    keys: {
+        node: Hex;
+        draw: Hex | null;
+        committee: Hex | null;
+        from: string;
+    }[];
+    marked: number;
+    backing: {
+        now: string[];
+        before: [string, string[]] | null;
+    };
+    counts: [string, string][];
+    renewed_for: string;
+    last_member: string | null;
+    rest_until: string;
+    streak: number;
+    penalty: {
+        Excluded: {
+            from: string;
+            until: string;
+        };
+    } | {
+        Revoked: {
+            from: string;
+        };
+    } | null;
+    incident_end: string | null;
+    stood: string;
+}
+/** A license as the chain holds it (the key `license_held`; specs/49-kernel.md §10.5), whichever form its record is
+ * of: its holder, its slot of issue, its kind, the computer it runs on — `node`, the one its key set in force names
+ * for the epoch of the height after the header the read stands under, and `next`, the one a set not in force yet
+ * names; `null` where no set is —, a move to another holder under way (`null` where none is) and its part of the
+ * ordering: what a host shows of a license, never the record's own view (the key `license`), whose parts each of
+ * its forms puts in another place. */
+export interface LicenseHeldView {
+    license: string;
+    holder: {
+        address: string;
+        hex: Hex;
+    };
+    issued: string;
+    kind: LicenseKindView;
+    node: LicenseComputerView | null;
+    next: LicenseComputerView | null;
+    moving: LicenseMoveView | null;
+    ordering: LicenseOrderingView;
+}
+/** The license a node key is marked by (the key `node_mark`; specs/50-ordering.md §4.3): the one license that key
+ * may ever serve. A view's record is `null` where no license ever named the key. */
+export interface NodeMarkView {
+    license: string;
+}
+/** How a computer's node key stands to a license (the key `license_node`; specs/47-computers.md §16.2), for `epoch`
+ * — the epoch of the height after the header the read stands under, the one a node reads its own license for:
+ * `serves`, the license's key set in force names the key; `named`, a set not in force yet does, from the epoch
+ * `from`; `free`, none does and a `setKeys` of the license's holder may — `elsewhere` where the set in force names
+ * another computer's key —; `taken`, the key is the license `by`'s for good; `marks_full`, the license has marked as
+ * many keys as one may in its life. */
+export interface LicenseNodeView {
+    license: string;
+    holder: {
+        address: string;
+        hex: Hex;
+    };
+    kind: LicenseKindView;
+    epoch: string;
+    stands: {
+        stands: "serves";
+    } | {
+        stands: "named";
+        from: string;
+    } | {
+        stands: "free";
+        elsewhere: boolean;
+    } | {
+        stands: "taken";
+        by: string;
+    } | {
+        stands: "marks_full";
+    };
+}
+/** The code a wallet shows for a license, which its person types on the computer (`Light.computerCode`;
+ * specs/47-computers.md §16.1): the license, the session the client chose for this showing — handed back with the
+ * computer's code, `Light.computerAnswer` — and the digits as they are shown, in groups of three. */
+export interface ComputerCode {
+    license: string;
+    session: number;
+    digits: string;
+}
+/** A computer's code as the client judges it (`Light.computerAnswer`; specs/47-computers.md §16.3): what the call
+ * `set_license_keys` carries — the license, the node key, its proof, and the epoch the key set is named from, with
+ * how many heights from the client's newest header that epoch begins, each `null` before the client's first sync —
+ * with the computer's name, its system and the fingerprint people tell computers apart by, or the first reason it
+ * is refused. */
+export type ComputerAnswerRead = {
+    answer: {
+        license: string;
+        name: string;
+        system: string;
+        node_key: Hex;
+        fingerprint: string;
+        proof: Hex;
+        from: string | null;
+        heights: string | null;
+    };
+} | {
+    refused: string;
+};
 /** A name as a wallet's reads left it, for an offer's judgement (`Light.publishOffered`): its owner, in either
  * written form, and the package its record carries, by a proven read (`name_held`); the key that package's manifest
  * names for the app's documents and the server keys its document names, by a read of the app (the task `app`).
@@ -2274,4 +2455,211 @@ export declare namespace NodeForms {
     } | {
         waiting: true;
     };
+}
+/** The phrase as a host hands it to make a link (specs/63-data-protection.md §6.6): its network's master input of
+ * the phrase's seed, 64 bytes, and the account's number on the phrase. */
+export interface DataPhrase {
+    seed: Hex;
+    account: number;
+}
+/** A device secret as its device keeps it, under its owner's body: its generation and its 32 bytes. */
+export interface DataSecret {
+    generation: number;
+    secret: Hex;
+}
+/** The link that begins (`dataBegin`): the account's first where `held` is none, else its devices begun anew after
+ * the head of the hold `held`; its one member the device of `member` — the key it is in the account's record by,
+ * its chip's P-256 word key, and its own secret, of which its other two keys are made. */
+/** A device made a member: the key it is in the account's record by, its chip's word key, and its own secret. */
+export interface DataNewMember {
+    device: DeviceKey;
+    word: Hex;
+    secret: Hex;
+}
+export interface DataBeginForm {
+    account: string;
+    prefix: string;
+    member: DataNewMember;
+    phrase: DataPhrase;
+    level: "protected" | "strict";
+    wait?: number;
+    held?: Hex | null;
+}
+/** A link to sign: its bytes, its id, and the message its words sign, which a phone's chip signs by its own
+ * SHA-256 — and, of a link that begins, the device secret it makes, which its device keeps from then. */
+export interface DataBegun {
+    link: Hex;
+    id: Hex;
+    message: Hex;
+    secret: DataSecret;
+}
+/** What one device holds to give a link's words by (`dataWords`), against the head of the hold `held` — none of an
+ * account's first: the phrase, the device secret, and its member's own secret with its chip's word key and the
+ * chip's signature of the link's message. */
+export interface DataWordsForm {
+    link: Hex;
+    held?: Hex | null;
+    phrase?: DataPhrase;
+    secret?: DataSecret;
+    member?: {
+        secret: Hex;
+        word: Hex;
+        chip: Hex;
+    };
+}
+/** The words a device gave, each of the kind and at the place the form asks; or what it holds that no key of the
+ * two links names. */
+export type DataWords = {
+    words: Hex[];
+} | {
+    not_given: "phrase" | "secret" | "member" | "chip";
+};
+/** A link signed (`dataLink`): the signed link and its id, or the rule of specs/63-data-protection.md §6.2 it
+ * breaks first. */
+export type DataSigned = {
+    signed: Hex;
+    id: Hex;
+} | {
+    refused: string;
+};
+/** A phone's own keys in a pairing (specs/63-data-protection.md §7.1): its chip's word key, its own secret, and —
+ * of `pairWord` — the chip's signature of the pairing's message. */
+export interface PairOwn {
+    word: Hex;
+    secret: Hex;
+    chip?: Hex;
+}
+/** The phone's code to show, and the one-time key's seed it keeps for the pairing's life alone. */
+export interface PairCoded {
+    code: string;
+    one_time: Hex;
+}
+/** What the phone carries after its code: the member's `Scanned` as it came, the hold of the chain it read, its
+ * phrase and its keys — and, of `pairOpen`, the hold it paired at and the member's `Secret`. */
+export interface PairPhoneForm {
+    code: string;
+    one_time: Hex;
+    scanned: string;
+    held: Hex;
+    phrase: DataPhrase;
+    own: PairOwn;
+    at?: Hex;
+    secret?: string;
+}
+/** What the member carries after its scan: its own `Scanned`, the phone's `Keys`, its hold and its phrase — and,
+ * of `pairJudge`, the phone's `Word`; of `pairSecret`, the hold it paired at and its device secret. */
+export interface PairMemberForm {
+    code: string;
+    scanned: string;
+    keys: string;
+    held: Hex;
+    phrase: DataPhrase;
+    word?: string;
+    at?: Hex;
+    secret?: DataSecret;
+}
+/** A step of a pairing refused, by the judgment's own name — or `message`, a payload that is no message of the
+ * step's kind under the code. */
+export type PairRefused = {
+    refused: string;
+};
+/** The head of a hold as it stands (`dataHead`). */
+export interface DataHead {
+    number: number;
+    generation: number;
+    level: "protected" | "strict" | "ended";
+    wait: number;
+    ended: boolean;
+    members: {
+        device: DeviceKey;
+        word: Hex;
+    }[];
+    admitted: DeviceKey[];
+}
+/** One change of a chain's devices or keys (specs/63-data-protection.md §11), made the next link by `dataNext`. */
+export type DataChange = {
+    remove: {
+        words: Hex[];
+        phrase?: DataPhrase;
+    };
+} | {
+    admit: {
+        devices: DeviceKey[];
+    };
+} | {
+    let_go: {
+        devices: DeviceKey[];
+    };
+} | {
+    phrase: {
+        phrase: DataPhrase;
+    };
+} | {
+    level: {
+        level: "protected" | "strict";
+        wait?: number;
+    };
+} | {
+    end: Record<string, never>;
+}
+/** A phone come back by a way back (§8.4): itself a member, the phones gone removed by their word keys. */
+ | {
+    come_back: {
+        member: DataNewMember;
+        remove?: Hex[];
+    };
+};
+/** The next link by a change: its bytes, id and message — and, where the change asks a new secret, that secret
+ * and, on Protected, its hand-over to every other member, each the vault item its host writes. */
+export type DataNext = {
+    link: Hex;
+    id: Hex;
+    message: Hex;
+    secret?: DataSecret;
+    handovers?: {
+        word: Hex;
+        key: Hex;
+        sealed: Hex;
+    }[];
+} | {
+    refused: string;
+};
+/** The thing a way back is (specs/63-data-protection.md §8.5), handed again to each request that needs its secret:
+ * a hardware key's answer with its credential's id, a signing device's signature, a sheet's words, or a new sheet
+ * made by the module. */
+export type WayBackThing = {
+    hardware_key: {
+        answer: Hex;
+        credential?: Hex;
+    };
+} | {
+    signing_device: {
+        signature: Hex;
+    };
+} | {
+    sheet: {
+        words: string;
+    };
+} | {
+    new_sheet: Record<string, never>;
+};
+/** One key epoch's keys of an account (specs/63-data-protection.md §5.1). */
+export interface DataRing {
+    epoch: number;
+    messaging_secret: Hex;
+    vault_key: Hex;
+}
+/** A protected account's data keys (§5.1), as the module answers and takes them. */
+export interface DataKeys {
+    contact_key: Hex;
+    grain_secret: Hex;
+    app_data_secret: Hex;
+    recovery_secret?: Hex | null;
+    rings: DataRing[];
+}
+/** A slot of a pairing's (09-relay §10.3): the relay that holds it, by its node key, and the slot — where the other side's
+ * messages are delivered. Public, as a slot is. */
+export interface PairSlot {
+    relay: Hex;
+    sid: Hex;
 }

@@ -14,7 +14,7 @@
  * ```
  */
 export { Chain } from "./chain.js";
-export { Light, addressOf, hexOf, keyOf, ownOf, packageOf, readAddress, tokenOf } from "./light.js";
+export { Light, addressOf, dataBegin, dataHead, dataEnvelope, dataEnvelopeOpen, dataEnvelopeTold, dataHandover, dataLink, dataKeys, dataNext, dataWords, hexOf, keyOf, ownOf, packageOf, pairCode, pairJoin, pairJudge, pairOpen, pairScan, pairSecret, pairWord, readAddress, readPackage, tokenOf, wayBackOpen, wayBackSeal, wayBackSign, wayBackSigner, wayBackTold, } from "./light.js";
 export { Refused, load, wasmUrl } from "./module.js";
 export { Node, NodeError, REQUEST_MS } from "./node.js";
 export { ANSWER_MAX, Relay, base64, fromBase64 } from "./relay.js";

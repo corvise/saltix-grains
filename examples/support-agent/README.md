@@ -27,7 +27,7 @@ SUPPORT_HUMAN=@anna npm run support-agent     # the person who takes over, named
   model Anthropic recommends (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`).
 - `SUPPORT_FAQ` names other notes; `CHAT_SPEC`, `CHAT_STORE`, `NODE_RPC`, `SALTIX_APP_KEY` and `SALTIX_APP_KEY_FILE` are
   read as `examples/hello-grain/server.mjs` reads them. The store (`support.store.json`) goes in `STATE_DIRECTORY` when
-  systemd sets it.
+  systemd sets it, with what the server keeps of the chain between its runs.
 - **Name it as the app's support**: in the app's project, `npx grain bind --handle @name --slug <slug>` (a username you
   hold), then `npx grain support @name` and `npx grain profile`.
 

@@ -24,7 +24,8 @@ export const ErrorCode = {
 
 // ── the page's frame (12-grains §5, §7; bridge version 3) ──
 //
-// Saltix opens every grain as a full app, its own controls (`⋯ | ✕`) floating in the top right corner, and lays the page
+// Saltix opens every grain as a full app, its own controls (`⌄ | ⋯` for an app it keeps running, `⋯ | ✕` for a draft)
+// floating in the top right corner, and lays the page
 // out as browsers do: inside the safe area by default (below the status bar, a cutout and a band that holds the
 // controls; above the navigation bar or gesture area and the keyboard), edge to edge only for a page that declares
 // `viewport-fit=cover` in its viewport meta (`viewportFitCover`). Such a page keeps its text and controls inside the safe
@@ -72,8 +73,8 @@ export interface LayoutInfo {
 }
 
 /**
- * The wallet's controls (12-grains §7, §11): two 48 dp targets, ⋯ then ✕, in a box 96 × 48 dp, 8 dp from the right
- * inset and 4 dp below the top inset.
+ * The wallet's controls (12-grains §7, §11): two 48 dp targets — Minimize then ⋯ where the wallet keeps grains running,
+ * ⋯ then ✕ where it does not (a draft) —, in a box 96 × 48 dp, 8 dp from the right inset and 4 dp below the top inset.
  */
 export const CONTROLS_BOX = { width: 96, height: 48, right: 8, below: 4 } as const;
 
@@ -492,9 +493,28 @@ export interface Paid {
 
 export type Haptic = "light" | "medium" | "heavy" | "success" | "warning" | "error" | "selection";
 
+/** Where the camera, the microphone or the location stands for the page (12-grains §6.1; bridge version 4): `granted`
+ *  (allowed — kept, or for this time — with the phone's own permission held), `ask` (the wallet will ask the person, or
+ *  the phone its own permission, at the page's next `getUserMedia` or `geolocation`), `denied` (the person said no:
+ *  only the app's Access in the wallet changes it), `undeclared` (the manifest does not list it: refused at once). */
+export type AccessState = "granted" | "ask" | "denied" | "undeclared";
+export interface Permissions {
+  camera: AccessState;
+  microphone: AccessState;
+  location: AccessState;
+}
+
+/** The bridge version from which the wallet answers `getUserMedia` and `geolocation` by 12-grains §6.1 and tells
+ *  where each stands (`grain.permissions`). */
+export const ACCESS_BRIDGE = 4;
+
 export interface Events {
   theme: { theme: Theme };
+  /** The app came onto the screen or left it. Leaving, the wallet ends every capture of the camera or a microphone the
+   *  page holds (12-grains §6.1): ask again when it is shown. */
   visibility: { visible: boolean };
+  /** The person changed the app's Access in the wallet (bridge 4): where each kind stands now. */
+  permissions: Permissions;
   /** The page's insets or the wallet's controls changed (bridge 3): the phone turned, unfolded or folded, the window
    *  resized, a keyboard opened or closed, the page's frame changed. `grain.layout()` follows it. */
   insets: { safe_area: SafeArea; controls: Controls | null };
@@ -671,7 +691,8 @@ export const grain = {
   setHeader: (color: string) => call<null>("grain_setHeader", { color }),
   /**
    * The page's frame as Saltix lays it out (12-grains §5, §7): inside the safe area by default, edge to edge with the
-   * wallet's controls `⋯ | ✕` floating in the top right corner for a page that declares `viewport-fit=cover`. Resolves
+   * wallet's controls (`⌄ | ⋯`, or `⋯ | ✕` on a draft) floating in the top right corner for a page that declares
+   * `viewport-fit=cover`. Resolves
    * with the safe area and the controls' box, and keeps both current (the `insets` event, window resizes and theme
    * changes), calling `onChange` with each new layout. It gives `:root` `--saltix-safe-top`, `--saltix-safe-bottom`,
    * `--saltix-safe-left`, `--saltix-safe-right`, `--saltix-controls-top`, `--saltix-controls-right`,
@@ -826,6 +847,16 @@ export const grain = {
       }
       return call<null>("grain_manage_open", options.section === undefined ? {} : { section: options.section });
     },
+  },
+  /**
+   * The camera, the microphone and the location (12-grains §6.1; bridge version 4). Ask for them as any page does —
+   * `navigator.mediaDevices.getUserMedia`, `navigator.geolocation` — with the kind listed in `grain.json`'s
+   * `permissions`; the wallet asks the person on its own sheet and keeps their answer for the app. `state()` says where
+   * each stands, so the page says its own words before it asks (`navigator.permissions` in a web view answers `prompt`
+   * whatever was decided). An older wallet answers `Unsupported` (4200) and refuses every capture.
+   */
+  permissions: {
+    state: () => call<Permissions>("grain_permissions"),
   },
   /** Notifications from your server while the grain is closed (12-grains §5.5). */
   notifications: {

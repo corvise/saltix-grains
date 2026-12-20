@@ -3,7 +3,7 @@
 // Fold's three sizes, an iPhone-like screen) in both themes. The simulator says what it saw (`saltixSimulator`: the
 // sheet, the page's load, the requests it refused, the page's geometry); what is wrong in it is judged here by pure
 // functions (`judge`, `overlap`), tested on their own: an error for what a user would meet as broken (the page does not
-// open or throws, something tappable under the wallet's controls ⋯ | ✕, a Connect profile a wallet refuses), a warning
+// open or throws, something tappable under the wallet's controls, a Connect profile a wallet refuses), a warning
 // for what is worth a look (a sideways scroll, a request the wallet refused, the same look in both themes). With `--tap`
 // it then taps each of the page's buttons once, as a person would (`judgeTaps`): a tap that throws, or asks Saltix for
 // something it refuses, is an error; one that changes nothing on the screen and asks for nothing is a warning. The
@@ -63,7 +63,7 @@ export interface Measure {
   mode: string;
   phone: { width: number; height: number; page: { x: number; y: number } };
   frame: Box;
-  /** The wallet's controls ⋯ | ✕ over the page; null when they sit in their band above it. */
+  /** The wallet's controls (⌄ | ⋯, or ⋯ | ✕ on a draft) over the page; null when they sit in their band above it. */
   controls: Box | null;
   /** How deep the status bar and the navigation bar reach. */
   bars: { top: number; bottom: number };
@@ -276,7 +276,7 @@ export function judge(run: CheckRun): CheckFinding[] {
     }
     if (m.controls) {
       for (const t of m.tappables) {
-        if (overlap(t.box, m.controls)) add("error", "controls", `${t.name} is under the wallet's controls ⋯ | ✕, where a tap closes the app or opens its sheet`, where);
+        if (overlap(t.box, m.controls)) add("error", "controls", `${t.name} is under the wallet's controls ⌄ | ⋯, where a tap minimizes the app or opens its sheet (⋯ | ✕ on a draft: closes it)`, where);
       }
     }
     if (edgeToEdge(m)) {

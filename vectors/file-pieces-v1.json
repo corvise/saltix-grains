@@ -1,0 +1,165 @@
+{
+  "piece": 1048576,
+  "refused": [
+    {
+      "iv": "8d8e8f909192939495969798",
+      "key": "2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d",
+      "last": false,
+      "n": 1,
+      "name": "a byte of it changed",
+      "sealed": "75f66c8f5c0823f75ae55b89fb7190ca6271a4fa08f3aededc2eaaf3840299a2"
+    },
+    {
+      "iv": "8d8e8f909192939495969798",
+      "key": "2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d",
+      "last": false,
+      "n": 2,
+      "name": "opened as another place",
+      "sealed": "75f66c8e5c0823f75ae55b89fb7190ca6271a4fa08f3aededc2eaaf3840299a2"
+    },
+    {
+      "iv": "8d8e8f909192939495969798",
+      "key": "2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d",
+      "last": true,
+      "n": 1,
+      "name": "opened as the last",
+      "sealed": "75f66c8e5c0823f75ae55b89fb7190ca6271a4fa08f3aededc2eaaf3840299a2"
+    },
+    {
+      "iv": "8d8e8f909192939495969798",
+      "key": "2f2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d",
+      "last": false,
+      "n": 1,
+      "name": "under another key",
+      "sealed": "75f66c8e5c0823f75ae55b89fb7190ca6271a4fa08f3aededc2eaaf3840299a2"
+    },
+    {
+      "iv": "8d8e8f909192939495969798",
+      "key": "2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d",
+      "last": false,
+      "n": 1,
+      "name": "its tag cut short by a byte",
+      "sealed": "75f66c8e5c0823f75ae55b89fb7190ca6271a4fa08f3aededc2eaaf3840299"
+    }
+  ],
+  "rules": [
+    "a file of more than 52 428 800 bytes is sealed a piece at a time, a reference's piece 1 048 576",
+    "piece n's nonce is the file's with its last four bytes XORed by n big-endian",
+    "piece n's associated data is \"Salarium file piece v1\", n in four bytes big-endian, and one byte: 1 for the file's last piece, else 0",
+    "each piece is AES-256-GCM's ciphertext with its 16-byte tag after it, the pieces one after another",
+    "a file has ceil(size / piece) pieces, one where it has no bytes; a reference names at most 2 147 483 648 bytes",
+    "a piece whose tag does not hold opens to nothing, and with it the file"
+  ],
+  "sealed": [
+    {
+      "bound": "53616c617269756d2066696c652070696563652076310000000000",
+      "iv": "8d8e8f909192939495969798",
+      "key": "2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d",
+      "last": false,
+      "n": 0,
+      "name": "the first piece of several",
+      "nonce": "8d8e8f909192939495969798",
+      "plain": "000102030405060708090a0b0c0d0e0f",
+      "sealed": "974b5d0afa84e48cf90b3fe79e627518226eeb03729a34008e545f523955939b"
+    },
+    {
+      "bound": "53616c617269756d2066696c652070696563652076310000000100",
+      "iv": "8d8e8f909192939495969798",
+      "key": "2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d",
+      "last": false,
+      "n": 1,
+      "name": "a piece between",
+      "nonce": "8d8e8f909192939495969799",
+      "plain": "101112131415161718191a1b1c1d1e1f",
+      "sealed": "75f66c8e5c0823f75ae55b89fb7190ca6271a4fa08f3aededc2eaaf3840299a2"
+    },
+    {
+      "bound": "53616c617269756d2066696c652070696563652076310000000201",
+      "iv": "8d8e8f909192939495969798",
+      "key": "2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d",
+      "last": true,
+      "n": 2,
+      "name": "the last piece, shorter",
+      "nonce": "8d8e8f90919293949596979a",
+      "plain": "a0a1a2a3a4",
+      "sealed": "1f1b1df0785d7714fb95ad9cf5232e8a69ec54dd0a"
+    },
+    {
+      "bound": "53616c617269756d2066696c652070696563652076310000000001",
+      "iv": "9a9b9c9d9e9fa0a1a2a3a4a5",
+      "key": "4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a",
+      "last": true,
+      "n": 0,
+      "name": "the one piece of a short file",
+      "nonce": "9a9b9c9d9e9fa0a1a2a3a4a5",
+      "plain": "d0a4d0b0d0b9d0bb20c2b720612066696c6520e29c93",
+      "sealed": "e6808a0fc9a133a45f7fba11cee7e57e13ee551ff7bbb0b694af38bde289d9a2c85a0820b5c0"
+    },
+    {
+      "bound": "53616c617269756d2066696c652070696563652076310000000001",
+      "iv": "a7a8a9aaabacadaeafb0b1b2",
+      "key": "68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+      "last": true,
+      "n": 0,
+      "name": "the one piece of a file of no bytes",
+      "nonce": "a7a8a9aaabacadaeafb0b1b2",
+      "plain": "",
+      "sealed": "ac5dee61a4f59644822cf68204e5dbf2"
+    },
+    {
+      "bound": "53616c617269756d2066696c65207069656365207631000007ff01",
+      "iv": "b4b5b6b7b8b9babbbcbdbebf",
+      "key": "85868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4",
+      "last": true,
+      "n": 2047,
+      "name": "a piece far on, the last of a file of the most bytes",
+      "nonce": "b4b5b6b7b8b9babbbcbdb940",
+      "plain": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "sealed": "d25a1da6e4294a2cfeee159ec353110ef91197552012198630a098b9b2e4c5d061"
+    }
+  ],
+  "sizes": [
+    {
+      "pieces": 1,
+      "sealed": 16,
+      "size": 0
+    },
+    {
+      "pieces": 1,
+      "sealed": 17,
+      "size": 1
+    },
+    {
+      "pieces": 1,
+      "sealed": 1048591,
+      "size": 1048575
+    },
+    {
+      "pieces": 1,
+      "sealed": 1048592,
+      "size": 1048576
+    },
+    {
+      "pieces": 2,
+      "sealed": 1048609,
+      "size": 1048577
+    },
+    {
+      "pieces": 50,
+      "sealed": 52429600,
+      "size": 52428800
+    },
+    {
+      "pieces": 51,
+      "sealed": 52429617,
+      "size": 52428801
+    },
+    {
+      "pieces": 2048,
+      "sealed": 2147516416,
+      "size": 2147483648
+    }
+  ],
+  "spec": "specs/09-relay.md §10.5.2",
+  "version": 1
+}

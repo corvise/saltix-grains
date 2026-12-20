@@ -16,17 +16,12 @@ import { Chain } from "./chain.js";
 import type { Module } from "./module.js";
 import type { Node } from "./node.js";
 import type { Relay } from "./relay.js";
-import type { Hex } from "./types.js";
+import type { Checkpoint, Hex } from "./types.js";
 /** A place a client reads at: a relay's node, behind its gateway, and the relay itself where an app's bytes are
  * asked of it. */
 export interface Place {
     node: Node;
     relay?: Relay;
-}
-/** A checkpoint a host gives: an epoch's last block. */
-export interface Checkpoint {
-    height: number;
-    hash: Hex;
 }
 /** What a host may log of its turns: the places by their numbers, counts and the checks' names alone. */
 export type TurnEvent = 
@@ -71,6 +66,9 @@ export interface TurnsOptions {
     /** The checkpoints the host gives, the newest first: a client that holds nothing newer starts at the first of
      * them the chain shows; one at the least. */
     checkpoints: Checkpoint[];
+    /** The release's ladder below its checkpoint (specs/58-node-interface.md §5.7), given with whichever checkpoint a
+     * turn starts at: a walk of the past begins at the nearest of its rungs. A host that walks no past gives none. */
+    ladder?: Checkpoint[];
     /** What `save` gave at an earlier run on this network. */
     saved?: Hex;
     /** The clock — the time since 1970, in milliseconds — and the rest, as a `Chain` takes them. */

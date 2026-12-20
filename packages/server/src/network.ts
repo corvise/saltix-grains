@@ -368,6 +368,9 @@ function holdsOf(kept: unknown): AppHolds | undefined {
   return { ...(manifest === undefined ? {} : { manifest }), blobs: (blobs ?? []) as string[], documents: (documents ?? []) as string[] };
 }
 
+/** Where a project's commands and its program keep what their reads of an app left them, beside `CHAIN_STATE_FILE`. */
+export const APP_HOLDS_FILE = "holds.json";
+
 /**
  * An `AppHoldsStore` in `file`, of the network of `genesis` (64 hex): the apps' public bytes as the chain's client
  * gave them, nothing of a key or an account; written whole or not at all, owner-only. A file that does not read, or

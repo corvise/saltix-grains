@@ -47,7 +47,26 @@ const chat = await ChatServer.start({ appKey: appKeyFromEnvironment(), spec, sto
 does not name (`keyPairedHere`): one made elsewhere and carried here.
 
 `ChatServer.start` reads the key strictly (`AppKey.parse`: the exact form, lower-case hex, a known network, a valid
-slug), finds the network's relays by itself (Saltix 41-transport §18: `relays` given or `SALTIX_RELAYS` — one that
+slug). **A key of the release's network needs nothing else**: the server reaches the Salarium chain by itself, by the
+chain's own client through the release's entry points — or the `relays` given in their place, each
+`wss://host:port/#<the SHA-256 of its certificate>` —, reads there that the app's documents name the key
+(`ChatKeyNotRegistered` otherwise) and serves the app at the network's relays. What it goes on from at its next start it
+keeps in `state` (a directory: `chain.json`, the chain's public facts, and `holds.json`, the app's record as it last read
+it, so that a keeper that fell behind hands it no older one), by default the project's `.grain/`; nothing of a key or a
+user is in either. A start that fails says why and what to do, naming no relay by its address: a relay given that is none
+(`chat_relay_refused`) and a key of another network (`chat_wrong_network`) are the setup's, 78; a network out of reach is
+not, and a supervisor may start it again. Every few minutes the app's record is read again, as below.
+
+**An app may name as many as four server keys, and one of them answers its users**: the computer its program runs on.
+Saltix names the computer paired last first, so one paired later, to publish from alone, comes before it. A user's
+Saltix asks every key named for the app's chat spec and writes to the one that gave it (from Saltix 0.4.67; 0.4.66 and earlier write to the first key named alone,
+and a server whose key is not the first says so at its start, `chat_not_first_key`). Run the program with one key at a
+time: two that serve the same spec are two programs of one app, and the first named gets the users. To move the program
+to another computer, pair that one, start it there and stop the old one — remove the old key in Saltix and it moves at
+once.
+
+**For a registry of your own** (`node`, `wallet` or `endpoints` given, or a key of another network kind) the server finds
+that network's relays by itself (Saltix 41-transport §18: `relays` given or `SALTIX_RELAYS` — one that
 cannot be a relay refuses the start, `chat_relay_refused`, 78 —, the cache of relays that answered — `relayCache`, by
 default `.grain/relays.json` in the app's project —, the release's entry points, then the relay tickets they hand out,
 each used once another relay confirms its license; each pinned by its certificate; found again every hour), reads the
@@ -507,8 +526,9 @@ connection (`file_new`), sends the ciphertext in pieces of 1 MiB to `https://<re
 pinned certificate and returns its `FileRef`: the relay's endpoint, the id, the key and nonce, the SHA-256 of the
 plaintext, the size, name and media type. When the relay answers `409` the upload goes on from where it stands; `404`
 (the reservation dropped) starts it over once under a new one; `507` (no room now) waits 2 s, then longer, up to a
-minute, ten times in all. The relay keeps the file 30 days. `downloadFile(ref, ownRelay)` fetches and checks one, as a
-wallet does.
+minute, ten times in all. The relay keeps the file 30 days. `downloadFile(ref, ownRelay)` fetches and checks one sealed
+whole, as a wallet does; `downloadFileTo(ref, ownRelay, path)` takes any file to the disk — a file past 50 MiB that
+Saltix sealed a piece at a time, a piece at a time — and leaves nothing at `path` unless it is the file whole.
 
 ## What a wallet shows, and what it refuses
 
@@ -551,6 +571,40 @@ server key and signature, and is marked verified or not wherever it goes.
 
 The wallet sends a request only when it fits the spec it holds (a command it has, every required argument and nothing
 else, each value of its kind and within its bounds), signed by the grain key for this network, living at most 7 days.
+
+## Another app's chat, used by a program
+
+A program with a key of its own — an agent that orders from another business's app (Saltix 48-agents §21) — uses an
+app's chat as a wallet does, by `AppChatUser` (`@saltix/grain-server`), over a `RelayClient` of its own:
+
+```js
+import { AppChatUser, RelayClient } from "@saltix/grain-server";
+
+const relay = await RelayClient.connect({ secret: myKey, network: "devnet", endpoints });
+const mill = await AppChatUser.open({
+  relay, network: "devnet", genesis, name: "mill_shop", issued: "42",    // the name and its issue, from its record
+  servers,                                                            // the app's server keys, as its document names them
+  grainSecret,                                                        // this program's own: its keys in every app derive from it
+});
+mill.spec.commands;                                // what the app takes
+const answer = await mill.ask("order", [["sacks", { number: 2n }]]);   // { kind: "card", card } or { kind: "late", working }
+await mill.tap(answer.card.id, 0);                 // a card's button: its `run`, or its `reply`
+await mill.say("Do you deliver on Sundays?");      // words alone
+mill.close();
+```
+
+- **Its key in the app** is a wallet's: of its grain secret and the app's name and issue (12-grains §5.1, 54-apps
+  §10.2), so a name issued again meets another key, and the app knows the program as a pseudonym of its own
+  (`appChatKey`). It is registered at the program's relay as a grain alias with its app (`RelayClient.alias`), on the
+  connection and again on every next one, so its frames to the app's server keys pass as any user's do.
+- **What it believes is the document's**: the spec only from a key the app's document of server keys names, signed
+  as §2 says, no certificate, every price 0; each message by `namedChatMessageProblem` — from such a key, within §4's
+  bounds and time, by its signature. The document is the caller's to read and prove (the chain's client's task `app`,
+  `namedApp`); the module asks no chain.
+- **What the spec does not take is refused before anything is sent** (`AppChatRefused`): an unknown command, an
+  argument out of its kind, a button that opens a page or is the team's.
+- A `working` card is waited past to the card that replaces it, within `wait` (60 s by default); the last 20 cards of
+  the app are kept (`cards`), each as its latest form.
 
 ## Trying it
 

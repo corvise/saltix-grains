@@ -33,6 +33,7 @@ import {
   type Package, type PackageWhole, type PublishVerdict,
 } from "@salarium/client";
 import { toHex } from "./bytes.js";
+import { type AccountCalls, type AccountKey, type AccountStanding, accountCalls, accountStandingOf } from "./account-calls.js";
 import type { Reached } from "./chain.js";
 import { DOCUMENT_KINDS, DocumentRefused, bringDocument, standingOf, type NamedApp } from "./documents.js";
 
@@ -46,14 +47,7 @@ export interface HeldName {
 }
 
 /** Where a name and its publisher stand, proven under one header. */
-export interface Standing {
-  /** The header's height, its protocol version, its slot and its base fee, in wei. */
-  height: number;
-  version: number;
-  slot: number;
-  baseFee: bigint;
-  /** What the publisher's account can spend, in wei, and its nonce; nothing where the state holds no such account. */
-  account: { nonce: string; spendable: bigint } | null;
+export interface Standing extends AccountStanding {
   held: HeldName | null;
   sale: NameSaleView | null;
   /** What the call that sets or funds the app must carry — of a name nobody holds, a first app's —, or why nothing
@@ -568,19 +562,6 @@ export function proposedOffer(
   }
 }
 
-/** A transaction's life in slots, and its fee cap in base fees: the Saltix wallet's own (docs/protocol). */
-const VALID_FOR_SLOTS = 600;
-const FEE_CAP_TIMES = 2n;
-
-/** Whoever signs an account's calls from here: a key's account with its public key (`keyOf`), and the key's secret,
- *  which signs each call in the client's module and is given to nothing else. */
-export interface AccountKey {
-  address: string;
-  hex: string;
-  key: string;
-  secret: Uint8Array;
-}
-
 /**
  * What publishing asks of the chain, over the chain as it was reached, for the account of `signer` — or with none,
  * where the name's owner signs in their Saltix and the calls are theirs (`PublishOptions.propose`): the reads, the
@@ -598,83 +579,25 @@ export function appChain(reached: Reached, signer: AccountKey | null, opening: (
     ]);
   /** The key that signs here, or the caller's mistake — a call of an account nobody here signs for —, said before
    *  anything is asked of the chain. */
-  const signing = (): AccountKey => {
+  const signing = (): AccountCalls => {
     if (signer === null) throw new TypeError("no account signs here: the name's owner signs in their Saltix");
-    return signer;
-  };
-  /** The transaction of `call` as the account sends it now, and who signs it. */
-  const fieldsOf = (chain: Chain, call: Call, value: bigint, standing: Standing): Fields => {
-    const made = chain.light.call(call);
-    return {
-      nonce: standing.account?.nonce ?? "0",
-      max_priority_fee_per_gas: "0",
-      max_fee_per_gas: (standing.baseFee * FEE_CAP_TIMES).toString(),
-      to: made.hex,
-      value: value.toString(),
-      data: made.data,
-      valid_until: standing.slot + VALID_FOR_SLOTS,
-    };
-  };
-  const by = (key: AccountKey): By => ({ proof: "key", key: key.key });
-  /** What a judgment of the account's transaction of `fields` is given: its record, the chain's clock and the records
-   *  the call reads beside them, as the chain's client names them, proven under one header. */
-  const judgeOf = async (chain: Chain, key: AccountKey, fields: Fields): Promise<Judge> => {
-    const beside = chain.light.judgeReads(key.address, fields.to, fields.data);
-    const read = await chain.records([{ address: key.address }, "clock", ...beside]);
-    const [account, clock, ...given] = read.records;
-    const { header } = read;
-    return {
-      account: account?.bytes ?? null,
-      clock: clock?.bytes ?? null,
-      records: beside.map((each, at) => ({ key: each, bytes: given[at]?.bytes ?? null })),
-      under: { height: header.height, version: header.version, slot: header.slot, base_fee: header.base_fee },
-    };
+    return accountCalls(reached, signer);
   };
   return {
     signer: signer === null ? null : { address: signer.address, hex: signer.hex },
     async standing(name, set, days) {
       const read = await reached.run((chain) => records(chain, name, set, days));
       const [held, sale, keep, account] = read.records;
-      const shown = account?.record as { account?: { nonce: string; balance: string; locked: string } } | null | undefined;
-      const { header } = read;
       return {
-        height: read.height,
-        version: header.version,
-        slot: header.slot,
-        baseFee: BigInt(header.base_fee),
-        account: shown?.account ? { nonce: shown.account.nonce, spendable: BigInt(shown.account.balance) - BigInt(shown.account.locked) } : null,
+        ...accountStandingOf(read, account?.record),
         held: (held?.record ?? null) as HeldName | null,
         sale: (sale?.record ?? null) as NameSaleView | null,
         keep: (keep?.record ?? null) as AppKeepView | null,
         keepWhy: keep?.why ?? null,
       };
     },
-    async fee(call, value, standing) {
-      const key = signing();
-      return reached.run(async (chain) => {
-        const fields = fieldsOf(chain, call, value, standing);
-        return BigInt(chain.light.message(fields, by(key)).gas_limit) * BigInt(fields.max_fee_per_gas);
-      });
-    },
-    async send(call, value, standing) {
-      const key = signing();
-      return reached.run(async (chain) => {
-        const fields = fieldsOf(chain, call, value, standing);
-        // The network's own word of the transaction, before it is signed: one it would refuse is not sent. It is
-        // judged over the account, the chain's clock and what the call reads beside them (`judgeReads`), all of one
-        // read made for it — the client refuses a judgment that lacks one.
-        const judged = chain.light.message(fields, by(key), await judgeOf(chain, key, fields));
-        if (judged.refused !== undefined) return { applied: false, reason: judged.refused };
-        const signed = chain.light.sign(fields, `0x${toHex(key.secret)}`);
-        const sent = await chain.send(signed.envelope);
-        if ("refused" in sent) return { applied: false, reason: sent.refused.refusal };
-        const came = await chain.wait(signed.envelope, { forMs: 90_000 });
-        if ("applied" in came) {
-          return { applied: came.applied.receipt.status === 1, reason: came.applied.receipt.reason_name };
-        }
-        return { applied: false, reason: "used" in came ? "nonce_used" : "expired" in came ? "expired" : "pending" };
-      });
-    },
+    fee: async (call, value, standing) => signing().fee(call, value, standing),
+    send: async (call, value, standing) => signing().send(call, value, standing),
     async put(name, pack, blob, bytes) {
       const answer = await reached.ask("PUT", `/_app/${name}/${pack}/${blob}`, bytes);
       const retry = answer.headers["retry-after"];

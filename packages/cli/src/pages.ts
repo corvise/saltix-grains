@@ -247,7 +247,7 @@ function lintCover(files: PageFile[], own: PageFile[]): string[] {
   if (!readsSafeArea) {
     warnings.push(
       `${COVER_RULE}: ${pages} declare${covers.length === 1 ? "s" : ""} viewport-fit=cover, so Saltix draws ` +
-      `${covers.length === 1 ? "it" : "them"} under the status bar, the navigation bar and its controls ⋯ | ✕, but no page, ` +
+      `${covers.length === 1 ? "it" : "them"} under the status bar, the navigation bar and its controls ⌄ | ⋯, but no page, ` +
       "stylesheet or script in public/ reads the safe area (--saltix-safe-*, env(safe-area-inset-*), grain_info.safe_area). " +
       "Pad by var(--saltix-safe-top) and the others (Saltix sets them on :root), or drop viewport-fit=cover and Saltix keeps " +
       "the whole page clear of them itself (AGENTS.md). This is a heuristic: ignore it if the page keeps clear another way.",
@@ -265,7 +265,7 @@ function lintCover(files: PageFile[], own: PageFile[]): string[] {
   if (bars.length > 0) {
     warnings.push(
       `${TOP_BAR_RULE}: a fixed or sticky bar at the top in ${listed(bars)}, in an app whose ${pages} declare` +
-      `${covers.length === 1 ? "s" : ""} viewport-fit=cover, keeps clear of neither the status bar nor the wallet's ⋯ | ✕ in its ` +
+      `${covers.length === 1 ? "s" : ""} viewport-fit=cover, keeps clear of neither the status bar nor the wallet's controls ⌄ | ⋯ in its ` +
       "own rule: it sits under them. Pad it by var(--saltix-safe-top) and stop its title short of the controls " +
       "(calc(var(--saltix-controls-right) + var(--saltix-controls-width))), or drop viewport-fit=cover and Saltix lays the " +
       "page out below them (AGENTS.md). This is a heuristic: ignore it if the bar keeps clear another way.",

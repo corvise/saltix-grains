@@ -4,7 +4,7 @@
  * (the crate salarium-client's `drive`) —: this class is their host. It carries each request a run asks to the node it
  * names, rests where the run rests, and gives back each reply; it holds no rule of its own.
  *
- * - `startAt(height, hash)`: the client started at the checkpoint its release carries — an epoch's last block —,
+ * - `startAt(height, hash, ladder)`: the client started at the checkpoint its release carries — an epoch's last block —,
  *   where it is behind it: the newer of that and what it saved is where it goes on from.
  * - `sync()`: the newest header the node shows, checked — the passages to its epoch first.
  * - `records(keys)`, `account(address)`: what the state holds, proven under a header no older than any it checked.
@@ -65,9 +65,11 @@ export class Chain {
     /** The client started at a checkpoint its host trusts — its release's (specs/58-node-interface.md §5.7): an
      * epoch's last block, by its height and hash. One behind it asks the node for the passage that block ends, holds
      * it to the hash and goes on from there, whatever it held — a dispute among it —; one that is not keeps what it
-     * holds, and nothing is asked. `outside`, where the node keeps no passage of it: another node is asked. */
-    startAt(height, hash) {
-        return this.#run({ checkpoint: { height, hash } });
+     * holds, and nothing is asked. `outside`, where the node keeps no passage of it: another node is asked. The
+     * release's `ladder` below it — a host that walks the past gives it — is taken first, behind or not, and held
+     * beside the client's rungs for this start: `ladder`, where the client cannot take it. */
+    startAt(height, hash, ladder = []) {
+        return this.#run({ checkpoint: ladder.length === 0 ? { height, hash } : { height, hash, ladder } });
     }
     /** The newest header the node shows, checked: the one the client then holds as its newest. */
     sync() {

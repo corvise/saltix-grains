@@ -28,10 +28,9 @@ you**: the app's page in Saltix shows the whole pairing command, and Saltix's br
 1. **`npx grain status`, at the start of every session.** `paired`: go on. `not_needed`: a page alone that a key file here publishes, nothing to pair
    (it names `grain doctor` next). `waiting`, `unpaired`, `revoked`, `replaced`, `unregistered`, `other_network`: it
    prints the command to run next (`grain pair` with the fields it knows, or `grain pair --new` for a key that stopped
-   working). `--json` gives the same for a program. Exit 0 when paired or not needed. **An app's chat is being moved
-   onto the network**, its console first — the app's chat with its own team, where `grain publish` proposes each
-   version. A chat with the app's users has not moved: until it has, a paired server answers nobody there — build
-   the chat and test it on this computer (`npm test`), say so to the person, and do not work around it.
+   working). `--json` gives the same for a program. Exit 0 when paired or not needed. **The paired
+   key is all the app's program needs**: started with it (`npm start`), `server.mjs` reaches the network by itself and
+   answers the app's chat, its users' and its team's, for as long as it runs.
 2. **`npx grain pair --app <slug> --owner <address> --genesis <16 hex>`**: the command from the app's page in Saltix
    (the manage page's **Servers**), three public facts of the app. The person pastes it to you, or the brief holds
    them; a project paired once keeps them, so `npx grain pair` alone does there, and in the app's own project the
@@ -104,6 +103,7 @@ key's Ed25519 secret. Whoever holds it speaks for the app until the owner replac
 git clone https://github.com/corvise/saltix-grains.git && cd saltix-grains
 npm install && npm run build
 npx grain init ../<slug> --chat --slug <slug>    # grain.json, chat.json, connect.json, chat.mjs, server.mjs, test/, AGENTS.md…
+                                                 # an app with a page already: npx grain init . --chat in its project
 cd ../<slug> && npm install                      # the SDK and the grain command, from the checkout: not on npm yet
 npx grain status                                 # unpaired: it names the command to run
 npx grain pair --app <slug> --owner <address> --genesis <16 hex>   # the command from the app's page (above); waits, writes app.key
@@ -378,7 +378,8 @@ All of it, in full: [AGENTS.md](../../AGENTS.md#building-an-app-what-a-page-gets
   `chat_spec_changed_under_version`) on a `chat.json` changed under that version; never delete `chat.store.json` to get
   past it, raise `version`.
 - **Pages: safe by default; full screen only with viewport-fit=cover and the insets.** Saltix lays a page out inside the
-  safe area, below the band that holds its controls (⋯ | ✕, the capsule): a page that says nothing needs nothing.
+  safe area, below the band that holds its controls (`⌄ | ⋯`, the capsule; `⋯ | ✕` on a draft): a page that says nothing
+  needs nothing.
   Draw edge to edge only by declaring `viewport-fit=cover` in the viewport meta, and then keep text inside
   `--saltix-safe-*` and nothing tappable under `--saltix-controls-*` (Saltix sets them on `:root`). The rules in full
   are in `AGENTS.md`; `grain lint` warns about a page that declares it and reads no inset. Never write those variables
@@ -485,7 +486,7 @@ doctor`, `grain faucet --wait`, `grain publish --key owner.key`, `grain show`. W
   # The key, root's 0600 file, readable by this service alone; server.mjs reads the file SALTIX_APP_KEY_FILE names.
   LoadCredential=app-key:/etc/credstore/<slug>.app-key
   Environment=SALTIX_APP_KEY_FILE=%d/app-key
-  # The chat store survives restarts in /var/lib/<slug> (server.mjs keeps it in STATE_DIRECTORY).
+  # The chat store, and what the server keeps of the chain, survive restarts in /var/lib/<slug> (STATE_DIRECTORY).
   StateDirectory=<slug>
   DynamicUser=yes
   Restart=on-failure
@@ -500,14 +501,98 @@ doctor`, `grain faucet --wait`, `grain publish --key owner.key`, `grain show`. W
 - **A new command or text**: change `chat.json`, raise `version`, restart. Each user gets the new spec before their
   next answer.
 - **A new name, icon or screen** is a new package: `npx grain publish` (above) sets it in the old one's place, the
-  app's next version, which inherits the days of keeping its predecessor had. Proposing an update to the owner's
-  console from the app's server (`chat.proposeUpdate`) is part of the program's path, which is being moved onto the
-  network ([publishing a page](../how-it-works.md#publish-a-page)).
+  app's next version, which inherits the days of keeping its predecessor had. `grain publish` in the paired project proposes it to the app's owner ([publish from a computer, confirm in
+  Saltix](../how-it-works.md#publish-from-a-computer-confirm-in-saltix)).
 - **Public**: an app published on the network opens to whoever types its name, and its files are served to anyone by
   their hashes — never publish what must stay private, and never put a secret under `public/`. Who may use an app —
   anyone, or its owner and members with their roles — is the app's own word (`grain access`: a document its key
   signs, [apps §5](../protocol/apps.md#5-documents)): its server holds every sign-in to it, and refuses anyone the
   app does not count. The files stay public bytes whoever may use the app.
+
+## An agent that keeps your program
+
+Where its owner's agent built the app on their computer (Saltix 48-agents §17), the agent keeps the app's program running
+there: started with the agent and again when it falls, ended with it, its standard error and other output its log. The
+program may tell it things, serve it tools and hand it what people write in the app's chat (Saltix 48-agents §18–§20),
+all as JSON-RPC lines on its standard output and input — the Model Context Protocol's own transport —, so whose output a
+line is says who speaks: no port, no address, no secret. The agent says it keeps a program by `SALTIX_AGENT_PROGRAM`,
+the program's name, which the SDK takes out of the environment as it loads: a program yours starts is kept by none,
+and one run in a terminal, by a service or under a test serves nothing and is told so at once.
+
+- **News** — `agentNews(text)`, 1 to 2 000 characters — is what the owner should read: it comes to their chat with the
+  agent as a card, quoted. No model runs for it, since a user of the app may have written what the program passes on;
+  the card's *Look into it* asks the agent to read the program's log.
+- **Tools** — `agentTools(tools, { name, version })` — are what the app can do, for the owner's own session and, where a
+  tool says `guests: true`, for whoever the owner lets talk to the agent: another person, or another business's agent.
+  A tool's name is `[a-z][a-z0-9_]{0,19}`, its description 1 to 1 000 characters, its `inputSchema` a JSON Schema object
+  of at most 8 KiB; at most 32 tools. `agentTools` checks them as they are given, so the agent never leaves one out;
+  `changed(tools)` serves another list.
+- **Who asks** is `run`'s second argument: `{ kind: "owner" }`, `{ kind: "guest", address, agent }` — the address a
+  relay proved the guest by, and whether an agent wrote —, or `{ kind: "app_user", program, user }` — a person of the
+  app's chat the agent answers for the app (below), by their key in the app. It is the agent's word, carried beside the
+  call, never the arguments', which are the model's: **check them as anything a stranger sent**, and keep what a guest
+  or a person asked for under their address or key, never under a name the model wrote. Anyone but the owner calling a
+  tool not marked for guests is refused before `run`.
+- **What a tool answers** is text: what the model reads back, at most 64 000 characters of it; `{ text, isError: true }`
+  or a throw is a failure the model reads as one.
+- **The app's chat answered by the agent** — `agentAnswer({ text, user, lang })` — hands a person's words that no
+  command fits (`chat.text`) to the agent, which answers them **as the app**: a conversation of its own with that person
+  (the last 20 messages), the app's tools for guests with the person as `app_user`, the owner's limits for guests, and
+  nothing of the owner's in reach. Only where its owner lets the agent answer anyone; the person is their key in the
+  app (`ask.key`), never an account. It resolves with `{ kind: "answer", text }` — send it as the app's card, marked as
+  an AI's — or `{ kind: "refused", why }`: `owner_only` (the owner lets the agent answer nobody but them), `limited` (the
+  day's share is spent: say the app answers later), `late` (no answer in 90 seconds), `no_agent` (no agent keeps the
+  program, or it answers no app's chat), `failed`. A person's request always gets an answer, so the refusals answer as a
+  chat without an agent does. It never throws for the agent's sake and waits at most 100 seconds: show
+  `ask.working()` first, which the answer replaces. A chat that does this says `"ai": true` in `chat.json` (its
+  `version` raised), so people know before they write that a model may answer.
+
+```js
+import { agentNews, agentTools } from "@saltix/grain-server";
+
+const orders = []; // the app's own store, in practice
+agentTools([
+  {
+    name: "list_orders", description: "Today's orders, newest first.",
+    inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true },
+    run: () => orders.map((o) => `${o.item} for ${o.by}`).join("\n") || "No orders today.",
+  },
+  {
+    name: "place_order", description: "Order one item from the shop.", guests: true,
+    inputSchema: { type: "object", properties: { item: { type: "string" } }, required: ["item"] },
+    run: (args, asker) => {
+      if (typeof args.item !== "string" || args.item.length > 100) return { text: "Say which item, in words.", isError: true };
+      const by = asker.kind === "guest" ? asker.address : "the owner";
+      orders.push({ item: args.item, by });
+      agentNews(`New order: ${args.item}`);
+      return `Ordered: ${args.item}.`;
+    },
+  },
+], { name: "bakery", version: "1.0.0" });
+```
+
+And the app's chat, answered by the agent where a command does not fit (`chat.mjs`; `chat.json` says `"ai": true`):
+
+```js
+import { agentAnswer, card } from "@saltix/grain-server";
+
+export function handlers(chat) {
+  // …the commands, as before…
+  chat.text(async (ask) => {
+    const ru = ask.lang === "ru";
+    await ask.working(); // the agent may take a while: the person sees the app at work
+    const said = await agentAnswer({ text: ask.text, user: ask.key, lang: ask.lang });
+    if (said.kind === "answer") {
+      return card().text(said.text).fields({ [ru ? "Ответил" : "Answered by"]: ru ? "ИИ-агент приложения" : "the app's AI agent" });
+    }
+    const later = said.why === "limited" || said.why === "late";
+    return card()
+      .text(later ? (ru ? "Ответим позже. А пока — команды ниже." : "We'll answer later. Meanwhile, the commands below.")
+        : (ru ? "Выберите команду ниже." : "Pick a command below."))
+      .reply(ru ? "Заказать" : "Order", "order");
+  });
+}
+```
 
 ## An error report from the console
 
@@ -543,19 +628,16 @@ Saltix lays an app's page inside the safe area; full screen only with viewport-f
 | It says | Do |
 |---|---|
 | `no key: this server is not paired with an app` (`chat_unpaired`) | `npx grain pair` with the command from the app's page, and show the user its QR code |
-| `this server's key is not paired with an app yet` | `npx grain pair` again: it shows the offer and waits until the registry names the key |
+| `this server's key is not paired with an app yet` | `npx grain pair` again: it shows the offer and waits until the app names the key |
 | `warning: this server runs on a developer key made in Saltix…` | It runs; pair a server in its place: `npx grain pair --new`, show the QR code, then the owner removes the old key on the app's page |
 | `app.key: readable by others` (`chat_key_exposed`) | `chmod 600 app.key` |
 | `not a developer key` / `a malformed developer key` (`app.key` is not a key file the server reads) | `npx grain pair --new` |
-| `the developer key is for devnet …, but the network answering is …` | The test network was reset: `npx grain pair --new` |
-| `the registry does not name this server key …: the owner replaced this server key` | `npx grain pair --new`, or run the server that holds the new key |
-| `…: the registry has no such grain` | Just made: wait until Saltix shows the app live in My apps, then start again |
-| `…: the grain is retired` | A retired slug is never used again: the owner makes a new app in Saltix; `npx grain pair --new --app <new slug> …` with its command |
+| `the app @<slug> does not name this server key: the app's owner named other server keys in this one's place` (or `the app's documents name no server key`) | `npx grain pair --new` and pair the new key, or run the server that holds the one the app names |
+| it runs, and the app's chat says nothing: `chat_not_first_key` in its log | The app names another computer first, and Saltix 0.4.66 or earlier writes to that one alone: the person updates Saltix, or removes the other computer (the app's page in Saltix, **Servers**) |
+| `…: the app is retired` | The name carries no app: make it anew in Saltix (My apps → New app) and pair this computer with it |
+| `…: the name carries no app the network keeps` | Make the app in Saltix, or publish it from its project (`npx grain publish`), then pair this computer |
+| `the server key is for testnet 7e70a4e3…, but this release of the SDK is of testnet …` | The test network began again: update the SDK (`git pull && npm install && npm run build` in its checkout), then `npx grain pair --new` |
+| `the relays answer for another network than this release of the SDK was made for` (exit 78) | The same: update the SDK, then pair this computer again |
 | `chat.json changed but keeps version N` / `…below version N this server already served` | Raise `version` in `chat.json` above N and start again |
-| `wallets write to the first server key the registry names` (a warning) | Requests go to the first key's server: run that one |
-| `no relay is known for mainnet` | Pass `NODE_RPC`, your own node's wallet interface |
-| `this release of the SDK is most likely behind the devnet network: every entry point it carries showed another certificate than its pin` | The test network began again after this SDK was made, with new relays: update the SDK (`git pull && npm install && npm run build` in its checkout, which the message names), then start again |
-| `no relay of devnet answered (… tried …)` with each relay and why | The network is out of reach from here: `npx grain doctor` says the same; set `SALTIX_RELAYS` to two relay tickets (`SALARIUM-RELAY:…`) of two different relays, from a computer whose SDK reaches the network (`npx grain doctor --json` there prints them as `relays.answered`) — a server signs only under the genesis two relays agree on —, or `NODE_RPC` |
-| `the relays that answered (1) did not agree on devnet's genesis: …` | One relay alone answered: give a second (another relay's ticket in `SALTIX_RELAYS`) or `NODE_RPC` |
+| `no relay of the network answered` | The network is out of reach from here: `npx grain doctor` says the same. Where only the release's relays are blocked, name others in `SALTIX_RELAYS`, each `wss://host:port/#<the SHA-256 of its certificate>` |
 | `relays (SALTIX_RELAYS): relay N given: …` (`chat_relay_refused`, exit 78) | That value cannot be a relay (cut short, another network's, not `wss://host:port/#<pin>`): fix `SALTIX_RELAYS` or remove it |
-| `the ticket given for relay key:… is left out: … past its life` (a warning) | Ask whoever gave the ticket for a new one; the cache and the entry points still serve meanwhile |

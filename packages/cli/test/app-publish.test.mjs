@@ -14,7 +14,7 @@ import { keyOf, readAddress } from "@salarium/client";
 import { AppKey, CHAIN, DocumentRefused, ROLES, chainModule, madePackage } from "@saltix/grain-server";
 import { UsageError } from "../dist/args.js";
 import {
-  KEEPING_SOON_DAYS, accessSaid, appNameOf, lintApp, ownWordsChanged, publishedFindings, readAppProject, recordInManifest, saltOfWei, serversSaid,
+  KEEPING_SOON_DAYS, accessSaid, appNameOf, draftApp, lintApp, ownWordsChanged, publishedFindings, readAppProject, recordInManifest, saltOfWei, serversSaid,
   signingOf, wordsFor, wordsWith,
 } from "../dist/app-publish.js";
 import { makeBundle } from "../dist/bundle.js";
@@ -165,6 +165,64 @@ test("lint takes the network's own word with nothing asked of it: the package by
   assert.equal(linted.code, 0, linted.stdout + linted.stderr);
   assert.match(linted.stdout, /^@pagenotes26: no errors; v1 was published from here on the test network [0-9a-f]{16}; left: public\/ or grain\.json changed since v1: grain publish sets v2; rewrite connect\.json for this app/m);
   assert.doesNotMatch(linted.stdout, /ready to|registry|registering/);
+});
+
+test("a draft is the package publishing would bring, in files, with no key of its documents", async () => {
+  const dir = project({ icon: "ab".repeat(32), app_key: "11".repeat(32) });
+  writeFileSync(join(dir, "icon.png"), ICON);
+  const out = join(dir, "draft");
+  const read = (file) => new Uint8Array(readFileSync(join(out, file)));
+  const path = join(dir, "grain.json");
+  const made = await draftApp(path, out);
+  const app = readAppProject(path);
+  const { app_key, ...words } = app.words;
+  assert.equal(app_key, "11".repeat(32), "the project names the key its documents are signed by");
+  const whole = madePackage(await chainModule(), words, { bundle: app.bundle, icon: app.icon });
+  assert.deepEqual([read("manifest"), read("bundle.zip"), read("icon.png")], ["manifest", "bundle", "icon"].map((part) => whole.bytes.get(part)));
+  assert.deepEqual(made, {
+    error: null, name: "notes2026", size: read("manifest").length + read("bundle.zip").length + read("icon.png").length,
+    files: { manifest: "manifest", bundle: "bundle.zip", icon: "icon.png" },
+  });
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).app_key, app_key, "the project is left as it was");
+  // The next draft leaves nothing of the one before: an icon taken off the app is no file of its draft.
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), icon: "00".repeat(32) }));
+  assert.deepEqual((await draftApp(path, out)).files, { manifest: "manifest", bundle: "bundle.zip" });
+  assert.equal(existsSync(join(out, "icon.png")), false);
+  // What the network would not keep is no draft, and neither is an app with no page of its own.
+  for (const [manifest, pattern] of [
+    [{ name: { en: "N".repeat(33) } }, /^package: the network would not keep this app: /],
+    [{ entry: { hosted: { url: "https://notes.saltix.io/", origins: ["https://notes.saltix.io"] } } }, /only a sealed app/],
+    [{ entry: { chat: {} }, permissions: 0 }, /only a sealed app/],
+  ]) {
+    const other = project(manifest);
+    assert.match((await draftApp(join(other, "grain.json"), join(other, "draft"))).error, pattern, JSON.stringify(manifest));
+    assert.equal(existsSync(join(other, "draft")), false);
+  }
+});
+
+test("grain draft checks the project as lint does, and publishes nothing", async () => {
+  const page = scratch("grain-chain-");
+  assert.equal((await grain(["init", "--slug", "pagedraft26"], page)).code, 0);
+  rmSync(join(page, "owner.key"));
+  const made = await grain(["draft"], page);
+  assert.equal(made.code, 0, made.stdout + made.stderr);
+  assert.match(made.stdout, /^@pagedraft26: a draft of \d+ bytes in .*\.grain.draft, as grain publish would bring it; nothing was published$/m);
+  assert.equal(existsSync(join(page, ".grain", "draft", "manifest")), true);
+  assert.equal(existsSync(join(page, ".grain", "published.json")), false);
+  const elsewhere = await grain(["draft", "--out", "shown"], page);
+  assert.equal(elsewhere.code, 0, elsewhere.stdout + elsewhere.stderr);
+  assert.equal(existsSync(join(page, "shown", "bundle.zip")), true);
+  // What a program reads: the app's name, where its files are and what each is.
+  const told = JSON.parse((await grain(["draft", "--json"], page)).stdout);
+  assert.deepEqual([told.name, told.files], ["pagedraft26", { manifest: "manifest", bundle: "bundle.zip" }]);
+  assert.equal(readFileSync(join(told.dir, told.files.bundle)).length + readFileSync(join(told.dir, told.files.manifest)).length, told.size);
+  // What lint stops, a draft is refused by, in the same words.
+  writeFileSync(join(page, "public", "server.key"), "61".repeat(32) + "\n");
+  const refused = await grain(["draft"], page);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /^error: public\/server\.key: /m);
+  assert.equal(refused.stdout, "");
+  assert.match(readFileSync(join(page, ".grain", "log.jsonl"), "utf8"), /"step":"draft","outcome":"refused","reason":"errors"/);
 });
 
 test("grain.json says what was published: the version the chain counts and the bundle's hash and size, as grain bundle writes them", async () => {

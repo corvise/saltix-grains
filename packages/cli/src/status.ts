@@ -17,11 +17,10 @@ import { NodeError, Refused } from "@salarium/client";
 import {
   AppKey, APP_KEY_FILE, type ChatStopReason, type Manifest, type NodeLike, type Reached, type RegisteredGrain, type RelayReport, NO_ICON, NoRelayAnswered,
   RelayGateways, TICKET_ADVICE, TICKET_PREFIX, UNOWNED,
-  blobHeld, decodeOffer, encodeManifest, fromHex, grainGet, grainQuote, handleProblem, iconHash, judgeSlug, keyFingerprint, keyPairedHere, minimumFee, nodeCall,
+  blobHeld, chainWords, decodeOffer, encodeManifest, fromHex, grainGet, grainQuote, handleProblem, iconHash, judgeSlug, keyFingerprint, keyPairedHere, minimumFee, nodeCall,
   reachedNetwork, registeredKeyStatus, releaseBehind, targetOwner, toHex, updateAdvice,
 } from "@saltix/grain-server";
 import { noKeyWords, signingOf } from "./app-publish.js";
-import { chainWords } from "./reach.js";
 import { type Bundle, makeBundle } from "./bundle.js";
 import { CONNECT_FILE, TEMPLATE_NEXT, lintConnect, readConnectFile, stillTemplate, templateTexts } from "./connect.js";
 import { EXIT_WAITING, GRAIN_DIR } from "./devlog.js";

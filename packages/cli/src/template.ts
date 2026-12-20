@@ -46,6 +46,28 @@ signed its consent for this app, owner and network).
 - [Support for your app](${SUPPORT_GUIDE}): the forms, the consent, the agent, and what a user sees.
 `;
 
+/** What the agent that keeps an app's program gets of it (Saltix 48-agents §18, §19): every project's AGENTS.md says
+ *  it word for word, and the SDK's AGENTS.md and guide say the same. */
+export const agentSection = `## An agent that keeps your program
+
+Where its owner's agent built the app on their computer, the agent keeps the app's program running there, and the
+program may tell it things, serve it tools and hand it what people write in the app's chat (Saltix 48-agents §18–§20),
+all from \`@saltix/grain-server\`:
+
+- \`agentNews(text)\`: what the owner should read (1 to 2 000 characters), a card in their chat with the agent. No model
+  runs for it.
+- \`agentTools([{ name, description, inputSchema, guests, run }], { name, version })\`: what the app can do, served by
+  MCP over the program's standard input and output. A tool is the owner's alone unless \`guests: true\`;
+  \`run(args, asker)\` gets who asks — \`{ kind: "owner" }\`, \`{ kind: "guest", address, agent }\` or
+  \`{ kind: "app_user", program, user }\` —, the agent's word and never the arguments': check \`args\` as anything a
+  stranger sent. A program no agent keeps serves nothing.
+- \`agentAnswer({ text, user, lang })\`: a person's words in the app's chat (\`chat.text\`, \`user\` their \`ask.key\`)
+  answered by the agent as the app, where its owner lets it answer anyone: an answer to send as the app's card, marked
+  as an AI's, or why not (\`owner_only\`, \`limited\`, \`late\`, \`no_agent\`, \`failed\`) — then answer pointing at the
+  commands. A chat that does this says \`"ai": true\` in \`chat.json\` (its \`version\` raised).
+- [An agent that keeps your program](${APP_GUIDE}#an-agent-that-keeps-your-program): the rules and an example.
+`;
+
 /** `public/index.html`: a page that works on its own, or (`signIn`) one that shows only its splash until its sign-in
  *  decides. */
 export const indexHtml = (name: string, signIn = false) => `<!doctype html>
@@ -56,7 +78,7 @@ export const indexHtml = (name: string, signIn = false) => `<!doctype html>
   <title>${name}</title>
   <style>
     /* Edge to edge (viewport-fit=cover above; AGENTS.md): the system's bars over the page, and the wallet's controls
-       (⋯ | ✕) floating in its top right corner. Saltix sets these variables itself, and grain.layout() in app.js where
+       (⌄ | ⋯, or ⋯ | ✕ on a draft) floating in its top right corner. Saltix sets these variables itself, and grain.layout() in app.js where
        it does not; the values here are a plain browser's. Without viewport-fit=cover Saltix would lay the page out
        inside the safe area, below its controls, and every variable would be 0. */
     :root {
@@ -234,7 +256,8 @@ document.getElementById("count").addEventListener("click", async () => {
 /** The rules of an app's page, for AGENTS.md (the project's and saltix-grains'): safe by default, full screen only with
  *  viewport-fit=cover and the insets. */
 export const fullScreenRules = `**Safe by default; full screen only with viewport-fit=cover and the insets.** Saltix opens every app as a full app, its
-controls \`⋯ | ✕\` floating in the top right corner, and lays the page out as browsers do (Saltix 12-grains §7):
+controls floating in the top right corner — \`⌄ | ⋯\` for an app of the network, which Saltix keeps running, \`⋯ | ✕\`
+for a draft —, and lays the page out as browsers do (Saltix 12-grains §7):
 
 - **Inside the safe area, by default.** A page that says nothing is drawn below the status bar, the cutout and a band
   that holds the controls, above the navigation bar or gesture area and the keyboard. Nothing of the system or the
@@ -251,13 +274,22 @@ controls \`⋯ | ✕\` floating in the top right corner, and lays the page out a
   under the bars. \`grain.layout()\` (from \`@saltix/grain\`) sets the same values where Saltix does not, below Saltix's
   own, and takes them away on \`stop()\`. Never write these variables into \`:root\`'s inline style: an inline value
   beats Saltix's and stays stale when the phone turns.
-- **The wallet's controls \`⋯ | ✕\` float in the top right corner**, over an edge-to-edge page: \`grain_info.controls\`,
+- **The wallet's controls float in the top right corner** — \`⌄ | ⋯\`, or \`⋯ | ✕\` for a draft, in the same box —, over
+  an edge-to-edge page: \`grain_info.controls\`,
   and \`--saltix-controls-top\`, \`--saltix-controls-right\`, \`--saltix-controls-width\`, \`--saltix-controls-height\`
   (a 96 × 48 box, 8 px from the right inset and 4 px below the top one; 0 inside the safe area, where they sit in the
   band). Never put anything tappable under them. A top bar's title stops short of them
   (\`padding-right: calc(var(--saltix-controls-right) + var(--saltix-controls-width) + 8px)\`), or the bar starts below
   them (\`top: calc(var(--saltix-controls-top) + var(--saltix-controls-height))\`).
-- **No close button of your own.** ✕ and the system's Back close the app; Back goes through your page's history first.
+- **No close button of your own.** ⌄ minimizes the app and **Close** is the first row of ⋯'s sheet (✕ closes a draft);
+  the system's Back goes through your page's history first, then minimizes the app (a draft: closes it).
+- **Your app keeps running until it is closed.** Minimized, left for a chat or a link, or by Back, its page runs on,
+  told \`visibility {visible: false}\`: drawn nowhere and touched by nobody, its camera and microphone ended, what it asks
+  of the person (a payment, a signature, a sheet) waiting until it is shown again. Shown again by any way, it is told
+  \`visibility {visible: true}\` and is as it was — never loaded anew. Pause what needs the screen (an animation, a game's
+  clock) on the first and resume on the second. Close, \`grain.close()\`, the person's list of running apps or Forget end
+  it; at most four run at once (a fifth ends the one shown longest ago), and a phone short of memory ends the hidden
+  ones. Its sound is one of the phone's: a voice note, a recording or a call pauses it, and their end resumes it.
 - Saltix's splash (the app's icon and name) shows while the page loads and goes once it has loaded: \`grain.ready()\`
   neither holds nor hides it (Saltix ignores it today). A page that checks first shows its own splash until its gate
   decides (rule 10).
@@ -326,11 +358,11 @@ const PAGE_COMMANDS = `- \`npm install\` once: it links the \`grain\` command (a
   \`--code\` asks for one) — show it to the user, who scans it with Saltix. They check what Saltix shows and
   confirm; the command waits and goes on by itself (\`--no-wait\`: it exits 75, run it again once confirmed).
   Never make an \`owner.key\` for such an app, and never ask for a key.
-- **What is being moved onto the network**: an app's chat with its users, its payments and notifications, and the
+- **What is being moved onto the network**: an app's payments, its page's notifications and live frames, and the
   Connect profile. A command whose part has not moved says so when run; do not work around it. On the network
   already: who may use the app (\`npx grain access\`, a document the app's key signs), a server of the app's own,
-  paired by a QR code its owner scans (\`npx grain pair\`, once the app exists), and the app's chat with its own
-  team, where \`npx grain publish\` proposes each version.
+  paired by a QR code its owner scans (\`npx grain pair\`, once the app exists), and the app's chat that server
+  answers: its users', and its own team's, where \`npx grain publish\` proposes each version.
 - Rewrite \`connect.json\` for this app: \`grain init\`'s describes its counter, and \`grain lint\` warns while it does
   (\`connect-template\`). It is what Saltix shows before anyone opens the app.`;
 
@@ -338,9 +370,7 @@ const CHAT_COMMANDS = `- \`npx grain status\` first, every session: whether the 
   it is not \`paired\`, \`npx grain pair\` pairs it (rule 1), with the command from the app's page in Saltix
   (\`--app\`, \`--owner\`, \`--genesis\`; a project paired once keeps them): a QR code the app owner's Saltix scans;
   the key is made here and never leaves. An app is paired once it exists: while its name carries none, \`grain pair\`
-  says to create it first (in Saltix, or \`npx grain publish\`). **An app's chat is being moved onto the network**,
-  its console first — the app's chat with its own team, where \`npx grain publish\` proposes each version —: until
-  a chat with its users has, the chat is built and tested here (\`npm test\`). \`npx grain doctor\` says where the project stands
+  says to create it first (in Saltix, or \`npx grain publish\`). \`npx grain doctor\` says where the project stands
   on the network and names the next step.
 - \`npm install\`, then \`npm test\`: \`test/chat.test.mjs\`, the commands end to end with \`testChat\` from
   \`@saltix/grain-server/testing\` (a development relay and registry and a development key, nothing real); add a test for
@@ -360,8 +390,8 @@ const CHAT_COMMANDS = `- \`npx grain status\` first, every session: whether the 
   paired project proposes each version in the app's chat in its owner's Saltix (0.4.19 or later: Review and
   approve), or shows a QR code its owner scans where that chat has not reached this computer yet — no
   \`owner.key\`, and never a key asked of the user.
-- **What is being moved onto the network**: an app's chat with its users, its payments and notifications, and the
-  Connect profile as the network holds it (\`grain profile\`, \`grain app-key\`). A command
+- **What is being moved onto the network**: an app's payments, and the Connect profile as the network holds it
+  (\`grain profile\`, \`grain app-key\`). A command
   whose part has not moved says so when run, and makes or signs nothing: do not work around it. On the network
   already: pairing a server by a scan (\`npx grain pair\`), and the app's server keys and who may use it as its own
   key file says them (\`npx grain configure --server\`, \`npx grain access\`: documents the app's key signs).
@@ -406,10 +436,10 @@ export const appRules = `1. **The server's key is made where it runs and never l
    (\`chat.notifyTeam\` skips that member), and a wallet drops whatever goes over. Answer requests; never use the budget
    for promotion.
 4. **Persistent state goes in \`STATE_DIRECTORY\`**, which systemd sets with \`StateDirectory=\`: \`server.mjs\` keeps its
-   store (\`chat.store.json\`: the requests answered, the budget, the team's consoles) there, and in the directory it
-   was started from without one. \`ChatServer\`'s default store keeps them in memory only, and a restart forgets them.
+   store (\`chat.store.json\`: the requests answered, the budget, the team's consoles) and what it read of the chain
+   there, and without one in the directory it was started from. \`ChatServer\`'s default store keeps them in memory only, and a restart forgets them.
 5. **Exit with status 78 when the key cannot work**, or the setup otherwise cannot as it stands: there is no key (not
-   paired yet: \`chat_unpaired\`, run \`grain pair\`), the registry does not name the key (replaced, revoked, the app retired, not registered), it is not a developer key, it is another network's
+   paired yet: \`chat_unpaired\`, run \`grain pair\`), the app does not name the key (replaced, revoked, the app retired, not made yet), it is not a developer key, it is another network's
    (the test network was reset), or \`chat.json\` changed under a version served. \`server.mjs\` does, at start
    (\`setupCannotWork(e)\`: an \`AppKeyError\` or a \`ChatSetupError\`) and from \`ChatServer\`'s \`onStop\`, and exits with 1
    for anything else; a unit with \`RestartPreventExitStatus=78\` then does not restart a server that restarting cannot
@@ -483,9 +513,9 @@ const CHAT_START = `1. \`npx grain status\`. \`paired\`: go on to step 3. Anythi
    in Saltix shows the whole command). An app is paired once it exists: while its name carries none, \`grain pair\`
    says so — the user creates it in Saltix (My apps → New app), or \`npx grain publish\` does from here.
 3. \`npm test\`: the chat's commands end to end on this computer (\`testChat\`), with nothing of the network asked.
-   **An app's chat is being moved onto the network**: until it has, the chat is built and tested here, and a paired
-   server answers nobody yet — tell the user so, and never work around it. Then \`npx grain doctor\`: where the
-   project stands on the network, and the exact next step.`;
+   Then \`npm start\`: \`server.mjs\` reaches the network by itself with the paired key and logs \`ready\`; the app's
+   chat in Saltix is answered while it runs — tell the user to try it there. \`npx grain doctor\`: where the project
+   stands on the network, and the exact next step.`;
 
 /** AGENTS.md of a new project: what it is, how to run it, and the rules: a page's first for a page, the server's first
  *  for a chat-only app. */
@@ -524,8 +554,12 @@ ${chat ? `- \`grain.json\`: the manifest of a chat-only app (\`entry: chat\`): n
   page is sealed: \`grain publish\` seals \`public/\` as it stands into the bundle it publishes, the same bytes from the
   same files on any computer (files stored, at most 16 MiB for the network to keep it), and writes what was
   published into the file — the \`version\` the chain counts, the bundle's hash and size (\`entry.sealed\`): commit it,
-  and git says what each version was. The app's chat, when it has one, is a server of its own (\`ChatServer\`, the
-  guide above). ${PERMISSIONS_LINE}
+  and git says what each version was. ${PERMISSIONS_LINE}
+- The app's chat, where it should answer people: \`npx grain init . --chat\` adds its program here, beside the page —
+  \`chat.json\` (the commands people run), \`chat.mjs\` (what each answers), \`server.mjs\` and \`test/\`. Then
+  \`npm install\`, \`npm test\`, and with this computer paired (\`npx grain status\`) \`npm start\`: the app's chat in
+  Saltix is answered while it runs. Rules 1 to 8 below are the program's. The page and its program do not reach each
+  other through Saltix on this network yet (4200): people write to the chat, and the page works on its own.
 - \`bundle.zip\`, where \`npx grain bundle\` wrote one: that same bundle as a file.
   Rebuild it in CI and fail when \`grain.json\` changes (\`npx grain bundle && git diff --exit-code grain.json\`);
   never edit \`entry.sealed\` by hand.
@@ -541,7 +575,8 @@ ${chat ? `- \`grain.json\`: the manifest of a chat-only app (\`entry: chat\`): n
 
 ${chat ? CHAT_COMMANDS : PAGE_COMMANDS}
 
-${supportSection}${chat ? "" : `
+${supportSection}
+${agentSection}${chat ? "" : `
 ## The page's frame, and what Saltix gives a page
 
 ${fullScreenRules}`}
@@ -607,9 +642,9 @@ ${signIn ? `- Check first, render after: \`public/index.html\` shows only a spla
 - **Keeping is paid by the day, and anyone may pay for it** — which is why nobody can switch a published app off:
   \`grain show\` says the day it is paid through, \`grain fund\` pays for 30 days more (\`--slug\` for someone else's
   app). Its owner takes it off with \`grain retire\` — a test's app once the test is done.
-- An app's chat with its users, its payments and notifications, and its Connect profile as the network holds it
-  are being moved onto the network: \`grain profile\` and the like say so when run. A server of the app's own is paired by a QR
-  code its owner scans: \`grain pair\`.
+- A server of the app's own — for a chat with its users — is paired by a QR code its owner scans: \`grain pair\`.
+  An app's payments, its page's notifications and its Connect profile as the network holds it are being moved onto the
+  network: \`grain profile\` and the like say so when run.
 - A page at your own https site instead: set \`entry.hosted\` to it in \`grain.json\` and serve \`public/\` there;
   \`grain publish\` then sets the record to a package that names your origin, and keeps no bundle.
 
@@ -699,9 +734,8 @@ A chat-only grain: an app users talk to in Saltix, with no page and nothing to h
 [docs/protocol/app-studio.md](${PROTOCOL_DOCS}/app-studio.md)).
 
 - **How it works**, what needs a program and the lifecycle as one checklist: [docs/how-it-works.md](${HOW_IT_WORKS}).
-- **Today: build it and test it here.** \`npm install\` (it links the SDK and the \`grain\` command from the checkout),
-  then \`npm test\`: the chat's commands run end to end on this computer. An app's chat is being moved onto the
-  network: until it has, a server answers nobody there, and \`grain doctor\` says so.
+- **Build it and test it here.** \`npm install\` (it links the SDK and the \`grain\` command from the checkout),
+  then \`npm test\`: the chat's commands run end to end on this computer, with nothing of the network asked.
 - **The app's name and record:** \`grain faucet --wait\` gives \`owner.key\`'s account test SALT, then \`grain publish
   --key owner.key\` buys the name (the slug: people find the app as \`@${slug}\`; 10 SALT for 8 characters or more) and
   sets its record on the chain, its keeping paid by the day — \`grain doctor\` says what that takes, \`grain show\` what
@@ -709,8 +743,8 @@ A chat-only grain: an app users talk to in Saltix, with no page and nothing to h
 - **Pair its server, once the app exists:** \`grain pair\` here with the command from the app's page in Saltix
   (\`--app ${slug} --owner <your address> --genesis <16 hex>\`): scan its QR code with your Saltix, which pairs this
   server with ${slug}; the key is made here and never leaves this computer, and \`grain pair\` writes \`app.key\`
-  (owner-only). \`npm start\` then runs \`server.mjs\`, the server, its log one JSON line per event: the chat
-  answers once an app's chat is on the network. It exits with 78
+  (owner-only). \`npm start\` then runs \`server.mjs\`, the server, its log one JSON line per event: it reaches
+  the network by itself, and the app's chat in Saltix is answered while it runs. It exits with 78
   when it has no key (run \`grain pair\`) or the key cannot work (replaced, revoked, the app removed, another
   network's: \`grain pair --new\`), since restarting does not help. Under systemd: the key as a credential
   (\`LoadCredential=app-key:…\`, \`Environment=SALTIX_APP_KEY_FILE=%d/app-key\`), \`StateDirectory=\` for its store, and

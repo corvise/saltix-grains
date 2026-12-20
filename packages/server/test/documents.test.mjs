@@ -252,17 +252,25 @@ test("a name as whoever pairs a server reads it: nobody's, its holder's with no 
   const KEY = "c3".repeat(32);
   // Nobody holds the name: no record, and nothing to hand a next read.
   const free = reached({ app: { record: null, app: null, manifest: null, blobs: [], documents: [], said: null } });
-  assert.deepEqual(await namedApp(free.reached, "notes2026"), { record: null, package: null, appKey: null, words: null, holds: {} });
+  assert.deepEqual(await namedApp(free.reached, "notes2026"), { record: null, issued: null, open: null, package: null, appKey: null, words: null, holds: {} });
   assert.deepEqual(free.asked.tasks, [{ name: "notes2026", options: { kinds: [SERVER_KEYS, ACCESS], holds: {} } }]);
   // Held, with no app under it: its holder is known all the same — an offer for it is refused by whose it is.
   const empty = reached({ app: { record: { owner: `0x${OWNER.toUpperCase()}` }, app: null, manifest: null, blobs: [], documents: [], said: null } });
-  assert.deepEqual(await namedApp(empty.reached, "notes2026"), { record: { owner: OWNER, carries: false, servers: [] }, package: null, appKey: null, words: null, holds: {} });
+  assert.deepEqual(await namedApp(empty.reached, "notes2026"), { record: { owner: OWNER, carries: false, servers: [] }, issued: null, open: null, package: null, appKey: null, words: null, holds: {} });
   // An app: the key its manifest names, and the keys its document of server keys names by the client's one reading;
   // what the read left is handed to the next.
   const said = { servers: { keys: [`0x${KEY}`], category: 0 }, access: { owner: `0x${OWNER}`, public: true, members: [] }, silent: [] };
-  const app = reached({ app: { record: { owner: `0x${OWNER}` }, said } });
+  const app = reached({ app: { record: { owner: `0x${OWNER}`, issued: "42" }, said } });
   const read = await namedApp(app.reached, "notes2026");
   assert.deepEqual([read.record, read.package, read.appKey], [{ owner: OWNER, carries: true, servers: [KEY] }, PACKAGE, APP_KEY]);
+  // The name's issue, which a person's keys in the app are kept by, and whether it is open to all.
+  assert.deepEqual([read.issued, read.open], ["42", true]);
+  for (const [issued, read] of [[42, "42"], ["042", null], ["-1", null], [-1, null], [1.5, null], [undefined, null], ["1".repeat(21), null]]) {
+    const one = reached({ app: { record: { owner: `0x${OWNER}`, issued }, said } });
+    assert.equal((await namedApp(one.reached, "notes2026")).issued, read, String(issued));
+  }
+  const closed = reached({ app: { record: { owner: `0x${OWNER}`, issued: "42" }, said: { ...said, access: { ...said.access, public: false } } } });
+  assert.equal((await namedApp(closed.reached, "notes2026")).open, false);
   assert.deepEqual(read.holds, { manifest: "0x0102", blobs: [`0x${"a2".repeat(32)}`], documents: ["0x51"] });
   await namedApp(app.reached, "notes2026", read.holds);
   assert.deepEqual(app.asked.tasks[1].options.holds, read.holds);

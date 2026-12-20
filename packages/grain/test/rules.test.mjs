@@ -56,7 +56,8 @@ test("rate limits keep a bucket per known method only, and refuse past the burst
   for (let i = 0; i < 40; i++) assert.equal(limiter.take("grain_info", 10), "ok");
   assert.equal(limiter.take("grain_info", 10), "rate_limited");
   assert.equal(limiter.size, 2);
-  assert.ok(BRIDGE_METHODS.includes("grain_manage_open") && BRIDGE_METHODS.length === 24, String(BRIDGE_METHODS.length));
+  assert.ok(BRIDGE_METHODS.includes("grain_manage_open") && BRIDGE_METHODS.includes("grain_permissions") && BRIDGE_METHODS.length === 25,
+    String(BRIDGE_METHODS.length));
   for (const m of Object.keys(BRIDGE_RATES)) assert.ok(BRIDGE_METHODS.includes(m), m);
 });
 

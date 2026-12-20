@@ -14,8 +14,10 @@
  */
 import { Chain } from "./chain.js";
 import { Refused } from "./module.js";
-/** What stops a run whatever place is asked: the client's own word of the chain, which every later task repeats. */
-const STANDS = new Set(["disputed", "witnesses"]);
+/** What stops a run whatever place is asked: the client's own word of the chain, which every later task repeats —
+ * and a ladder its host gave that it cannot take (specs/58-node-interface.md §5.7), refused before any place is
+ * asked: the build's, which no place mends. */
+const STANDS = new Set(["disputed", "witnesses", "ladder"]);
 /** A place's silence: asked of an older checkpoint it would be silent as long again. */
 const SILENT = new Set(["no_answer", "timeout"]);
 export class Turns {
@@ -115,10 +117,10 @@ export class Turns {
      * place; the last stands whatever the others were. A place's silence and the client's own word of the chain end
      * the start as they end any task. */
     async #startAt(turn) {
-        const { checkpoints, on } = this.#options;
+        const { checkpoints, ladder, on } = this.#options;
         for (const [from, { height, hash }] of checkpoints.entries()) {
             try {
-                const came = await turn.chain.startAt(height, hash);
+                const came = await turn.chain.startAt(height, hash, ladder);
                 on?.({ event: "started", reader: turn.reader, from, taken: came.taken });
                 return;
             }

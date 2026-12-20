@@ -242,12 +242,21 @@ test("grain dev stopped by Ctrl-C, SIGTERM or a closed terminal ends its log wit
   mkdirSync(join(dir, "public"));
   writeFileSync(join(dir, "public", "index.html"), "<!doctype html><title>Dice</title>");
   writeFileSync(join(dir, "grain.json"), JSON.stringify(hosted()));
-  const hang = (await import("node:http")).createServer(() => {});
+  // The command waits once the node it asks holds its request, and is stopped then, never after a time of the test's
+  // own: half a second was less than a loaded machine took to start the command, and a signal that comes before the
+  // command listens for one ends it by the signal itself, not by 130 (2026-12-14, three checks at once on one machine).
+  let held = false;
+  const hang = (await import("node:http")).createServer(() => { held = true; });
   await new Promise((r) => hang.listen(0, "127.0.0.1", r));
   try {
     const child = spawn("node", [main, "doctor", "--node", `http://127.0.0.1:${hang.address().port}`], { cwd: dir });
     const exited = exitOf(child);
-    await new Promise((r) => setTimeout(r, 500));
+    try {
+      await until("the node's holding the command's request", () => held);
+    } catch (e) {
+      child.kill("SIGKILL");
+      throw e;
+    }
     child.kill("SIGINT");
     assert.equal(await exited, 130);
     const last = lines(dir).at(-1);

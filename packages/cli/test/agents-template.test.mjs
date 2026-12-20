@@ -275,3 +275,26 @@ test("(m) support: every project's AGENTS.md says who answers users, as the SDK'
   // A key never comes from a file: the agent's from the environment, as the app's own key never from a command line.
   for (const text of [supportSection, agents]) assert.match(flat(text), /the key from the environment, never a file|from the environment, never a file/);
 });
+
+test("(n) an agent that keeps the program: every project's AGENTS.md says it word for word, as the SDK's AGENTS.md and the guide do", async () => {
+  const { agentSection, APP_GUIDE } = await import("../dist/template.js");
+  const agents = readFileSync(new URL("../../../AGENTS.md", import.meta.url), "utf8");
+  assert.ok(agentSection.includes(`](${APP_GUIDE}#an-agent-that-keeps-your-program)`));
+  assert.match(guide, /^## An agent that keeps your program$/m, "the anchor the section links to");
+  assert.match(agents, /^## An agent that keeps your program$/m);
+  for (const chat of [false, true]) {
+    const text = agentsMd("coach", chat);
+    assert.ok(text.includes(agentSection), "the section, word for word");
+    assert.ok(text.indexOf("## An agent that keeps your program") < text.indexOf("## The rules every app follows"));
+  }
+  const flat = (text) => text.replace(/\s+/g, " ");
+  for (const [where, text] of [["a project's AGENTS.md", agentSection], ["AGENTS.md", agents], ["the guide", guide]]) {
+    for (const words of [
+      "agentNews(text)", "agentTools(", "guests: true", "{ kind: \"guest\", address, agent }", "{ kind: \"app_user\", program, user }",
+      "agentAnswer({ text, user, lang })", "owner_only", "no_agent", "\"ai\": true", "48-agents §18–§20", "never the arguments'",
+      "anything a stranger sent",
+    ]) {
+      assert.ok(flat(text).includes(words), `${where}: ${words}`);
+    }
+  }
+});

@@ -153,6 +153,113 @@ test("a page project links the grain command too, so npx grain there runs this t
   assert.ok(!existsSync(join(dir, "public", "package.json")), "nothing of it goes into the page's files");
 });
 
+test("a page's project gets the chat's program beside its page, which stays as it is", async (t) => {
+  const dir = join(scratch("grain-both-"), "dice_room");
+  assert.equal(grain(["init", dir, "--name", "Dice", "--name-ru", "Кости"], tmpdir()).status, 0);
+  const page = ["grain.json", "connect.json", "owner.key", "AGENTS.md", "README.md", "public/index.html", "public/app.js"];
+  const before = page.map((file) => readFileSync(join(dir, file), "utf8"));
+  const added = grain(["init", ".", "--chat"], dir);
+  assert.equal(added.status, 0, added.stderr);
+  assert.match(added.stdout, /"dice_room" has a program for its chat in .*, beside its page: chat\.json, server\.mjs, chat\.mjs, test\/chat\.test\.mjs/);
+  assert.match(added.stdout, /next: npm install, then npm test/);
+  assert.doesNotMatch(added.stdout, /note:/, "nothing of the project's own stood in the way");
+  assert.deepEqual(page.map((file) => readFileSync(join(dir, file), "utf8")), before, "nothing of the page, its manifest or its key is written again");
+
+  // The chat says the app's own names, and the package runs both halves.
+  const spec = JSON.parse(readFileSync(join(dir, "chat.json"), "utf8"));
+  assert.deepEqual(spec, JSON.parse(chatJson("dice_room", "Dice", "Кости")));
+  const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+  assert.deepEqual(pkg.scripts, { start: "node server.mjs", test: 'node --test --test-force-exit "test/*.test.mjs"', dev: "grain dev", lint: "grain lint" });
+  assert.deepEqual(Object.keys(pkg.dependencies), ["@saltix/grain-server"]);
+  assert.deepEqual(Object.keys(pkg.devDependencies), ["@saltix/grain-cli"]);
+
+  // Its tests run as they come, and the page still passes as a page: the bundle holds nothing of the program.
+  mkdirSync(join(dir, "node_modules", "@saltix"), { recursive: true });
+  symlinkSync(sdk, join(dir, "node_modules", "@saltix", "grain-server"));
+  const tests = spawnSync("npm", ["test"], { cwd: dir, encoding: "utf8", timeout: 60_000 });
+  assert.equal(tests.status, 0, tests.stdout + tests.stderr);
+  const made = grain(["draft", "--json", "--out", "shown"], dir);
+  assert.equal(made.status, 0, made.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "grain.json"), "utf8")).entry, JSON.parse(before[0]).entry, "the same bundle");
+
+  // Asked again it says what stands there, and writes nothing.
+  writeFileSync(join(dir, "chat.mjs"), "// the developer's own\n");
+  const again = grain(["init", ".", "--chat"], dir);
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /chat\.json exists already: nothing was added/);
+  assert.equal(readFileSync(join(dir, "chat.mjs"), "utf8"), "// the developer's own\n");
+  // And without --chat an app with both is simply there.
+  const plain = grain(["init", "."], dir);
+  assert.equal(plain.status, 1);
+  assert.match(plain.stderr, /grain\.json exists already$/m);
+});
+
+test("a chat joins a page only where nothing of the project's own would be lost", () => {
+  const root = scratch("grain-join-");
+  const make = (name, ...flags) => {
+    const dir = join(root, name);
+    assert.equal(grain(["init", dir, ...flags], tmpdir()).status, 0);
+    return dir;
+  };
+  const program = ["chat.json", "server.mjs", "chat.mjs", "test/chat.test.mjs"];
+
+  // Any one file of the program's that is there already stops the whole of it, before anything is written.
+  for (const [i, file] of program.entries()) {
+    const dir = make(`has_file_${i}x`);
+    mkdirSync(join(dir, "test"), { recursive: true });
+    writeFileSync(join(dir, file), "mine");
+    const pkg = readFileSync(join(dir, "package.json"), "utf8");
+    const r = grain(["init", ".", "--chat"], dir);
+    assert.equal(r.status, 1, file);
+    assert.ok(r.stderr.includes(`${file} exists already: nothing was added`), r.stderr);
+    assert.deepEqual(program.filter((each) => existsSync(join(dir, each))), [file]);
+    assert.equal(readFileSync(join(dir, file), "utf8"), "mine");
+    assert.equal(readFileSync(join(dir, "package.json"), "utf8"), pkg);
+  }
+
+  // What package.json says already stays, and a script that stands where the program's would is told.
+  const own = make("own_scripts");
+  writeFileSync(join(own, "package.json"), JSON.stringify({ name: "mine", scripts: { test: "vitest", build: "vite build" }, dependencies: { "@saltix/grain-server": "^9.9.9", left: "1.0.0" } }));
+  const r = grain(["init", ".", "--chat"], own);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /note: package\.json keeps its own test: the program is run by node server\.mjs/);
+  const pkg = JSON.parse(readFileSync(join(own, "package.json"), "utf8"));
+  assert.equal(pkg.name, "mine");
+  assert.deepEqual(pkg.scripts, { start: "node server.mjs", test: "vitest", build: "vite build" });
+  assert.deepEqual(pkg.dependencies, { "@saltix/grain-server": "^9.9.9", left: "1.0.0" });
+
+  // One that does not read stops it too, and says which file.
+  const broken = make("broken_json");
+  writeFileSync(join(broken, "package.json"), "{");
+  const b = grain(["init", ".", "--chat"], broken);
+  assert.equal(b.status, 1);
+  assert.match(b.stderr, /package\.json: .*nothing was added/);
+  assert.ok(!existsSync(join(broken, "server.mjs")));
+
+  // A project whose files were never kept out of git has its server's key kept out from now on.
+  const bare = make("bare_ignore");
+  writeFileSync(join(bare, ".gitignore"), "dist/\n");
+  assert.equal(grain(["init", ".", "--chat"], bare).status, 0);
+  assert.match(readFileSync(join(bare, ".gitignore"), "utf8"), /^dist\/\n[^]*^app\.key$[^]*^\.grain\/$/m);
+
+  // The app is named already; a page is told how a chat joins it; a chat alone is whole as it is.
+  for (const flag of [["--slug", "another_one"], ["--name", "Other"], ["--name-ru", "Другое"]]) {
+    const named = make(`named${flag[0].replaceAll("-", "_")}`);
+    const n = grain(["init", ".", "--chat", ...flag], named);
+    assert.equal(n.status, 2, n.stderr);
+    assert.ok(n.stderr.includes(`${flag[0]} is a new project's`), n.stderr);
+    assert.ok(!existsSync(join(named, "chat.json")));
+  }
+  const page = make("just_a_page");
+  const p = grain(["init", "."], page);
+  assert.equal(p.status, 1);
+  assert.match(p.stderr, /grain\.json exists already: --chat adds a program that answers the app's chat to it/);
+  const chat = make("just_a_chat", "--chat");
+  const c = grain(["init", ".", "--chat"], chat);
+  assert.equal(c.status, 1);
+  assert.match(c.stderr, /grain\.json exists already$/m);
+});
+
 test("a chat project's spec starts above every spec Saltix or the SDK's example served under the app's key", () => {
   // A wallet refuses a spec below the one it holds: after `npm run example` (its chat.json) the app's own project must
   // still reach it, and above the starting spec of version 1 Saltix signs when it makes the app.
@@ -256,7 +363,7 @@ test("a chat-only grain's server starts from its developer key alone and answers
   for (const f of ["grain.json", "chat.json", "server.mjs", "chat.mjs", "test/chat.test.mjs", "package.json", "README.md", ".gitignore", "owner.key"]) {
     assert.ok(existsSync(join(dir, f)), f);
   }
-  assert.match(made.stdout, /^next: npm install, then npm test: the chat runs under test on this computer \(testChat\)\. An app's chat is being moved onto the network: grain doctor says where that stands\. Its server is paired by a scan once the app exists: grain status, then grain pair$/m);
+  assert.match(made.stdout, /^next: npm install, then npm test: the chat runs under test on this computer \(testChat\)\. Once the app exists its server is paired by a scan — grain status, then grain pair —, and npm start answers the app's chat in Saltix$/m);
   // Its .gitignore keeps every key and grain pair's state out of git.
   for (const entry of ["app.key", "*.key", ".grain/"]) assert.ok(readFileSync(join(dir, ".gitignore"), "utf8").split("\n").includes(entry), entry);
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));

@@ -6,8 +6,9 @@
 > keepers) as of corvise/saltix `e6448704` (2026-10-22); a profile's support address and the donations switch
 > (protocol version 9) as of corvise/saltix `6671fabb` (2026-10-28); §10's publishing from the wallet on the chain
 > of names as of corvise/saltix `c63300319` and the change that builds it (2026-12-03), and its proposing in the
-> app's console there as of corvise/saltix `e1a1806bb` and the change that builds it (2026-12-03). Section numbers
-> are the specification's.
+> app's console there as of corvise/saltix `e1a1806bb` and the change that builds it (2026-12-03); §7's grain that
+> keeps running until it is closed (2026-12-19) and its capsule `⌄ | ⋯` (2026-12-20) as of corvise/saltix `8f73b01ef`.
+> Section numbers are the specification's.
 
 A **grain** is an app that opens inside a Saltix wallet, from the Apps section, a chat or a link, with the wallet's
 identity, payments, storage and relays at hand and never its keys. Saltix calls grains *mini-apps* in what users read;
@@ -168,7 +169,9 @@ wraps it with types and events. The bridge version is `grain_info.bridge`:
 - **2**: adds `grain_chat_open {cert?, spec?}` ([grain chats §5](grain-chats.md#5-in-the-wallet));
 - **3** (2026-10-16): adds `grain_manage_open` (Saltix 0.1.53), the page's frame (`safe_area`, `controls`, the
   `insets` event and the CSS variables, below) and `grain_login`'s `member` (§5.1a), which a page detects by the field
-  itself (both Saltix 0.1.54).
+  itself (both Saltix 0.1.54);
+- **4** (2026-12-19): the camera, the microphone and the location (§6.1) — the page's own `getUserMedia` and
+  `geolocation` answered, `grain_permissions` and the `permissions` event.
 
 A grain detects a method by the version and keeps working without it; `min_host` (§2) is only for a grain that cannot.
 
@@ -202,6 +205,7 @@ parameters; `5000` the wallet failed. (`@saltix/grain` adds `4900`: not in a wal
 | `grain_notifications_allow` | the `notifications` permission; once, revocable | `{allowed}` (§5.5) |
 | `grain_chat_open {cert?, spec?}` (version 2) | a tap of the user | — : opens the grain's chat |
 | `grain_manage_open {section?}` (version 3; `section`: `"members"`) | a tap of the user; the user on the app's team | — : opens the grain's own manage page |
+| `grain_permissions` (version 4) | — | `{camera, microphone, location}`, each `granted`, `ask`, `denied` or `undeclared` (§6.1); `grain.permissions.state()` |
 
 - **A tap first.** `grain_pay`, `grain_chat_open`, `grain_manage_open`, and asking again for what the user switched off
   on the Connect sheet (`grain_requestAddress`, `grain_notifications_allow`), work only within 5 seconds of the user's
@@ -213,8 +217,8 @@ parameters; `5000` the wallet failed. (`@saltix/grain` adds `4900`: not in a wal
   a request while the registry cannot be read, gets `4100` or `5000` and nothing opens; an unknown `section` is
   `-32602`; a wallet without it answers `4200`.
 - **Events** (`saltix.on(event, handler)`): `theme {theme}` and `visibility {visible}`; `insets {safe_area, controls}`
-  (version 3); `relay {from, payload}` once the page opened the relay (§5.4). `back` and `payment` are reserved for
-  later.
+  (version 3); `permissions` (version 4, §6.1); `relay {from, payload}` once the page opened the relay (§5.4). `back` and
+  `payment` are reserved for later.
 
 **The page's frame: insets and the wallet's controls (version 3).** A wallet lays a page out inside the safe area by
 default, or edge to edge when the page declares `viewport-fit=cover` (§7). It tells the page, in CSS pixels, from the
@@ -454,7 +458,7 @@ frames like any sender. The SDK: `RelayClient`, `signNotification`, `notificatio
 | 1 | `storage` | granted with the manifest |
 | 2 | `relay` | granted with the manifest |
 | 4 | `notifications` | when the grain asks (§5.5) |
-| 8 | `camera` | by the wallet's native prompt, per grain, when the page first asks |
+| 8 | `camera` | by the wallet's own sheet, per grain, when the page asks (§6.1) |
 | 16 | `microphone` | the same |
 | 32 | `location` | the same |
 | 64 | `address` | when the grain asks (§5.1) |
@@ -462,8 +466,30 @@ frames like any sender. The SDK: `RelayClient`, `signNotification`, `notificatio
 A grain gets nothing its manifest does not list. The first time an account opens a grain, the wallet shows what it
 asks for on the Connect sheet ([connect §12](connect.md#12-the-connect-sheet)), where `address` and `notifications` are
 switches the user may leave off and still sign in (asking for them later takes a tap, §5). The user sees and revokes
-what each grain has in the grain's ⋯ sheet and in Settings → Connected apps and sites. `grain lint` warns about a
-permission nothing in the app's sources uses.
+what each grain has in the grain's ⋯ sheet — its **Access** — and in Settings → Connected apps and sites. `grain lint`
+warns about a permission nothing in the app's sources uses.
+
+### 6.1. The camera, the microphone and the location
+
+Ask as any page does — `navigator.mediaDevices.getUserMedia({video, audio})`, `navigator.geolocation` — with the kind in
+`grain.json`'s `permissions`; nothing of the bridge captures. The wallet answers in this order (Saltix 12-grains §6.1):
+
+1. a kind the manifest does not list is refused at once, nothing asked;
+2. only a frame of the app's own origins is answered;
+3. only while the app is on the screen, no sheet of the wallet's over it;
+4. the person's answer is kept per app: *Allow* (kept), *Only this time* (until the app is closed), *Don't allow*
+   (kept: refused at once after it; the app's Access in the wallet is the one way to change it). While nothing is
+   kept the wallet asks on its own sheet each time;
+5. a yes waits for the phone's own permission, which the wallet asks only then; the page hears only `NotAllowedError`,
+   whichever refused;
+6. as the app leaves the screen the wallet ends every capture the page holds, and the page hears `visibility
+   {visible: false}`: ask again when it is shown. While a capture was given, a dot on the wallet's ⋯ says so;
+7. an `<input type=file>` — with `capture` too — opens the system's picker or camera: the page gets only the file the
+   person chose or took, no permission needed.
+
+`grain.permissions.state()` (bridge 4) says where each kind stands — say your own words before you ask, since a web
+view's `navigator.permissions` answers `prompt` whatever was decided —, and the `permissions` event a change the
+person made in Access. The simulator answers `ask` for a declared kind and leaves the asking to your browser.
 
 ## 7. Security of the container
 
@@ -485,12 +511,24 @@ permission nothing in the app's sources uses.
     `contain`, anything else and no meta at all are the safe area. The wallet reads it as the document is parsed, with
     a script that runs before the page's, and follows a change of the meta; a new document keeps the frame of the one
     before until its head has been read. A page in another origin's frame stays inside the safe area.
-  - **The controls** `⋯ | ✕` float in the top right corner of the window's safe area, at the same place both ways: a
+  - **The controls** float in the top right corner of the window's safe area, at the same place both ways: a
     translucent capsule of 96 × 48 dp (two 48 dp targets), 8 dp from the right inset and 4 dp below the top one, named
-    for screen readers. The page can neither draw over it nor hide it. **✕** closes the grain; the system's **Back**
-    goes back in the page's own history first, then closes it; **⋯** opens the wallet's sheet for the grain (its icon,
-    name, form and mark, the app's chat, Manage for its team, Awaiting you for its owner, Share, Reload, quick pay and
+    for screen readers — **`⌄ | ⋯` where the wallet keeps grains running** (Minimize, then ⋯, whose sheet holds
+    Close), `⋯ | ✕` where it does not (a draft). The page can neither draw over it nor hide it. **Minimize** leaves the
+    grain running; **✕**, or **Close** first in ⋯'s sheet, closes it; the system's **Back** goes back in the page's own
+    history first, then leaves the grain running where the wallet keeps grains running, and closes it where it does
+    not; **⋯** opens the wallet's sheet for the grain (its icon, name, form and mark, then Close where the wallet keeps
+    grains running, the app's chat, Manage for its team, Awaiting you for its owner, Share, Reload, quick pay and
     permissions, Report and Forget), never inside the page.
+  - **A grain keeps running until it is closed.** Left — a chat from a notification, a link, Back, Minimize —, its page
+    runs on, told `visibility {visible: false}`: drawn nowhere, taking no touch, its captures ended, what it asks of
+    the person (a payment, a signature, a sheet) waiting until it is shown again. Opened again by any way, it comes back
+    as it was: its document is never loaded anew. Only Close (✕), the page's own `grain_close`, the wallet's list of
+    running grains, Forget or the account's change end one. At most four run at once: a fifth ends the one shown
+    longest ago, and the phone's want of memory ends every hidden one. The wallet shows the running grains as one
+    mark — one grain's own icon, or the latest's with how many run —, and their list as a browser's tabs.
+  - **A grain's sound is one of the phone's**: another sound of the wallet's or the phone's for a while — a voice
+    note, a recording, a call — pauses the page's, and its end resumes it; a page never plays over a voice note.
   - While the page loads, the wallet shows the grain's icon and name over its own background, with a thin progress
     line at the top; it goes once the page has loaded (`grain_ready` neither holds nor hides it).
   - Every sheet that touches money, identity or permissions is native, above the grain, and the PIN pad is the

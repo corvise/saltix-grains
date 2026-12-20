@@ -16,6 +16,8 @@ that the SDK does not have, so that it is built on the protocol, not on a guess.
   managed one's checked against its key event log (`managedMessagingKeyOf`, 09-relay §1.4; `RelayClient` does both),
   sealed frames both ways (`sealFrame`, `openFrame`: `crypto_box` between messaging keys), a kept frame taken off the
   mailbox with a signed proof (`signMailboxAck`).
+- Its name in people's chats, in the place of a bare address: `RelayClient.present` (09-relay §1.5,
+  [protocol/relays.md](protocol/relays.md#what-an-address-is-called-profile_put)).
 - The consent: `signSupportConsent`, `supportConsentFromEnvironment` (the key from `SALTIX_SUPPORT_KEY`), and
   `grain support consent` / `grain support <address> --consent F` for the profile.
 

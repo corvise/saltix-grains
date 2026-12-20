@@ -65,9 +65,9 @@ who serves it and who may use it: `grain configure` and `grain access`, document
 (`grain pair`); and **a version confirmed in its owner's Saltix** — for an app its owner made in Saltix, `grain
 publish` proposes it in the app's chat in the owner's Saltix, or shows a QR code the owner scans; the owner confirms,
 and the command goes on by itself
-([below](#building-an-app-safe-by-default-full-screen-only-with-viewport-fitcover)). An app's chat with its users,
-payments and notifications are being moved onto it:
-[The network today](docs/how-it-works.md#the-network-today) says which, and a command whose
+([below](#building-an-app-safe-by-default-full-screen-only-with-viewport-fitcover)). **An app's chat with its users** is there too: the
+app's program, started with the paired key, reaches the chain by itself and answers them. Payments, the notifications
+of a page and the Connect profile are being moved onto it: [The network today](docs/how-it-works.md#the-network-today) says which, and a command whose
 part has not moved says so when it is run. The rest of this page, and of [docs/agents/app.md](docs/agents/app.md),
 about servers, keys and pairing is for an app with a program.
 
@@ -96,8 +96,8 @@ for each version you publish, which waits for them in the app's chat in their Sa
 
 2. **Get the SDK and make the app's own project beside it**:
    `git clone https://github.com/corvise/saltix-grains.git && cd saltix-grains && npm install && npm run build`, then
-   `npx grain init ../<slug> --slug <slug>` — a page, which is what the network holds today (a chat, built and
-   tested on this computer until its move: `--chat`) — and `cd ../<slug> && npm install`, which links the SDK and
+   `npx grain init ../<slug> --slug <slug>` — a page (a chat and no page: `--chat`; a chat beside a page:
+   `npx grain init . --chat` in the page's project) — and `cd ../<slug> && npm install`, which links the SDK and
    the `grain` command from the checkout (the SDK is not on npm yet).
 3. **Pair it, every session from `grain status`** (Saltix 24-app-studio
    [§3a](docs/protocol/app-studio.md#3a-pairing-a-server-by-qr-code)). `npx grain status`: `paired`, go on (a page
@@ -114,10 +114,9 @@ for each version you publish, which waits for them in the app's chat in their Sa
    nobody scans (no second command); the key is made on this computer and never leaves it. Paired, `grain.json`
    takes the app's own name, description and icon where the project has none — its owner gave them in Saltix —, so
    that a version changes them only where you do. Then `npx grain doctor`
-   names what is left. **An app's chat is being moved onto the network**, its console first: the app's chat with
-   its own team, where `grain publish` proposes each version (step 4). A chat with the app's users has not moved:
-   until it has, build the chat and test it on this computer (`npm test`), tell the person that a paired server
-   answers nobody there yet, and never work around it. **Never ask the person to paste, type or send a key.** **Never ask the person for a key, a token or an
+   names what is left. **The paired key is all an app's program needs to
+   answer in the app's chat** (step 8): its users' (Saltix 0.4.22 or later), and its own team's, where `grain publish`
+   proposes each version (step 4). **Never ask the person to paste, type or send a key.** **Never ask the person for a key, a token or an
    address they did not give you**: the command on the app's page holds everything the computer needs; when a field is
    missing, say which and where it is.
 4. **Build the page, and publish each version by its owner's confirmation**
@@ -154,11 +153,12 @@ for each version you publish, which waits for them in the app's chat in their Sa
    its own.
 7. **Keep keys out of git.** `grain pair` and `grain init` write a `.gitignore` that names `app.key`, every `*.key` and
    `.grain/`; before the first commit, see that `git status` shows no key file.
-8. **A program, where the app needs one**: `npm start` in the project logs `{"event":"ready",…}`. An app's chat
-   with its users is being moved onto the network: until it has, a paired server answers nobody there, so build the
-   chat, test it on this computer (`npm test`) and say so to the person — the page is what opens in their Saltix
-   today. Then ask the
-   person what the app should do. [docs/agents/app.md](docs/agents/app.md) is the whole path from there, and
+8. **A program, where the app needs one**: test the chat on this computer first (`npm test`), then `npm start` in the
+   paired project: it reaches the network by itself and logs `{"event":"ready",…}`, and from then on the app's chat in
+   Saltix is answered — while the program runs, so it stays up somewhere
+   ([run the program](docs/how-it-works.md#run-the-program)). What waits for its part of the network: payments it
+   delivers on, and what a page asks of its program (`grain.chat.open`, `grain.relay`, notifications), which Saltix
+   answers with 4200 today — say so to the person, and never work around it. Then ask the person what the app should do. [docs/agents/app.md](docs/agents/app.md) is the whole path from there, and
    [the lifecycle](docs/how-it-works.md#the-lifecycle-as-one-checklist) every step to a published app: one app per
    project, pair, build, the standards, the simulator, publish, run the program, updates and key rotation.
 
@@ -168,8 +168,8 @@ Saltix lays an app's page inside the safe area; full screen only with viewport-f
 
 That line closes every report Saltix copies for an AI agent. In full (Saltix 12-grains [§5](docs/protocol/grains.md#5-the-bridge), [§7](docs/protocol/grains.md#7-security-of-the-container), bridge version 3):
 
-- **Saltix opens every app as a full app**, its controls `⋯ | ✕` floating in the top right corner, and lays the page out
-  as browsers do.
+- **Saltix opens every app as a full app**, its controls floating in the top right corner — `⌄ | ⋯` for an app of the
+  network, which Saltix keeps running, `⋯ | ✕` for a draft —, and lays the page out as browsers do.
 - **Inside the safe area, by default.** A page that says nothing about insets is drawn below the status bar, the
   cutout and a 56 px band that holds the controls, above the navigation bar or gesture area and the keyboard, clear of
   rounded corners. Nothing of the system or the wallet is ever over it, so it needs nothing else; the band takes the
@@ -185,7 +185,8 @@ That line closes every report Saltix copies for an AI agent. In full (Saltix 12-
   always win, its later changes too, and `stop()` takes away only what `grain.layout()` set. **Never write these
   variables into `:root`'s inline style** (`document.documentElement.style.setProperty`): an inline value beats
   Saltix's and stays as it was when the phone turns, unfolds or opens a keyboard.
-- **The wallet's controls `⋯ | ✕` float in the top right corner**: over an edge-to-edge page, `grain_info.controls`
+- **The wallet's controls float in the top right corner** — `⌄ | ⋯`, or `⋯ | ✕` for a draft, in the same box —: over an
+  edge-to-edge page, `grain_info.controls`
   and `--saltix-controls-top`, `--saltix-controls-right`, `--saltix-controls-width`, `--saltix-controls-height` (a box
   of 96 × 48, 8 px from the right inset and 4 px below the top one; CSS px equal dp); inside the safe area they sit in
   the band, `controls` is null and the variables 0. **Never put anything tappable under them.** A top bar's title stops
@@ -193,8 +194,16 @@ That line closes every report Saltix copies for an AI agent. In full (Saltix 12-
   starts below them (`top: calc(var(--saltix-controls-top) + var(--saltix-controls-height))`).
 - **`env(safe-area-inset-*)` is not the contract** in a wallet: Android's WebView reports at most a cutout. Read the
   variables (or `max()` of a variable and its `env()`).
-- **No close button of your own.** ✕ and the system's Back close the app; Back goes through your page's own history
-  first. ⋯ opens the wallet's sheet for the app, never inside your page.
+- **No close button of your own.** ⌄ minimizes the app and **Close** is the first row of ⋯'s sheet (✕ closes a draft);
+  the system's Back goes through your page's own history first, then minimizes the app (a draft: closes it). ⋯ opens
+  the wallet's sheet for the app, never inside your page.
+- **Your app keeps running until it is closed.** Minimized, left for a chat or a link, or by Back, its page runs on,
+  told `visibility {visible: false}`: drawn nowhere and touched by nobody, its camera and microphone ended, what it asks
+  of the person (a payment, a signature, a sheet) waiting until it is shown again. Shown again by any way, it is told
+  `visibility {visible: true}` and is as it was — never loaded anew. Pause what needs the screen (an animation, a game's
+  clock) on the first and resume on the second. Close, `grain.close()`, the person's list of running apps or Forget end
+  it; at most four run at once (a fifth ends the one shown longest ago), and a phone short of memory ends the hidden
+  ones. Its sound is one of the phone's: a voice note, a recording or a call pauses it, and their end resumes it.
 - **`grain.setHeader("#rrggbb")`** names the colour at the top of your page: the wallet draws its band, the status
   bar's icons and its controls to contrast with it. It holds until the next call: call it again when your theme changes.
 - **Outside Saltix the variables fall back by themselves**: an older Saltix (bridge 1–2, and 0.1.53) draws its header
@@ -458,6 +467,38 @@ Connect sheet and card (Saltix 19-connect [§11.1](docs/protocol/connect.md#111-
   whether a language model answers; answers as cards "from <slug>, verified", a model's marked so; a hand-over card
   that names the person. A user whose messenger is not activated reaches the app's chat and a support address, not a
   person's `@name`.
+
+## An agent that keeps your program
+
+Where its owner's agent built the app on their computer (Saltix 48-agents §17), the agent keeps the app's program running
+there — started again when it falls, ended with the agent — and the program may tell it things, serve it tools and hand
+it what people write in the app's chat (Saltix 48-agents §18–§20), all from `@saltix/grain-server`, as JSON-RPC lines on
+the program's standard output and input: the Model Context Protocol's own transport, nothing to install and no port.
+The whole of it, with an example: [docs/agents/app.md](docs/agents/app.md#an-agent-that-keeps-your-program).
+
+- **`agentNews(text)`**: what the owner should read (1 to 2 000 characters), a card in their chat with the agent, the
+  words quoted. No model runs for it: a user of the app may have written what the program passes on.
+- **`agentTools([{ name, description, inputSchema, guests, run }], { name, version })`**: what the app can do, served by
+  MCP. A tool's name is `[a-z][a-z0-9_]{0,19}`, its description 1 to 1 000 characters, its `inputSchema` a JSON Schema
+  object of at most 8 KiB, at most 32 tools; `changed(tools)` serves another list and tells the agent. **A tool is the
+  owner's alone unless `guests: true`**: then the agent offers it to whoever its owner lets talk to it too — a
+  retailer's agent placing an order, say — and to the people of the app's chat it answers for the app.
+- **`run(args, asker)` gets who asks** — `{ kind: "owner" }`, `{ kind: "guest", address, agent }` with the address a
+  relay proved, or `{ kind: "app_user", program, user }`, a person of the app's chat by their key in the app —: the
+  agent's word, never the arguments', which are the model's. **Check `args` as anything a stranger sent**, and keep what
+  a guest or a person asked for under their address or key, never under a name the model wrote.
+- **`agentAnswer({ text, user, lang })`**: a person's words in the app's chat that no command fits (`chat.text`; `user`
+  is their `ask.key`, a name of this app's alone) answered by the agent **as the app** — in a conversation of its own
+  with that person, with the app's tools for guests, within the owner's limits for guests —, where its owner lets the
+  agent answer anyone. It resolves with an answer to send as the app's card, marked as an AI's (`{ kind: "answer",
+  text }`, at most 4 000 characters), or why there is none (`refused`: `owner_only`, `limited`, `late`, `no_agent`,
+  `failed`) — then answer as a chat without an agent does, pointing at the commands: a person's request always gets an
+  answer. It never throws for the agent's sake and waits 100 seconds at most, so show `ask.working()` first. A chat
+  that does this says `"ai": true` in `chat.json`, its `version` raised.
+- A program no agent keeps — run in a terminal, by a service, under a test — serves nothing, and `agentAnswer` says
+  `no_agent` at once: the agent says it keeps a program by `SALTIX_AGENT_PROGRAM`, which the SDK takes out of the
+  environment as it loads, so a program yours starts is kept by none. One an agent keeps logs to its standard error,
+  which is its log.
 
 ## Donations to your app
 

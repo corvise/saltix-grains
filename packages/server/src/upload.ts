@@ -6,11 +6,14 @@
 // - `507`: the relay has no room for the rest now. The piece is tried again after waits that grow from 2 s to 60 s, ten
 //   times in all, then the upload fails;
 // - anything else, or no answer: tried again after a short wait, six times in a row without progress.
-import { Agent, request } from "node:http";
+import { Agent, type IncomingMessage, request } from "node:http";
 import { type TLSSocket, connect } from "node:tls";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { open, rename, rm } from "node:fs/promises";
 import { isIP } from "node:net";
-import { type FileRef, fileRefProblem, openFile, relayOfEndpoint, sealFile } from "./file.js";
+import { fromHex } from "./bytes.js";
+import { FILE_PIECE_BYTES, FILE_TAG_BYTES, type FileRef, fileRefEndpoint, fileRefProblem, openFile, openPiece, piecesOf, relayOfEndpoint, sealFile,
+  sealedBytesOf } from "./file.js";
 import { MAX_ANSWER_BYTES } from "./node.js";
 import type { RelayClient, RelayEndpoint } from "./relay.js";
 
@@ -210,8 +213,42 @@ const closedMeanwhile = (e: unknown): boolean => {
  */
 export async function relayRequest(endpoint: RelayEndpoint, method: string, path: string, headers: Record<string, string> = {}, body?: Uint8Array,
   options: { timeoutMs?: number; signal?: AbortSignal; maxBytes?: number } = {}): Promise<Answer> {
-  const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   const maxBytes = options.maxBytes ?? MAX_ANSWER_BYTES;
+  return exchange(endpoint, method, path, headers, body, options, (res) => wholeAnswer(res, maxBytes));
+}
+
+/** An answer read whole: at most `maxBytes` of its body, past which it is no answer. */
+function wholeAnswer(res: IncomingMessage, maxBytes: number): Promise<Answer> {
+  return new Promise<Answer>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    res.on("data", (c: Buffer) => {
+      size += c.length;
+      // A relay answers at most what its asker reads of an answer's kind: past that it is no answer.
+      if (size > maxBytes) {
+        res.destroy(new Error(`the relay's answer is longer than ${maxBytes} bytes`));
+        return;
+      }
+      chunks.push(c);
+    });
+    res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks), headers: headersOf(res) }));
+    res.on("error", reject);
+  });
+}
+
+/** An answer's headers, their names in lower case; one that came more than once, its first. */
+const headersOf = (res: IncomingMessage): Record<string, string> =>
+  Object.fromEntries(Object.entries(res.headers).flatMap(([name, value]) =>
+    value === undefined ? [] : [[name, Array.isArray(value) ? value[0] ?? "" : value] as const]));
+
+/**
+ * One request to a relay's client port, as `relayRequest` says, its answer handed to `take` as it comes — read whole
+ * within a bound (`relayRequest`), or a piece at a time (`downloadFileTo`) — and settled once `take` is: the one path every
+ * request to a relay goes by, over its kept, pinned connection.
+ */
+async function exchange<T>(endpoint: RelayEndpoint, method: string, path: string, headers: Record<string, string>, body: Uint8Array | undefined,
+  options: { timeoutMs?: number; signal?: AbortSignal }, take: (res: IncomingMessage) => Promise<T>): Promise<T> {
+  const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   const signal = options.signal;
   if (signal?.aborted) throw abortReason(signal);
   const url = new URL(endpoint.url);
@@ -221,28 +258,14 @@ export async function relayRequest(endpoint: RelayEndpoint, method: string, path
   const port = Number(url.port) || (secure ? 443 : 80);
   const carried = carrier(endpoint, secure, host, port);
   const dial: Dial = { withinMs: timeoutMs, signal };
-  const once = (): Promise<Answer> => new Promise<Answer>((resolve, reject) => {
+  const once = (): Promise<T> => new Promise<T>((resolve, reject) => {
     const req = request({
       agent: carried.agent, host, port, method, path,
       headers: { ...headers, ...(body ? { "content-length": String(body.length) } : {}) },
       // A connection made for this request is given the request's own time, and given up with it (`dialed`).
       ...({ dial }),
     }, (res) => {
-      const chunks: Buffer[] = [];
-      let size = 0;
-      res.on("data", (c: Buffer) => {
-        size += c.length;
-        // A relay answers at most what its asker reads of an answer's kind: past that it is no answer.
-        if (size > maxBytes) {
-          res.destroy(new Error(`the relay's answer is longer than ${maxBytes} bytes`));
-          return;
-        }
-        chunks.push(c);
-      });
-      const said = Object.fromEntries(Object.entries(res.headers).flatMap(([name, value]) =>
-        value === undefined ? [] : [[name, Array.isArray(value) ? value[0] ?? "" : value] as const]));
-      res.on("end", () => settle(() => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks), headers: said })));
-      res.on("error", (e) => settle(() => reject(e)));
+      take(res).then((value) => settle(() => resolve(value)), (e: unknown) => settle(() => reject(e)));
     });
     const abort = () => req.destroy(abortReason(signal));
     const settle = (then: () => void) => {
@@ -363,16 +386,186 @@ export async function uploadFile(relay: RelayClient, plaintext: Uint8Array, opti
   }
 }
 
-/**
- * The plaintext of the file `ref` names, fetched from its relay (or `own`, the reader's own relay, when it names none)
- * and checked against its hash: what a wallet does before it shows a file. For tests and TypeScript clients.
- */
-export async function downloadFile(ref: FileRef, own: RelayEndpoint | null): Promise<Uint8Array> {
-  const named = ref.relay === null ? null : { url: ref.relay.split("#")[0]!, cert_sha256: ref.relay.includes("#") ? ref.relay.split("#")[1]! : null };
+/** The relay that keeps the file `ref` names: the one it names, or `own`, the reader's own relay, where it names none. */
+function keeperOf(ref: FileRef, own: RelayEndpoint | null): RelayEndpoint {
+  const named = fileRefEndpoint(ref);
   const endpoint = named ?? own;
   if (!endpoint) throw new Error("the reference names no relay, and no own relay was given");
-  const answer = await relayRequest(endpoint, "GET", `/_file/${ref.id}`);
-  if (answer.status === 404) throw new Error("the file is gone");
+  return endpoint;
+}
+
+/**
+ * The plaintext of the file `ref` names, sealed whole (at most 50 MiB), fetched from its relay (or `own`, the reader's
+ * own relay, when it names none) and checked against its hash: what a wallet does before it shows a file. Its answer is
+ * read up to the ciphertext the reference names, never an answer's bound of another kind (`MAX_ANSWER_BYTES`, which
+ * refused every file past 4 MiB). A file sealed a piece at a time goes to a file, a piece at a time: `downloadFileTo`.
+ */
+export async function downloadFile(ref: FileRef, own: RelayEndpoint | null): Promise<Uint8Array> {
+  if (ref.piece !== undefined) throw new Error("a file sealed a piece at a time is taken to a file (downloadFileTo), never whole");
+  const answer = await relayRequest(keeperOf(ref, own), "GET", `/_file/${ref.id}`, {}, undefined, { maxBytes: sealedBytesOf(ref) });
+  if (answer.status === 404) throw new FileGone();
   if (answer.status !== 200) throw new Error(`the relay answered ${answer.status}`);
   return openFile(new Uint8Array(answer.body), ref);
+}
+
+/** Why a file taken was not the file its reference names: never tried again, since its relay would give the same. */
+export class NotTheFile extends Error {}
+
+/** The file's relay keeps it no more (`404`): its sender sends it again, or it is had no more. */
+export class FileGone extends Error {
+  constructor() {
+    super("the file is gone");
+  }
+}
+
+export interface DownloadOptions {
+  /** Gives the taking up: the file half taken is removed, nothing is left at the path. */
+  signal?: AbortSignal;
+  /** The plaintext's bytes written so far, of its size: as each piece is open and on the disk. */
+  onProgress?: (done: number, size: number) => void;
+  /** Events worth logging (never an id or a key). */
+  log?: UploadOptions["log"];
+  /** Waits between tries; tests pass one that does not wait. */
+  pause?: (ms: number) => Promise<void>;
+  /** The file's mode once taken (0600 unless told: what reads it may be a group's). */
+  mode?: number;
+}
+
+/** A `Content-Range`'s parts — `bytes <from>-<to>/<length>`, or a `416`'s, whose range is a star and its length the
+ *  file's —, or null. */
+function rangeOf(header: string | string[] | undefined): { from: number | null; to: number | null; length: number } | null {
+  const text = Array.isArray(header) ? header[0] ?? "" : header ?? "";
+  const m = /^bytes (?:(\d+)-(\d+)|\*)\/(\d+)$/.exec(text);
+  return m === null ? null : { from: m[1] === undefined ? null : Number(m[1]), to: m[2] === undefined ? null : Number(m[2]), length: Number(m[3]) };
+}
+
+/** The length of the file a relay's answer says it keeps: a `200`'s body, a `206`'s or a `416`'s range; null where it
+ *  says none. */
+function lengthSaid(res: IncomingMessage): number | null {
+  const status = res.statusCode ?? 0;
+  if (status === 200) {
+    const n = Number(res.headers["content-length"]);
+    return Number.isSafeInteger(n) ? n : null;
+  }
+  return status === 206 || status === 416 ? rangeOf(res.headers["content-range"])?.length ?? null : null;
+}
+
+/**
+ * The file `ref` names, fetched from its relay (or `own`) into `path` and checked as it comes (09-relay §10.5.2) — never
+ * held whole: a file sealed a piece at a time is taken a piece at a time, each piece opened by itself before a byte of it
+ * is written, the plaintext's hash counted as the pieces open and held to the reference's at the end; one sealed whole
+ * (at most 50 MiB) is opened whole. It is written beside `path` and renamed over it only once whole and the file its
+ * reference names, so nothing at `path` is ever a file half taken. A stream cut short goes on from where it stood
+ * (`Range: bytes=<n>-`), tried again `MAX_TRIES` times in a row that bring nothing; a relay that gives what is not the
+ * file — longer, shorter, a piece that does not open, another place than asked — is not asked again (`NotTheFile`);
+ * nor for what the disk refused, which is thrown as it came (its `code`: `ENOSPC` where there is no room for it).
+ */
+export async function downloadFileTo(ref: FileRef, own: RelayEndpoint | null, path: string, options: DownloadOptions = {}): Promise<void> {
+  const problem = fileRefProblem(ref);
+  if (problem) throw new TypeError(`file: ${problem}`);
+  const signal = options.signal;
+  const pause = options.pause ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const keeper = keeperOf(ref, own);
+  const part = `${path}.${randomBytes(6).toString("hex")}.part`;
+  const out = await open(part, "wx", options.mode ?? 0o600);
+  let whole = false;
+  try {
+    if (ref.piece === undefined) {
+      const plain = await downloadFile(ref, own);
+      await out.write(plain, 0, plain.length, 0);
+      options.onProgress?.(plain.length, ref.size);
+    } else {
+      const key = fromHex(ref.key, 32);
+      const iv = fromHex(ref.iv, 12);
+      const pieces = piecesOf(ref.size);
+      const total = sealedBytesOf(ref);
+      const sealedOf = (n: number): number => (n === pieces - 1 ? ref.size - n * FILE_PIECE_BYTES : FILE_PIECE_BYTES) + FILE_TAG_BYTES;
+      const hash = createHash("sha256");
+      let got = 0;
+      let next = 0;
+      let held: Buffer[] = [];
+      let heldBytes = 0;
+      let written = 0;
+      // What the disk refused: the file is not taken, and the relay is not asked again — a stream is gone on with only
+      // where the network cut it.
+      let disk: unknown = null;
+      // A piece is opened once all its bytes are here, written, and only then counted in the file's hash.
+      const feed = async (chunk: Buffer): Promise<void> => {
+        let at = 0;
+        while (at < chunk.length) {
+          if (next >= pieces) throw new NotTheFile("the relay's file is longer than its reference names");
+          const taken = chunk.subarray(at, at + sealedOf(next) - heldBytes);
+          held.push(taken);
+          heldBytes += taken.length;
+          at += taken.length;
+          got += taken.length;
+          if (heldBytes < sealedOf(next)) continue;
+          let plain: Uint8Array;
+          try {
+            plain = await openPiece(key, iv, next, next === pieces - 1, Buffer.concat(held, heldBytes));
+          } catch (e) {
+            throw new NotTheFile((e as Error).message);
+          }
+          try {
+            await out.write(plain, 0, plain.length, written);
+          } catch (e) {
+            disk = e;
+            throw e;
+          }
+          hash.update(plain);
+          written += plain.length;
+          next += 1;
+          held = [];
+          heldBytes = 0;
+          options.onProgress?.(written, ref.size);
+        }
+      };
+      let tries = 0;
+      while (got < total) {
+        const from = got;
+        const said = await exchange(keeper, "GET", `/_file/${ref.id}`, from > 0 ? { range: `bytes=${from}-` } : {}, undefined, { signal },
+          async (res): Promise<string> => {
+            const status = res.statusCode ?? 0;
+            if (status === 404) {
+              res.resume();
+              return "gone";
+            }
+            // A relay's file of another length than the reference names is no file, whatever part of it came first.
+            const length = lengthSaid(res);
+            if (length !== null && length !== total) {
+              res.resume();
+              throw new NotTheFile("the relay's file is not the length its reference names");
+            }
+            const range = rangeOf(res.headers["content-range"]);
+            if (status !== (from > 0 ? 206 : 200) || (from > 0 && (range?.from !== from || range.to !== total - 1))) {
+              res.resume();
+              return `status ${status}`;
+            }
+            for await (const c of res) await feed(c as Buffer);
+            return "taken";
+          }).catch((e: unknown) => {
+          if (e instanceof NotTheFile || e === disk || signal?.aborted) throw e;
+          return `failed: ${e instanceof Error ? e.message : String(e)}`;
+        });
+        if (said === "gone") throw new FileGone();
+        if (got >= total) break;
+        if (got > from) tries = 0;
+        else if (++tries > MAX_TRIES) throw new Error(`the relay did not give the file (${said})`);
+        options.log?.("warn", "file_resume", { done_pct: Math.floor((100 * got) / total), tries });
+        await pause(RETRY_MS * Math.max(1, tries));
+      }
+      if (next !== pieces) throw new NotTheFile("the relay's file is shorter than its reference names");
+      if (hash.digest("hex") !== ref.hash) throw new NotTheFile("the file's hash is not the one its reference names");
+    }
+    await out.sync();
+    await out.close();
+    await rename(part, path);
+    whole = true;
+    options.log?.("info", "file_taken", { bytes: ref.size, pieced: ref.piece !== undefined });
+  } finally {
+    if (!whole) {
+      await out.close().catch(() => undefined);
+      await rm(part, { force: true });
+    }
+  }
 }

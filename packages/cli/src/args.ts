@@ -31,6 +31,7 @@ export const FLAGS: Readonly<Record<string, readonly string[]>> = {
   init: ["slug", "name", "name-ru", "chat", "sign-in"],
   dev: ["port", "host", "manifest", "key", "app-key", "check", "tap"],
   lint: ["manifest", "key"],
+  draft: ["out", "manifest", "key", "json"],
   icon: ["out", "fit", "background", "preview", "fix", "monogram", "manifest"],
   sign: ["out", "manifest", "key"],
   bundle: ["sources", "start", "connect", "out", "dir", "manifest"],

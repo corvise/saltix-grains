@@ -2,7 +2,7 @@
  * The wallet's side of the bridge on a computer (Saltix 12-grains §10): it opens a grain in an
  * iframe named `saltix-simulator`, and `@saltix/grain` in the page sends its requests here. The
  * page is framed as Saltix frames it (bridge version 3, `./phone.ts`): inside the safe area below
- * the band that holds the wallet's ⋯ | ✕, or edge to edge when it declares `viewport-fit=cover`, at a
+ * the band that holds the wallet's ⌄ | ⋯, or edge to edge when it declares `viewport-fit=cover`, at a
  * phone's, the Galaxy Z Fold's and an iPhone-like screen's sizes. `npm run dev` serves it with the example grain, `grain dev` with yours
  * (`?manifest=<url>` loads a manifest and opens its page).
  * Sign-in uses a test grain secret kept in this browser (real signatures, checkable by
@@ -136,12 +136,19 @@ async function handle(origin: string, method: string, params: Record<string, unk
   if ("answer" in rule) return rule.answer;
   switch (method) {
     case "grain_info":
-      // Bridge version 3: the page's frame (12-grains §5, §7): zeros and no controls inside the safe area, the bars'
-      // reach and the controls' box edge to edge.
+      // Bridge version 4: the page's frame (12-grains §5, §7): zeros and no controls inside the safe area, the bars'
+      // reach and the controls' box edge to edge; and the camera, the microphone and the location (§6.1).
       return {
         slug: s.slug, version: loaded?.manifest.version ?? 1, form: isSealed() ? "sealed" : "hosted", listing: "unlisted", host: "simulator",
-        host_version: "0.1.0", bridge: 3, language: s.language, theme: s.theme, ...phone.insets(), network: "devnet", start: s.start,
+        host_version: "0.1.0", bridge: 4, language: s.language, theme: s.theme, ...phone.insets(), network: "devnet", start: s.start,
       };
+    case "grain_permissions": {
+      // Bridge version 4 (12-grains §6.1): a kind the manifest lists is the computer's browser's to ask, as Saltix asks
+      // the person on its own sheet; any other is refused at once.
+      const bits = loaded?.manifest.permissions ?? 0;
+      const state = (bit: number) => ((bits & bit) !== 0 ? "ask" : "undeclared");
+      return { camera: state(8), microphone: state(16), location: state(32) };
+    }
     case "grain_login": {
       if (rule.ask && !confirm(`${s.slug} asks to sign you in under a key of its own.`)) throw new Refusal(4001, "the user declined");
       consents.add("login");
@@ -384,8 +391,6 @@ $<HTMLSelectElement>("theme").onchange = () => {
   emit("theme", { theme: settings().theme });
   phone.repaint();
 };
-$<HTMLButtonElement>("hide").onclick = () => emit("visibility", { visible: false });
-$<HTMLButtonElement>("show").onclick = () => emit("visibility", { visible: true });
 $<HTMLButtonElement>("frame").onclick = () => {
   if (!alias) return write("relay: the grain has not opened its relay");
   const from = prompt("From (an address)", "dsalt1q…");

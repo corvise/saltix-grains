@@ -113,10 +113,10 @@ export function fakeChain(over = {}) {
 }
 
 /** A wallet: the user's grain key at the relay, sending requests and keeping every frame it gets, opened. */
-export async function wallet(relay, seed, serverAddress, servers = []) {
+export async function wallet(relay, seed, serverAddress, servers = [], { genesis = chain.genesis } = {}) {
   const secret = new Uint8Array(32).fill(seed);
   const messagingSecret = derive("Salarium grain messaging key v1", secret, new TextEncoder().encode("access"));
-  const client = await RelayClient.connect({ endpoints: [relay.endpoint()], secret, messagingSecret, network: "devnet", log: quiet });
+  const client = await RelayClient.connect({ endpoints: [relay.endpoint()], secret, messagingSecret, network: relay.network, log: quiet });
   const frames = [];
   const waiting = [];
   const others = [];
@@ -131,11 +131,11 @@ export async function wallet(relay, seed, serverAddress, servers = []) {
   const key = toHex(ed25519.getPublicKey(secret));
   const w = {
     client, secret, frames, others, key,
-    address: encodeAddress("devnet", accountId(ed25519.getPublicKey(secret))),
+    address: encodeAddress(relay.network, accountId(ed25519.getPublicKey(secret))),
     /** A request, signed by this wallet's grain key: `over` changes it before it is signed. */
     request(command, args = [], over = {}) {
       const now = Date.now();
-      return signChatRequest({ slug: "access", id: newChatId(), at: now, expires_at: now + DAY, via: null, command, args, text: "", member: null, lang: "en", ...over }, secret, chain.genesis);
+      return signChatRequest({ slug: "access", id: newChatId(), at: now, expires_at: now + DAY, via: null, command, args, text: "", member: null, lang: "en", ...over }, secret, genesis);
     },
     send: (signed) => client.send(serverAddress, encodeChatFrame({ request: signed }), { keep: true }),
     /**
@@ -146,8 +146,8 @@ export async function wallet(relay, seed, serverAddress, servers = []) {
       const at = over.at ?? Date.now();
       const member = signMemberProof({
         slug: "access", account: toHex(accountId(ed25519.getPublicKey(accountSecret))), grain_key: key, expires_at: at + DAY, ...proof,
-      }, accountSecret, chain.genesis);
-      return signChatHello({ slug: "access", id: newChatId(), at, member, lang: "en", ...over }, secret, chain.genesis);
+      }, accountSecret, genesis);
+      return signChatHello({ slug: "access", id: newChatId(), at, member, lang: "en", ...over }, secret, genesis);
     },
     sendHello: (signed) => client.send(serverAddress, encodeChatFrame({ hello: signed }), { keep: true }),
     /**
@@ -159,8 +159,8 @@ export async function wallet(relay, seed, serverAddress, servers = []) {
       const at = over.at ?? Date.now();
       const member = accountSecret === null ? null : signMemberProof({
         slug: "access", account: toHex(accountId(ed25519.getPublicKey(accountSecret))), grain_key: key, expires_at: at + DAY,
-      }, accountSecret, chain.genesis);
-      return signChatSpecAsk({ slug: "access", id: newChatId(), at, member, lang: "en", ...over }, secret, chain.genesis);
+      }, accountSecret, genesis);
+      return signChatSpecAsk({ slug: "access", id: newChatId(), at, member, lang: "en", ...over }, secret, genesis);
     },
     sendAsk: (signed) => client.send(serverAddress, encodeChatFrame({ ask: signed }), { keep: true }),
     /** The specs the server sent so far. */
@@ -178,7 +178,7 @@ export async function wallet(relay, seed, serverAddress, servers = []) {
       }
     },
     /** Why this wallet would not show `signed`, or null (22-grain-chats §4). */
-    problem: (signed, s = spec(), keys = servers) => chatMessageProblem(signed, { chain, ownerKey, servers: keys, spec: s, from: serverAddress, now: Date.now() }),
+    problem: (signed, s = spec(), keys = servers) => chatMessageProblem(signed, { chain: { genesis, network: relay.network }, ownerKey, servers: keys, spec: s, from: serverAddress, now: Date.now() }),
   };
   return w;
 }

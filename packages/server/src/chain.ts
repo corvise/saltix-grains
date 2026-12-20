@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
-  ANSWER_MAX, Light, Node, Refused, Relay, Turns, load, wasmUrl,
+  ANSWER_MAX, Light, Node, NodeError, Refused, Relay, Turns, load, wasmUrl,
   type Chain, type Fetcher, type Hex, type Module, type RelayFetcher, type TurnEvent,
 } from "@salarium/client";
 import type { NetworkName } from "./address.js";
@@ -72,6 +72,10 @@ export function chainRelays(given: readonly string[] = []): RelayEndpoint[] {
   return entries;
 }
 
+/** What a project's commands and its program keep of the chain's client, each in its own directory of state (`.grain/`,
+ *  a unit's `STATE_DIRECTORY`). */
+export const CHAIN_STATE_FILE = "chain.json";
+
 /**
  * What a client held when its host last ran, kept in `file` between runs (`Reached.save`: the chain's public facts,
  * nothing of an account), for `ReachOptions.saved`: nothing where the file holds none, or another network's than
@@ -96,6 +100,22 @@ export function keepChain(file: string, reached: Reached, genesis: string = GENE
   } catch {
     // Nothing is lost that the next start does not read again.
   }
+}
+
+/** How often a program that runs on writes what its chain's client holds (`keepingChain`). */
+export const CHAIN_KEEP_MS = 10 * 60_000;
+
+/** Keep what `reached`'s client holds in `file` for as long as a program runs: now, every `CHAIN_KEEP_MS`, and once
+ *  more when the program ends it by calling what this returns. */
+export function keepingChain(file: string, reached: Reached, genesis: string = GENESIS): () => void {
+  const keep = (): void => keepChain(file, reached, genesis);
+  keep();
+  const timer = setInterval(keep, CHAIN_KEEP_MS);
+  timer.unref();
+  return () => {
+    clearInterval(timer);
+    keep();
+  };
 }
 
 /** A relay's answer to one request: its status, its headers by their names in lower case, its body. */
@@ -277,4 +297,9 @@ export function chainFailure(error: unknown): string {
     }
   }
   return relayFailure(error, CHAIN_REQUEST_MS);
+}
+
+/** A failure on the way to the chain in a person's words (`chainFailure`); anything else as it is. */
+export function chainWords(e: unknown): Error {
+  return e instanceof Refused || e instanceof NodeError ? new Error(chainFailure(e)) : e instanceof Error ? e : new Error(String(e));
 }

@@ -167,7 +167,6 @@
       <label>Theme <select id="theme"><option>dark</option><option>light</option></select></label>
     </div>
     <label>Wallet <select id="wallet"><option value="proves">Saltix: the team's sign-ins carry their member proof</option><option value="legacy">Saltix 0.1.53: no member in sign-ins</option></select></label>
-    <div class="row"><button id="hide">Hide</button><button id="show">Show</button></div>
     <div class="row"><button id="frame">Frame to the grain</button><button id="notification">Check a notification</button></div>
     <label>Address (for requestAddress) <input id="address" value="dsalt1q…"></label>
     <label>Owner key (Ed25519 hex, or {"p256": "…"}; to check invoices and notifications) <input id="owner"></label>
@@ -177,10 +176,10 @@
   <div class="device">
     <div class="row" style="align-items:center;flex-wrap:wrap">
       <label>Device <select id="size"></select></label>
-      <button id="back" title="The system's Back: the page's own history first, then it closes the app">Back</button>
+      <button id="back" title="The system's Back: the page's own history first, then it minimizes the app, which keeps running">Back</button>
       <label class="check"><input type="checkbox" id="box"> The controls' box</label>
     </div>
-    <p style="font-size:12px;color:#9fb0d8;margin:0;max-width:390px">As Saltix frames every app: inside the safe area, below the status bar and a band that holds the wallet's ⋯ | ✕, unless the page declares <code>viewport-fit=cover</code>; then edge to edge, told <code>safe_area</code> and <code>controls</code> (and <code>--saltix-safe-*</code>, <code>--saltix-controls-*</code>). Keep tappable things out of that box; test at the Galaxy Z Fold's sizes and the iPhone-like screen, light and dark (AGENTS.md).</p>
+    <p style="font-size:12px;color:#9fb0d8;margin:0;max-width:390px">As Saltix frames every app: inside the safe area, below the status bar and a band that holds the wallet's ⌄ | ⋯, unless the page declares <code>viewport-fit=cover</code>; then edge to edge, told <code>safe_area</code> and <code>controls</code> (and <code>--saltix-safe-*</code>, <code>--saltix-controls-*</code>). Keep tappable things out of that box; test at the Galaxy Z Fold's sizes and the iPhone-like screen, light and dark (AGENTS.md).</p>
     <p class="frame-mode" id="frame-mode"></p>
     <div class="phone" id="phone" data-glyphs="light" data-nav-glyphs="light">
       <div class="sys-band" id="band"></div>
@@ -189,13 +188,15 @@
       <div class="sys-bar sys-status" id="status-bar"><span>9:41</span><span>▂▄▆ ▮</span></div>
       <div class="sys-bar sys-nav" id="nav-bar"><span></span></div>
       <div class="sys-controls" id="capsule" role="group" aria-label="The wallet's controls">
-        <button id="more" aria-label="More: the app's sheet">⋯</button><button id="close" aria-label="Close the app">✕</button>
+        <button id="minimize" aria-label="Minimize: the app keeps running">⌄</button><button id="more" aria-label="More: the app's sheet, with Close">⋯</button>
       </div>
       <div class="splash" id="splash" hidden><div class="progress"></div><div class="icon" id="splash-icon"></div><div id="splash-name"></div></div>
       <div class="closed" id="closed" hidden><span>The app is closed.</span><button id="reopen">Open again</button></div>
+      <div class="closed" id="minimized" hidden><span>The app is minimized: its page runs on, told it is not visible.</span><button id="restore">Open it</button></div>
       <div class="scrim" id="sheet" hidden>
         <div class="sheet" role="dialog" aria-label="The app's sheet">
           <div class="who"><div class="icon" id="sheet-icon">◆</div><div><strong id="sheet-name"></strong><div class="note">hosted · unlisted · the simulator</div></div></div>
+          <button data-row="close">Close</button>
           <button data-row="chat">Chat</button>
           <button data-row="manage">Manage</button>
           <button data-row="awaiting">Awaiting you</button>
