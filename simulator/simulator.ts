@@ -27,7 +27,10 @@ import { notificationProblem, decodeNotification } from "../packages/server/src/
 import { type DeviceKey, deviceKeyOf } from "../packages/server/src/keys";
 import { setupChat } from "./chat";
 import { sealedOrigin } from "../packages/server/src/sign-in";
-import { BridgeLimiter, bridgeAnswer, bridgeEvent, devPageUrl, manageRule, permissionRule, storageRule, tapRule } from "../packages/grain/src/rules";
+import {
+  BridgeLimiter, bridgeAnswer, bridgeEvent, devPageUrl, manageRule, permissionRule, storageRule, tapRule, DEV_FILES, DEV_PIECE, DEV_PICKED, DEV_PLACE,
+  FILE_ALLOWANCES,
+} from "../packages/grain/src/rules";
 import { type SheetManifest, fetchProfile, showConnectSheet } from "./connect-sheet";
 import { DEVICES, setupPhone } from "./phone";
 import { ICON_PATH } from "./icon";
@@ -77,9 +80,49 @@ function write(line: string) {
 }
 
 class Refusal extends Error {
-  constructor(public code: number, message: string) {
+  constructor(public code: number, message: string, public data?: Record<string, unknown>) {
     super(message);
   }
+}
+
+// ── The person's cloud (65-cloud §7): the development server keeps the app's folder (`DevFiles`) and serves its files
+// at the reserved paths the page reads; the simulator hands it what the page asks and opens the pickers Saltix opens.
+
+/** What the development server's folder answers a method. */
+async function folderAsk(method: string, params: Record<string, unknown>): Promise<unknown> {
+  const res = await fetch(DEV_FILES, { method: "POST", body: JSON.stringify({ method, params }) });
+  const answer = (await res.json()) as { result?: unknown; error?: { code: number; message: string; data?: Record<string, unknown> } };
+  if (answer.error) throw new Refusal(answer.error.code, answer.error.message, answer.error.data);
+  return answer.result ?? null;
+}
+
+/** A piece of a write, as the page posted it: the file stands once its last piece is in. */
+async function folderPiece(piece: ArrayBuffer): Promise<{ path: string; done: boolean }> {
+  const res = await fetch(DEV_PIECE, { method: "POST", body: piece });
+  const answer = (await res.json()) as { result?: { path: string; done: boolean }; error?: { code: number; message: string } };
+  if (answer.error) throw new Refusal(answer.error.code, answer.error.message);
+  return answer.result!;
+}
+
+/** The files the person picks of this computer, as Saltix opens the phone's picker: none is a refusal (4001). */
+function pickFiles(accept: unknown, multiple: unknown): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = multiple === true;
+    if (Array.isArray(accept)) input.accept = accept.filter((a) => typeof a === "string").join(",");
+    input.addEventListener("change", () => resolve(Array.from(input.files ?? [])));
+    input.addEventListener("cancel", () => resolve([]));
+    input.click();
+  });
+}
+
+/** A picked file put into the app's folder by the wallet itself, never through the page. */
+async function putPicked(path: string, file: File): Promise<Record<string, unknown>> {
+  const res = await fetch(`${DEV_PLACE}?path=${encodeURIComponent(path)}&type=${encodeURIComponent(file.type || "application/octet-stream")}`, { method: "POST", body: file });
+  const answer = (await res.json()) as { result?: Record<string, unknown>; error?: { code: number; message: string; data?: Record<string, unknown> } };
+  if (answer.error) throw new Refusal(answer.error.code, answer.error.message, answer.error.data);
+  return answer.result!;
 }
 
 const consents = new Set<string>();
@@ -140,7 +183,7 @@ async function handle(origin: string, method: string, params: Record<string, unk
       // reach and the controls' box edge to edge; and the camera, the microphone and the location (§6.1).
       return {
         slug: s.slug, version: loaded?.manifest.version ?? 1, form: isSealed() ? "sealed" : "hosted", listing: "unlisted", host: "simulator",
-        host_version: "0.1.0", bridge: 4, language: s.language, theme: s.theme, ...phone.insets(), network: "devnet", start: s.start,
+        host_version: "0.1.0", bridge: 5, language: s.language, theme: s.theme, ...phone.insets(), network: "devnet", start: s.start,
       };
     case "grain_permissions": {
       // Bridge version 4 (12-grains §6.1): a kind the manifest lists is the computer's browser's to ask, as Saltix asks
@@ -271,6 +314,47 @@ async function handle(origin: string, method: string, params: Record<string, unk
     // A grain always opens as a full app (bridge 3): expanding changes nothing.
     case "grain_expand": case "grain_haptic": case "grain_share":
       return null;
+    case "grain_files_list": case "grain_files_put": case "grain_files_get": case "grain_files_move": case "grain_files_remove": case "grain_files_usage":
+      return folderAsk(method, params);
+    case "grain_files_allow": {
+      // Saltix's own sheet above the app: what it holds and what it asks, of how much the person has; 1, 2 or 5 GiB.
+      if (driven) throw new Refusal(4001, "declined: grain dev --check allows nothing");
+      const { used, allowance } = (await folderAsk("grain_files_usage", {})) as { used: number; allowance: number };
+      const gib = (n: number) => `${(n / 1024 ** 3).toFixed(n % 1024 ** 3 === 0 ? 0 : 2)} GiB`;
+      const answer = prompt(`${s.slug} holds ${gib(used)} of your storage (${gib(allowance)} allowed) and asks for ${gib(Number(params.bytes) || 0)}.\n` +
+        `Allow it ${FILE_ALLOWANCES.map(gib).join(", ")}, or "all" that is left:`, gib(FILE_ALLOWANCES[0]!).split(" ")[0]);
+      if (answer === null) throw new Refusal(4001, "the user declined");
+      const choice = answer.trim() === "all" ? "all" : FILE_ALLOWANCES.find((a) => a === Number(answer) * 1024 ** 3);
+      if (choice === undefined) throw new Refusal(4001, "the user chose none of the allowances");
+      return folderAsk("grain_files_allow", { choice });
+    }
+    case "grain_files_pick": {
+      if (driven) throw new Refusal(4001, "declined: grain dev --check picks no file");
+      const base = typeof params.path === "string" ? params.path + "/" : "";
+      const picked = await pickFiles(params.accept, params.multiple);
+      if (picked.length === 0) throw new Refusal(4001, "the user picked none");
+      const files = [];
+      for (const f of picked) {
+        const entry = await putPicked(base + f.name.normalize("NFC"), f);
+        emit("files", { path: entry.path as string, here: true, kept: "kept" });
+        files.push(entry);
+      }
+      return { files };
+    }
+    case "grain_cloud_pick": {
+      // The person's whole cloud is a picker of this computer's files here: each picked is the page's under a token.
+      if (driven) throw new Refusal(4001, "declined: grain dev --check picks no file");
+      const picked = await pickFiles(params.accept, params.multiple);
+      if (picked.length === 0) throw new Refusal(4001, "the user picked none");
+      const files = [];
+      for (const f of picked) {
+        const type = f.type || "application/octet-stream";
+        const res = await fetch(`${DEV_PICKED}?type=${encodeURIComponent(type)}`, { method: "POST", body: f });
+        const { result } = (await res.json()) as { result: { token: string } };
+        files.push({ token: result.token, name: f.name, size: f.size, type });
+      }
+      return { files };
+    }
     default:
       throw new Refusal(4200, `unsupported method ${method}`);
   }
@@ -278,7 +362,23 @@ async function handle(origin: string, method: string, params: Record<string, unk
 
 window.addEventListener("message", async (event) => {
   if (event.source !== frame.contentWindow) return;
-  const m = event.data as { saltixSim?: number; id?: number; method?: string; params?: Record<string, unknown>; activation?: boolean | null };
+  const m = event.data as { saltixSim?: number; id?: number; method?: string; params?: Record<string, unknown>; activation?: boolean | null; piece?: ArrayBuffer };
+  if (m && m.saltixSim === 1 && m.piece instanceof ArrayBuffer) {
+    // A write's piece, one binary message (65-cloud §7.1): answered once the folder holds it.
+    try {
+      const { path, done } = await folderPiece(m.piece);
+      if (done) {
+        write(`grain_files_put ${path}: the file stands`);
+        emit("files", { path, here: true, kept: "kept" });
+      }
+      frame.contentWindow?.postMessage({ saltixSim: 1, id: m.id, result: null }, event.origin);
+    } catch (e) {
+      const err = e instanceof Refusal ? { code: e.code, message: e.message } : { code: 5000, message: String(e) };
+      write(`a piece ✖ ${err.code} ${err.message}`);
+      frame.contentWindow?.postMessage({ saltixSim: 1, id: m.id, error: err }, event.origin);
+    }
+    return;
+  }
   if (!m || m.saltixSim !== 1 || !m.method) return;
   // What Saltix posts, at most 64 KiB of JSON: a longer answer becomes its error (bridgeAnswer).
   const reply = (body: { result: unknown } | { error: { code: number; message: string } }) => {
@@ -292,7 +392,7 @@ window.addEventListener("message", async (event) => {
     calls.push({ method: m.method, ok: true });
     reply({ result });
   } catch (e) {
-    const err = e instanceof Refusal ? { code: e.code, message: e.message } : { code: 5000, message: String(e) };
+    const err = e instanceof Refusal ? { code: e.code, message: e.message, ...(e.data ? { data: e.data } : {}) } : { code: 5000, message: String(e) };
     write(`${m.method} ${JSON.stringify(m.params)} ✖ ${err.code} ${err.message}`);
     refused.push({ method: m.method, code: err.code, message: err.message });
     calls.push({ method: m.method, ok: false, code: err.code, message: err.message });

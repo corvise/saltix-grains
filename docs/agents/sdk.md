@@ -9,8 +9,8 @@ repository's account of what apps need of them, and the golden vectors in `vecto
 
 | Where | What |
 |---|---|
-| `packages/grain/src/rules.ts` | `@saltix/grain/rules`, the wallet's bridge rules the simulator plays by (as Saltix's Android app applies them: its bridge, container, storage and sealed site): `tapRule`, `permissionRule`, `manageRule`, `BridgeLimiter` (a bucket per known method only), `bridgeAnswer` and `bridgeEvent` (64 KiB), `storageRule`, `sealedCsp`, `devPageUrl` (where a development wallet opens a page: a sealed one's start page from the bundle's root, never beside the manifest); tested in `packages/grain/test/rules.test.mjs`; never part of a page's `index.js` |
-| `packages/grain/src/index.ts` | `@saltix/grain`, the page's side of the bridge, one module (`grain init` copies it into `public/`); `layoutSheet`, where `grain.layout()` keeps its CSS variables below the wallet's; and the wallet's rules the simulator plays by (`frameFor`, `controlsFor`, `pageColorOf`, `frameColors`, `shortAddress`) |
+| `packages/grain/src/rules.ts` | `@saltix/grain/rules`, the wallet's bridge rules the simulator plays by (as Saltix's Android app applies them: its bridge, container, storage and sealed site): `tapRule`, `permissionRule`, `manageRule`, `BridgeLimiter` (a bucket per known method only), `bridgeAnswer` and `bridgeEvent` (64 KiB), `storageRule`, `sealedCsp`, `devPageUrl` (where a development wallet opens a page: a sealed one's start page from the bundle's root, never beside the manifest); **the app's folder of the person's cloud** (bridge 5, Saltix 65-cloud §7): `fileNameRefusal` (Saltix's reader's reasons, held to `vectors/cloud-names-v1.json`), `filePath`, `filePutRule` (the allowance, the person's storage), `fileMoveRule`, `readWritePiece` and `writePieceRule` (a write's binary messages), `byteRange`, `AppFolder` (the folder as the wallet keeps it) and `DevFiles` (the person's cloud as `grain dev` and `npm run dev` play it, in memory, with the reserved paths); tested in `packages/grain/test/rules.test.mjs`; never part of a page's `index.js` |
+| `packages/grain/src/index.ts` | `@saltix/grain`, the page's side of the bridge, one module (`grain init` copies it into `public/`); `layoutSheet`, where `grain.layout()` keeps its CSS variables below the wallet's; the wallet's rules the simulator plays by (`frameFor`, `controlsFor`, `pageColorOf`, `frameColors`, `shortAddress`); `grain.files` and `grain.cloud` (a write in pieces through `Provider.write`, a path in NFC, `fileUrl`); and **`GrainDb`, the person's own database** (`grain.db.open`; 65-cloud §7.4): a hybrid logical clock's stamps, a field's write with the higher stamp standing and a deletion against what is stamped below it (`withChange`, `withState`, `shown`), the page's IndexedDB (`indexedStore`; `memoryStore` for a test), each device's logs and the snapshots that fold them in the app's folder (`DbFiles`, `walletFiles`), a log never written again with other words (its outbox), another device's logs held every one up to a number, a snapshot past `DB_SNAP_LOGS` that removes only what it read, a deletion's mark folded past `TOMBSTONE_DAYS`; tested in `packages/grain/test/files.test.mjs` and `db.test.mjs` |
 | `packages/server/src/` | `@saltix/grain-server`; `index.ts` re-exports every module below |
 | `manifest.ts`, `registry.ts`, `tx.ts`, `handle.ts` | the manifest, the registry's calls (`signGrainTx`, `grainCallProblem`), transactions v3, usernames |
 | `chat.ts`, `chat-card.ts` | the chat's formats (specs, requests, messages, member proofs) and the card builder |
@@ -134,6 +134,38 @@ Tests import `dist/`: build the package before running its tests by path, and ag
 ## Decisions
 
 What the SDK decided, and why, where a choice was made; the newest first. A change that goes against one says so here.
+
+- **2026-12-21, each person's data in their own cloud** (Saltix 12-grains §5.3, 65-cloud §7, bridge version 5; the
+  owner's word that an app's data of a person is that person's, kept in their cloud and never with the app's owner, as
+  a lotto's tickets are each player's):
+  - **Files are the wallet's, tables are the page's.** `grain.files` is the bridge's (a folder, paths, pieces, reads at
+    the page's own origin); `grain.db` is the SDK's, on those files, so the wallet keeps sealed files and knows nothing
+    of a schema. Rejected: a database in the wallet (a query language and its versions in every wallet); a server of
+    the network's holding people's databases (the owner's word is the opposite).
+  - **A write's bytes are binary messages** (`window.saltix.write`, 16 bytes of the write, 8 of the offset, 1 MiB at
+    most), each answered once held: a 2 GiB file is never JSON, hex or one message. Reads are the page's own, at a
+    reserved path of its origin, so an `<img>` or a `<video>` reads a file as any resource, with `Range`.
+  - **One answer on every device, by stamps**: a field's write with the higher stamp of a hybrid logical clock stands,
+    a deletion stands against every write stamped below it, and a put is a deletion with its fields one stamp above.
+    Rejected: last-writer-wins by record (two devices writing two fields of one record would lose one); the order the
+    logs came in (two devices would hold two answers).
+  - **What another device may have read is never written again with other words**: a log that did not go goes again
+    under its number, whole (its outbox), and the next words take the next number.
+  - **What a device holds of another's logs is every one up to a number**: a log after a gap waits for it, so that
+    whatever a snapshot says it holds, it holds. A device removes only the snapshots it read and the logs it holds;
+    every reader merges whatever snapshots stand, whole. Rejected: the newest snapshot alone (one written meanwhile
+    elsewhere would be lost with the logs it removed); a floor applied to snapshots (a device that had not seen an old
+    record yet would lose a live one): the floor passes by only a log's late changes.
+  - **A name's character is decided by the protocol's fixed list** (`nameCharRefused`, the server's `refusedChar` held
+    to it for every code point), never an engine's Unicode tables; `vectors/cloud-names-v1.json` holds it to the chain's
+    formats and to Saltix's reader. Two copies stand because `@saltix/grain` carries nothing of the server's package.
+  - **The simulator plays the folder by the wallet's rules** (`AppFolder`, `DevFiles`), in the development server's
+    memory, which serves the reserved paths: the page reads its files there as it will in Saltix. Rejected: a service
+    worker of the simulator's (a second origin's rules), and files kept on the computer's disk (a development cloud that
+    outlived its server would hold what no person's would).
+  - **Owed**: Saltix's side of bridge 5 (its binary messages, reserved paths, the allowance's sheet, the cloud's picker,
+    the line that an app keeps a person's data theirs alone) comes in Saltix's next release; until then Saltix answers
+    `grain_files_*` with 4200, and `grain.db` stays the device's own.
 
 - **2026-12-17, another app's chat used by a program** (Saltix 48-agents §21; the owner's word that agents use each
   other's businesses' apps):

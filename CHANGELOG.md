@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+- grain, simulator, cli, docs: **each person's data in their own cloud — `grain.files` and `grain.db`** (bridge version
+  5, Saltix 12-grains §5.3, 65-cloud §7; the owner's word of 2026-12-21 that an app's data of a person is kept in that
+  person's cloud, never with the app's owner, as a lotto's tickets are each player's). `grain.files`: files up to 2 GiB
+  in the app's own folder of the person's cloud — `put` in pieces of 1 MiB through `window.saltix.write` (binary
+  messages), `url` and `read` at the page's own origin (`/.well-known/saltix-files/…`), `list`, `move`, `remove`,
+  `pick`, `usage`, `allow` (the wallet's sheet: 1, 2 or 5 GiB past the 100 MiB an app has unasked), a path in NFC;
+  `grain.cloud.pick` and its tokens. **`grain.db`**, a database of the person's own on those files: collections of JSON
+  records (256 KiB, ids of 1–128 bytes), indexes, queries (equality, a range or a prefix, an order, a limit, a cursor),
+  `batch` whole or not at all, `watch`; it answers from the page's own IndexedDB at once and keeps each device's log
+  and the snapshots that fold them in the app's folder — of two writes of one field the higher stamp of a hybrid logical
+  clock stands, a deletion stands against what is stamped below it, a log is never written again with other words, a
+  device holds another's logs every one up to a number, a snapshot past 32 logs removes only what it read, and a
+  deletion's mark is folded away after 90 days. `@saltix/grain/rules`: the bridge's version 5 (methods, taps, the
+  `storage` permission, rates), a name and a path held to `vectors/cloud-names-v1.json` by the text rule's fixed list
+  (`nameCharRefused`, held to the server's `refusedChar` for every code point), the allowance, a write's pieces,
+  `AppFolder` and `DevFiles`. `GrainError.data` (`needs`, past the allowance); codes 4404 and 4507. `grain dev` and
+  `npm run dev` play the person's cloud in memory; the simulator opens the pickers and the allowance's sheet. Rule 12 of
+  every app (`appRules`), AGENTS.md's *Each person's data*, the guide, README, the protocol's page and how-it-works say
+  it. 19 tests of the rules, 7 of the files, 16 of the database (three devices agreeing in any order of their logs).
+
 - docs, cli, simulator: **the wallet's controls are `⌄ | ⋯` for an app of the network, which Saltix keeps running**
   (Saltix 12-grains §7, amended 2026-12-20): Minimize, then ⋯, whose sheet holds Close first; `⋯ | ✕` for a draft, in the
   same box, so `grain_info.controls` and the `--saltix-controls-*` variables are as they were and no page changes. The

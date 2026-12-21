@@ -519,7 +519,7 @@ const layout = await grain.layout();           // the frame: { safeArea, control
 await grain.ready();                           // says the first screen is drawn; Saltix ignores it today
 const answer = await grain.login(challenge);   // { key, signature, at, origin, member }: check it on your server
 const gate = gateOf(await grain.signIn({ url: "https://api.chess.example/" }), TEAM); // "open", "refused", "update"…
-await grain.storage.set("rating", "1640");     // synced across the user's devices, 1 MiB per grain
+await grain.storage.set("rating", "1640");     // synced across the user's devices, 1 MiB per grain (records)
 const { id } = await grain.pay({ invoice });   // from a tap; the wallet's own sheet and PIN
 grain.on("theme", ({ theme }) => repaint(theme));
 
@@ -528,9 +528,33 @@ await grain.relay.send(peer, bytes, { keep: true });   // sealed to peer's key; 
 const stop = grain.relay.onFrame((from, payload) => apply(from, payload));
 await grain.notifications.allow();             // asked once: your server may notify with the grain closed
 await grain.manage.open({ section: "members" }); // from a tap: the app's own manage page, for its team (bridge 3)
+
+// Each person's data in their own cloud (bridge 5): the app's owner holds none of it.
+await grain.files.put("photos/sea.jpg", blob);  // any size up to 2 GiB, in pieces; 100 MiB an app with nothing asked
+img.src = grain.files.url("photos/sea.jpg");    // read at the page's own origin, as any resource
+const db = await grain.db.open("main", { tickets: { indexes: { byDraw: ["draw", "number"] } } });
+await db.collection("tickets").put("t1", { draw: 42, number: 7, won: false });
+const mine = await db.collection("tickets").query({ index: "byDraw", equals: [42] });
+db.collection("tickets").watch({ index: "byDraw", equals: [42] }, (page) => render(page.records));
 ```
 
 Frames without a sponsor use the relay's free share, never the user's own channel.
+
+**Each person's data is the person's** (bridge version 5, Saltix [12-grains §5.3](docs/protocol/grains.md#53-storage)):
+what an app keeps of one person is in that person's own storage, sealed under their keys, on every device of theirs —
+never on the app's server, and its owner holds none of it. Three depths, all under the `storage` permission:
+`grain.storage` (records, 1 MiB an app), `grain.files` (files of any size up to 2 GiB in the app's folder of the
+person's cloud: `put` in pieces, `url` and `read` at the page's own origin, `list`, `move`, `remove`, `pick` from the
+phone, `usage`, and `allow`, which asks the person on the wallet's sheet for 1, 2 or 5 GiB past the 100 MiB an app has
+unasked), and **`grain.db`**, a database of the person's own on those files: collections of records (JSON of at most
+256 KiB under ids of 1–128 bytes), indexes, queries (equality on an index's first fields, a range or a prefix on the
+next, an order, a limit and a cursor), `batch`, and `watch`, a query's records kept current as this device or another
+of the person's changes them. It answers from the page's own storage at once, without the network; its changes reach
+the person's other devices through their cloud, and every device that holds the same changes holds the same records.
+A lotto's tickets and a game's progress are each player's own there; what players share — a draw, a prize — is the
+chain's, live play goes through `grain.relay`, and a table only the app's owner must hold is its server's, holding
+only what a player chose to send. `grain.cloud.pick` lets the person hand the app a file of their whole cloud, read
+and never changed. `grain dev`'s simulator keeps the app's folder in memory while it runs.
 
 **Check first, render after** (Saltix [12-grains §5.1a](docs/protocol/grains.md#51a-the-teams-sign-in-check-first-render-after)): a page for some people only (its team, a private circle)
 shows a splash (its icon and name, marked `data-grain-splash`) until `grain.signIn({ url })` resolves, then the app or a
@@ -568,8 +592,9 @@ pseudonym of this app alone.
 
 Every method rejects with a `GrainError` whose `code` is `4001` (the user refused), `4100` (not permitted: the
 manifest does not ask for it, no consent, no tap before a payment or before leaving the grain, or not on the app's
-team), `4200` (unsupported), `4290` (rate limited), `-32602` (invalid parameters), `5000` (the wallet failed) or `4900`
-(not in a wallet).
+team; a write past the app's allowance, with `data.needs`), `4200` (unsupported), `4290` (rate limited), `4404`
+(nothing stands at that path), `4507` (the person's storage has no room for it), `-32602` (invalid parameters), `5000`
+(the wallet failed) or `4900` (not in a wallet).
 
 ## The server
 

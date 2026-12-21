@@ -136,6 +136,18 @@ export type KeyForm = {
  | "keeping" | {
     keep_end: Integer;
 }
+/** From protocol version 14: the storage terms' sums, the sums of the terms paid for to a day by that day, the
+ * full nodes' room, an epoch's storage pot, and an account's term by its address; from version 15, what the full
+ * nodes' archives were proven to hold in an epoch. */
+ | "stored" | {
+    stored_end: Integer;
+} | "room" | {
+    storage_pot: Integer;
+} | {
+    term: string;
+} | {
+    archived: Integer;
+}
 /** The last block's output, the epoch's randomness being folded, and the lanes' counts the base fee follows from. */
  | "output" | "accumulator" | "fee"
 /** A key's mark, by its 32 or 48 bytes; a code, by its hash; one of the latest blocks, by its height's last byte. */

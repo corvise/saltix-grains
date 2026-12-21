@@ -1,0 +1,260 @@
+{
+  "names": [
+    {
+      "name": "notes.txt",
+      "refused": null
+    },
+    {
+      "name": "Фото 2026.jpg",
+      "refused": null
+    },
+    {
+      "name": ".db",
+      "refused": null
+    },
+    {
+      "name": "я",
+      "refused": null
+    },
+    {
+      "name": "日本語.txt",
+      "refused": null
+    },
+    {
+      "name": "a b",
+      "refused": null
+    },
+    {
+      "name": "...",
+      "refused": null
+    },
+    {
+      "name": "-",
+      "refused": null
+    },
+    {
+      "name": "é",
+      "refused": null
+    },
+    {
+      "name": "Å",
+      "refused": null
+    },
+    {
+      "name": "e.",
+      "refused": null
+    },
+    {
+      "name": "",
+      "refused": "empty"
+    },
+    {
+      "name": ".",
+      "refused": "dots"
+    },
+    {
+      "name": "..",
+      "refused": "dots"
+    },
+    {
+      "name": "a/b",
+      "refused": "slash"
+    },
+    {
+      "name": "a\\b",
+      "refused": "slash"
+    },
+    {
+      "name": "/",
+      "refused": "slash"
+    },
+    {
+      "name": "é",
+      "refused": "nfc"
+    },
+    {
+      "name": "Café",
+      "refused": "nfc"
+    },
+    {
+      "name": "Å",
+      "refused": "nfc"
+    },
+    {
+      "name": "Å",
+      "refused": "nfc"
+    },
+    {
+      "name": "a\u0000",
+      "refused": "char"
+    },
+    {
+      "name": "a\nb",
+      "refused": "char"
+    },
+    {
+      "name": "a\tb",
+      "refused": "char"
+    },
+    {
+      "name": "a",
+      "refused": "char"
+    },
+    {
+      "name": "",
+      "refused": "char"
+    },
+    {
+      "name": "​",
+      "refused": "char"
+    },
+    {
+      "name": "‍",
+      "refused": "char"
+    },
+    {
+      "name": "﻿",
+      "refused": "char"
+    },
+    {
+      "name": "­",
+      "refused": "char"
+    },
+    {
+      "name": "‮",
+      "refused": "char"
+    },
+    {
+      "name": "a b",
+      "refused": "char"
+    },
+    {
+      "name": "a b",
+      "refused": "char"
+    },
+    {
+      "name": "࢐",
+      "refused": "char"
+    },
+    {
+      "name": "𓐰",
+      "refused": "char"
+    },
+    {
+      "name": "𓐿",
+      "refused": "char"
+    },
+    {
+      "name": "󠀁",
+      "refused": "char"
+    },
+    {
+      "name": "󠁿",
+      "refused": "char"
+    },
+    {
+      "name": "𝅳",
+      "refused": "char"
+    },
+    {
+      "name": "؀",
+      "refused": "char"
+    },
+    {
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "refused": null
+    },
+    {
+      "name": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя",
+      "refused": null
+    },
+    {
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "refused": "long"
+    },
+    {
+      "name": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя",
+      "refused": "long"
+    },
+    {
+      "name": "日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日",
+      "refused": "long"
+    }
+  ],
+  "paths": [
+    {
+      "path": "a",
+      "refused": null
+    },
+    {
+      "path": "photos/2026/sea.jpg",
+      "refused": null
+    },
+    {
+      "path": ".db/main/log/0123456789abcdef/1",
+      "refused": null
+    },
+    {
+      "path": "Фото/Море.jpg",
+      "refused": null
+    },
+    {
+      "path": "",
+      "refused": "path"
+    },
+    {
+      "path": "/a",
+      "refused": "empty"
+    },
+    {
+      "path": "a/",
+      "refused": "empty"
+    },
+    {
+      "path": "a//b",
+      "refused": "empty"
+    },
+    {
+      "path": "a/./b",
+      "refused": "dots"
+    },
+    {
+      "path": "a/../b",
+      "refused": "dots"
+    },
+    {
+      "path": "a/b\u0000",
+      "refused": "char"
+    },
+    {
+      "path": "a\\b/c",
+      "refused": "slash"
+    },
+    {
+      "path": "x/é",
+      "refused": "nfc"
+    },
+    {
+      "path": "a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a",
+      "refused": null
+    },
+    {
+      "path": "a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a",
+      "refused": "names"
+    },
+    {
+      "path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "refused": "path"
+    },
+    {
+      "path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "refused": null
+    }
+  ],
+  "rules": [
+    "a name: 1-255 bytes of UTF-8 in NFC; no character the text rule of names refuses (19-connect §3: Unicode Cc, its Cf as of Unicode 15.1 — connect-v1.json's list —, U+2028, U+2029); no / or \\; not . or ..; refused, in this order: empty, long, dots, slash, nfc, char",
+    "a path of an app's folder: 1 to 16 names joined by /, at most 1 024 bytes; refused: path (empty or too long), names (more than 16), else the first refused name's reason"
+  ],
+  "spec": "65-cloud §3, §7.1",
+  "version": 1
+}

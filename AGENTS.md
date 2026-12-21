@@ -27,7 +27,8 @@ file, and the protocol has pages of its own:
 
 ## Quick path: a page-only app
 
-A page that works on its own (a game, a tool, what it keeps per user in `grain.storage`) needs no server and no
+A page that works on its own (a game, a tool; what it keeps of each person in `grain.storage`, `grain.files` and
+`grain.db`, in that person's own cloud) needs no server and no
 hosting: the network's nodes keep it, and nobody can switch it off. **Whose the app is decides how it is published.**
 An app its owner made in Saltix is published by this computer's paired key, each version confirmed on the owner's
 phone: [Start here](#start-here-saltixs-brief-or-the-pairing-command), below. With no phone, on a test network, a key
@@ -90,7 +91,7 @@ for each version you publish, which waits for them in the app's chat in their Sa
 
    | The app | A program? |
    |---|---|
-   | a page that works on its own (a game, a tool; what it keeps per user in `grain.storage`) | no |
+   | a page that works on its own (a game, a tool; what it keeps of each person in their own cloud: `grain.storage`, `grain.files`, `grain.db`) | no |
    | users who have it open together, live (`grain.relay` frames between them) | no |
    | a chat; payments it delivers on; state shared between users; notifications while it is closed; a page for some people only | yes: `ChatServer`, which connects out to the relays (no domain, open port or certificate) |
 
@@ -402,8 +403,10 @@ This is everything Saltix tells a page (bridge version 3, Saltix 0.1.54; Saltix 
 - **Its limits**: a payment, the app's chat (`grain.chat.open`), its page in the wallet (`grain.manage.open`, the team
   only) and asking again for the address or notifications need a tap of the user within 5 seconds; what the manifest
   does not ask for is 4100; each method has a rate (4290 past it); storage keeps keys of 1 to 128 bytes, values of
-  60 KiB, 1 MiB an app; and an answer or an event is at most 64 KiB of JSON: a longer answer is the error 5000, a longer
-  event is dropped. A relay frame arrives as hex, twice its size, so one over about 32 KB never reaches a page: keep
+  60 KiB, 1 MiB an app; the app's folder of the person's cloud (bridge 5) holds files of up to 2 GiB, 100 MiB an app
+  until the person allows more (`grain.files.allow`, from a tap), 4404 where nothing stands at a path and 4507 where the
+  person's storage is full; and an answer or an event is at most 64 KiB of JSON: a longer answer is the error 5000, a
+  longer event is dropped. A relay frame arrives as hex, twice its size, so one over about 32 KB never reaches a page: keep
   frames small. `grain dev`'s simulator holds a page to all of it (`@saltix/grain/rules`).
 
 **No design tokens.** Saltix gives a page no colours, palette, accent, fonts, corners or spacing, and no CSS variables
@@ -426,6 +429,32 @@ the band, the margins and the icons in the same order and reads the colour at th
 **The wallet's splash** (the app's icon and name over Saltix's background, a thin progress line at the top) shows while
 the page loads and goes once it has loaded: `grain.ready()` neither holds nor hides it, and Saltix ignores that call
 today (so does the simulator). A page that checks first shows a splash of its own until its gate decides (above).
+
+## Each person's data: in their own cloud
+
+What an app keeps of one person is that person's (Saltix [12-grains §5.3](docs/protocol/grains.md#53-storage), bridge
+version 5): in their own storage, sealed under their keys, on every device of theirs — never on the app's server, and
+its owner holds none of it. A lotto keeps each player's tickets and wins in that player's cloud; a game, each player's
+progress. Three depths, all under the `storage` permission:
+
+- **`grain.storage`**: small records at hand on every device at once, 1 MiB an app.
+- **`grain.files`**: files up to 2 GiB in the app's own folder of the person's cloud — `put` (in pieces, its folders
+  made), `url` and `read` at the page's own origin (`/.well-known/saltix-files/…`), `list`, `move`, `remove`, `pick`
+  (the person's phone files, from a tap), `usage`. 100 MiB an app with nothing asked; past it a write is 4100 with
+  `data.needs`, and `allow`, from a tap, asks the person for 1, 2 or 5 GiB on the wallet's own sheet.
+- **`grain.db`**: a database of the person's own on those files — `grain.db.open(name, schema)`, collections of JSON
+  records (at most 256 KiB, ids of 1–128 bytes), indexes, `query` (equality on an index's first fields, a range or a
+  prefix on the next, an order, a limit, a cursor), `batch` (whole or not at all), `watch`. It answers from the page's
+  own storage at once, without the network, and reaches the person's other devices through their cloud: every device
+  that holds the same changes holds the same records (a field's later write stands; a deletion stands against what
+  was written before it).
+
+**What people share is no one's database**: what all must agree on — a draw, a ticket bought, a prize paid — is the
+chain's, which every player checks; live play goes between players by `grain.relay`; what only the app's owner must
+hold — a table of winners — is its server's, holding only what a person chose to send it. **A sealed app that declares
+no `connect` origin and no `relay` permission** is told to its users, by Saltix, as keeping their data theirs alone: it
+can reach nothing but its own origin. `grain.cloud.pick` lets the person hand the app a file of their whole cloud, read
+and never changed. `grain dev`'s simulator keeps the app's folder in memory while it runs.
 
 ## Support for your app
 

@@ -1,5 +1,5 @@
 // The AGENTS.md every `grain init` project gets says what the SDK and its guide for agents say: the full-screen rule,
-// a link to docs/agents/app.md, and the eleven rules every app follows, each as the server `grain init --chat` makes
+// a link to docs/agents/app.md, and the twelve rules every app follows, each as the server `grain init --chat` makes
 // and the SDK's guide have it, so the three never drift apart.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +18,7 @@ test("every project's AGENTS.md links the SDK's guide and keeps the rules, a pag
     assert.ok(text.includes(FULL_SCREEN_RULE), "the full-screen rule, word for word");
     assert.ok(text.includes(`](${APP_GUIDE})`), "the guide, by its address: a project has no copy");
     assert.ok(text.includes(`](${APP_GUIDE}#the-rules-every-app-follows)`));
-    assert.ok(text.includes(appRules), "the eleven rules");
+    assert.ok(text.includes(appRules), "the twelve rules");
     assert.ok(text.includes("`connect.json`"), "the Connect profile is in the project");
     assert.ok(text.includes("--saltix-controls-width"), "and the full-screen ones");
     // Where to start: how it works (by its address), then the steps, never a key pasted.
@@ -52,11 +52,12 @@ test("every project's AGENTS.md links the SDK's guide and keeps the rules, a pag
   for (const text of [page, root, guide]) assert.doesNotMatch(text, /grain (access|profile)[^`\n]*--key owner\.key/);
   assert.ok(!pageStart.includes(".grain/pair.html"), "nothing to pair for a page alone");
   assert.ok(page.indexOf("## The page's frame") < page.indexOf("## The rules every app follows"), "a page's rules first");
-  assert.match(page, /A page alone keeps rules 9 to 11 and the frame's rules above; rules 1 to 8 are for the app's server/);
+  assert.match(page, /A page alone keeps rules 9 to 12 and the frame's rules above; rules 1 to 8 are for the app's server/);
   const chatProject = agentsMd("coach", true);
   assert.ok(chatProject.indexOf("## The rules every app follows") < chatProject.indexOf("## The page's frame"), "a chat's server rules first");
   assert.ok(chatProject.slice(chatProject.indexOf("## Start here"), chatProject.indexOf("## The one rule")).includes(".grain/pair.html"));
-  assert.equal([...appRules.matchAll(/^\d+\. \*\*/gm)].length, 11);
+  assert.equal([...appRules.matchAll(/^\d+\. \*\*/gm)].length, 12);
+  assert.match(appRules, /\*\*Each person's data is the person's, in their own cloud\.\*\*/);
 });
 
 test("a project's AGENTS.md and README send a reader to the SDK's protocol pages, never to the protocol's repository", () => {

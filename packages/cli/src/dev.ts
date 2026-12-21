@@ -5,14 +5,15 @@
 // frames it, with the wallet's controls, on a phone, the Galaxy Z Fold's sizes and an iPhone-like screen, and the bridge
 // answered. A development registry stands in for the network's (`/api/dev`, for the simulator: the team, a private app's
 // members, so that sign-ins carry member proofs; `/api/dev/rpc`, a node's wallet interface for the app's own server), and
-// a sealed grain's pages carry the Content-Security-Policy Saltix serves them with.
+// a sealed grain's pages carry the Content-Security-Policy Saltix serves them with. The person's cloud is played in memory
+// while it runs (`DevFiles`): the app's folder the simulator writes to, and its files at the reserved paths the page reads.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { basename, join, normalize, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type AppKey, type Manifest, ROLES, iconHash } from "@saltix/grain-server";
 import { createDevRegistry } from "@saltix/grain-server/dev";
-import { sealedCsp } from "@saltix/grain/rules";
+import { DevFiles, FILE_PIECE_MAX, FILE_WRITE_HEAD, sealedCsp } from "@saltix/grain/rules";
 import { forOrigin, sign, originOf } from "./project.js";
 import { makeBundle, refusedInBundle, sealed } from "./bundle.js";
 import { ICON_FILES } from "./icon.js";
@@ -52,6 +53,41 @@ function fileIn(dir: string, path: string): string | null {
 /** The simulator's view of the development registry. */
 export const DEV_API = "/api/dev";
 
+/** What the simulator may send of the person's cloud in one request: a write's piece, or a file the person picked
+ *  (the simulator's own bound, not the network's). */
+const PICKED_MOST = 64 * 1024 * 1024;
+
+/** A request's bytes, at most `most`; null past it. */
+async function bytesBody(req: IncomingMessage, most: number): Promise<Uint8Array | null> {
+  const parts: Buffer[] = [];
+  let n = 0;
+  for await (const chunk of req) {
+    n += (chunk as Buffer).length;
+    if (n > most) return null;
+    parts.push(chunk as Buffer);
+  }
+  return new Uint8Array(Buffer.concat(parts));
+}
+
+/** The person's cloud as `grain dev` plays it: what `DevFiles` answers, its bytes read and written here. */
+async function answerFiles(files: DevFiles, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const url = req.url ?? "/";
+  const method = req.method ?? "GET";
+  const reading = method === "GET" || method === "HEAD";
+  if (!reading && !url.startsWith("/_simulator/files") && !url.startsWith("/_simulator/cloud")) return false;
+  if (reading && !url.startsWith("/.well-known/saltix-files/") && !url.startsWith("/.well-known/saltix-cloud/")) return false;
+  const whole = url.startsWith("/_simulator/cloud") || url.startsWith("/_simulator/files/place");
+  const body = reading ? undefined : await bytesBody(req, whole ? PICKED_MOST : FILE_WRITE_HEAD + FILE_PIECE_MAX);
+  if (body === null) {
+    res.writeHead(413).end("too large");
+    return true;
+  }
+  const answer = files.answer({ method, url, body, range: req.headers.range ?? null }, Date.now());
+  if (!answer) return false;
+  res.writeHead(answer.status, answer.headers).end(method === "HEAD" ? undefined : answer.body);
+  return true;
+}
+
 /** A request's JSON body, at most 16 KiB. */
 async function jsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   let text = "";
@@ -83,6 +119,7 @@ export function serve(root: string, manifest: () => Manifest, secret: Uint8Array
   const json = (res: ServerResponse, status: number, body: unknown): void => {
     res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(body));
   };
+  const files = new DevFiles();
   const dev = async (req: IncomingMessage, res: ServerResponse, path: string): Promise<void> => {
     const g = registry.grain;
     if (path === DEV_API) {
@@ -110,6 +147,11 @@ export function serve(root: string, manifest: () => Manifest, secret: Uint8Array
     }
   };
   const server = createServer((req, res) => {
+    answerFiles(files, req, res).then((done) => {
+      if (!done) route(req, res);
+    }, (e: Error) => json(res, 400, { error: e.message }));
+  });
+  const route = (req: IncomingMessage, res: ServerResponse): void => {
     const path = decodeURIComponent((req.url ?? "/").split("?")[0]!);
     if (path === DEV_API || path === `${DEV_API}/access` || path === `${DEV_API}/rpc`) {
       dev(req, res, path).catch((e: Error) => json(res, 400, { error: e.message }));
@@ -186,7 +228,7 @@ export function serve(root: string, manifest: () => Manifest, secret: Uint8Array
     const policy = entry && "sealed" in entry ? { "content-security-policy": sealedCsp(entry.sealed.connect), "x-content-type-options": "nosniff" } : {};
     res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store", ...policy });
     res.end(readFileSync(file));
-  });
+  };
   const secretOf = () => secret;
   return new Promise((resolve, reject) => {
     server.once("error", (e: NodeJS.ErrnoException) => {

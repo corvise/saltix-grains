@@ -480,7 +480,14 @@ export const appRules = `1. **The server's key is made where it runs and never l
    alone (\`ask.key\`, \`grain.login\`); only the team and a private app's members are known as accounts (\`ask.member\`,
    \`SignIns\`). Never show a key as a name. Where the app shows people to each other, it shows the name each one typed
    in it (the app's own data: \`connect.json\`'s privacy line says so) or an address the user shared
-   (\`grain.requestAddress\`), shortened; a name someone typed is never proof of who they are.`;
+   (\`grain.requestAddress\`), shortened; a name someone typed is never proof of who they are.
+12. **Each person's data is the person's, in their own cloud.** What the app keeps of one person — their records,
+   files, progress, tickets — goes in \`grain.storage\` (records, 1 MiB), \`grain.files\` (files up to 2 GiB in the
+   app's folder of the person's cloud) or \`grain.db\` (a database of the person's own, synced across their devices):
+   sealed under their keys, never on the app's server, and its owner holds none of it. What people share is no one's
+   database: what all must agree on (a draw, a prize) is the chain's, live play goes by \`grain.relay\`, and what only
+   the app's owner must hold is its server's, holding only what a person chose to send. An app holds 100 MiB of the
+   person's storage with nothing asked; past it \`grain.files.allow\`, from a tap, asks them for more.`;
 
 /** The first steps of a page's project: no server, so nothing to pair; the simulator, its headless check, publishing. */
 const PAGE_START = `1. \`npx grain status\`: a page alone needs no server. Where a key file of this computer's own publishes it, it says
@@ -582,7 +589,7 @@ ${agentSection}${chat ? "" : `
 ${fullScreenRules}`}
 ## The rules every app follows
 ${chat ? "" : `
-A page alone keeps rules 9 to 11 and the frame's rules above; rules 1 to 8 are for the app's server, once it has one.
+A page alone keeps rules 9 to 12 and the frame's rules above; rules 1 to 8 are for the app's server, once it has one.
 `}
 ${appRules}
 

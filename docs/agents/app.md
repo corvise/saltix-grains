@@ -348,6 +348,14 @@ All of it, in full: [AGENTS.md](../../AGENTS.md#building-an-app-what-a-page-gets
 
 ## The rules every app follows
 
+- **Each person's data is the person's, in their own cloud** (Saltix [12-grains §5.3](../protocol/grains.md#53-storage)):
+  what the app keeps of one person — records, files, progress, a game's tickets — goes in `grain.storage` (records,
+  1 MiB), `grain.files` (files up to 2 GiB in the app's folder of the person's cloud) or `grain.db` (a database of the
+  person's own: collections, indexes, queries, `watch`, synced across their devices), sealed under their keys and never
+  on the app's server: its owner holds none of it. What people share is no one's database — what all must agree on is
+  the chain's, live play goes by `grain.relay`, and what only the app's owner must hold is its server's, holding only
+  what a person chose to send. A sealed app with no `connect` origin and no `relay` permission is told to its users as
+  keeping their data theirs alone. 100 MiB an app with nothing asked; past it `grain.files.allow`, from a tap.
 - **Connect profile**: every app ships a complete one (`connect.json`: tagline, about, highlights, privacy, in English
   and Russian) and asks only for what it uses ([above](#the-connect-profile-connectjson)). `grain lint` fails without
   it.

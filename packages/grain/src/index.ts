@@ -1,7 +1,9 @@
 /**
  * `@saltix/grain`: the bridge between a grain and the Saltix wallet it runs in
  * (Saltix 12-grains §5, docs/protocol/grains.md: bridge version 1; the chat, 22-grain-chats §5, version 2; the page's frame, its
- * insets and the wallet's controls, and the app's own manage page, version 3: `grain.layout()`, `grain.manage.open()`).
+ * insets and the wallet's controls, and the app's own manage page, version 3: `grain.layout()`, `grain.manage.open()`; the
+ * camera, the microphone and the location, version 4; the app's folder of the person's cloud, version 5: `grain.files`,
+ * `grain.cloud`, and the person's own database of the app on them, `grain.db`).
  *
  * In a wallet the page has `window.saltix`, defined before its scripts run; in the simulator
  * (an iframe named `saltix-simulator`) requests go to the simulator page instead. Outside both,
@@ -18,6 +20,10 @@ export const ErrorCode = {
   RateLimited: 4290,
   InvalidParams: -32602,
   Failed: 5000,
+  /** Nothing stands at that path of the app's folder (bridge 5). */
+  NothingAtPath: 4404,
+  /** The person's storage has no room for it (bridge 5). */
+  StorageFull: 4507,
   /** Not in a wallet (or the simulator): nothing to ask. */
   NoWallet: 4900,
 } as const;
@@ -391,7 +397,9 @@ export function browserInsets(): SafeArea {
 }
 
 export class GrainError extends Error {
-  constructor(public readonly code: number, message: string) {
+  /** What the wallet said beside its code, where it said more: `needs`, the bytes a write would take past the app's
+   *  allowance (`NotPermitted` from `grain.files.put`). */
+  constructor(public readonly code: number, message: string, public readonly data?: Record<string, unknown>) {
     super(message);
     this.name = "GrainError";
   }
@@ -520,6 +528,9 @@ export interface Events {
   insets: { safe_area: SafeArea; controls: Controls | null };
   /** A frame to the grain's alias at the relay (`relay.open`), opened by the wallet: `payload` is hex. */
   relay: { from: string; payload: string };
+  /** An entry of the app's folder changed (bridge 5): a write's or a fetch's progress (`done` of `total` bytes), its
+   *  bytes here (`here`), where the network stands with them (`kept`), or a change another device of the person made. */
+  files: FilesEvent;
 }
 
 const RIGHTS: readonly Rights[] = ["owner", "developer", "viewer", "user", "none"];
@@ -531,10 +542,129 @@ export type ManageSection = (typeof MANAGE_SECTIONS)[number];
 /** The most a frame through the relays carries, in bytes (12-grains §11). */
 export const MAX_RELAY_PAYLOAD = 48_000;
 
+// ── The app's folder of the person's cloud (Saltix 65-cloud §7; bridge version 5) ──
+//
+// What an app keeps of one person beyond its records — pictures, documents, its database's logs — is in that person's
+// cloud, in the app's own folder, sealed under the person's keys: the app reaches that folder alone, and its owner holds
+// nothing of it. A page writes a file in pieces (binary messages) and reads it at its own origin's reserved path, as
+// any resource of the page.
+
+/** The bridge version from which the wallet keeps the app's files in the person's cloud: `grain.files`, `grain.cloud`,
+ *  and `grain.db` on them. An older wallet answers `Unsupported` (4200). */
+export const FILES_BRIDGE = 5;
+
+/** A write's piece at most, and its head (the write, 16 bytes, and the offset, 8 bytes big-endian) (65-cloud §7.1). */
+const FILE_PIECE = 1 << 20;
+const FILE_HEAD = 16 + 8;
+/** Where a page reads a file of its folder, and one the person picked from the cloud, at its own origin. */
+const FILES_AT = "/.well-known/saltix-files/";
+const CLOUD_AT = "/.well-known/saltix-cloud/";
+
+/** Where the network stands with an entry's bytes: kept, being sent, waiting to be sent, or past the person's storage. */
+export type FileKept = "kept" | "sending" | "waiting" | "quota";
+
+/** An entry of the app's folder (`grain.files.list`). */
+export interface FileEntry {
+  /** From the app's folder down, its names joined by `/`. */
+  path: string;
+  kind: "file" | "folder";
+  /** Bytes; 0 of a folder. */
+  size: number;
+  /** A file's media type; "" of a folder. */
+  type: string;
+  /** Unix ms: a file's bytes', a folder's name's or place's. */
+  modified: number;
+  /** This device holds the bytes. */
+  here: boolean;
+  kept: FileKept;
+}
+
+/** A page of a folder's entries, and the cursor of the next (`null` at the last). */
+export interface FilesPage {
+  files: FileEntry[];
+  next: string | null;
+}
+
+/** The bytes of the app's folder, its allowance, and what it may still put now — nothing of the rest of the person's
+ *  storage. */
+export interface FilesUsage {
+  used: number;
+  allowance: number;
+  room: number;
+}
+
+/** A file the person picked from their cloud for the app (`grain.cloud.pick`): read it at `grain.cloud.url(token)`
+ *  while the app runs; it is read and never changed. */
+export interface CloudFile {
+  token: string;
+  name: string;
+  size: number;
+  type: string;
+}
+
+/** The `files` event (bridge 5). */
+export interface FilesEvent {
+  path: string;
+  kept?: FileKept;
+  here?: boolean;
+  done?: number;
+  total?: number;
+}
+
+/**
+ * A path as the wallet takes it: its names in NFC (65-cloud §3), so that what one device wrote another reads by the same
+ * words whatever its keyboard composed. The wallet refuses a path that is not one (`InvalidParams`): 1 to 16 names of
+ * 1–255 bytes, at most 1 024 bytes, no `/` or `\` inside a name, never `.` or `..`.
+ */
+export const filePath = (path: string): string => path.normalize("NFC");
+
+/** The address of a file of the app's folder at the page's own origin: an `<img>`, a `<video>` or a `fetch` reads it. */
+export const fileUrl = (path: string): string => FILES_AT + filePath(path).split("/").map(encodeURIComponent).join("/");
+
+/** One binary message of a write's piece (65-cloud §7.1). */
+function filePiece(write: string, offset: number, bytes: Uint8Array): Uint8Array {
+  const out = new Uint8Array(FILE_HEAD + bytes.length);
+  out.set(unhex(write), 0);
+  new DataView(out.buffer).setBigUint64(16, BigInt(offset));
+  out.set(bytes, FILE_HEAD);
+  return out;
+}
+
+/** What a page writes, as its size, its type and its bytes a piece at a time. */
+interface Body {
+  size: number;
+  type: string;
+  piece(start: number, end: number): Promise<Uint8Array>;
+}
+
+function bodyOf(data: Blob | ArrayBuffer | ArrayBufferView | string): Body {
+  if (typeof data === "string") {
+    const bytes = new TextEncoder().encode(data);
+    return { size: bytes.length, type: "text/plain", piece: async (a, b) => bytes.subarray(a, b) };
+  }
+  if (typeof Blob !== "undefined" && data instanceof Blob) {
+    return { size: data.size, type: data.type.split(";")[0] ?? "", piece: async (a, b) => new Uint8Array(await data.slice(a, b).arrayBuffer()) };
+  }
+  const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array((data as ArrayBufferView).buffer, (data as ArrayBufferView).byteOffset, (data as ArrayBufferView).byteLength);
+  return { size: bytes.length, type: "", piece: async (a, b) => bytes.subarray(a, b) };
+}
+
+async function writePiece(p: Provider, write: string, offset: number, bytes: Uint8Array): Promise<void> {
+  try {
+    await p.write!(write, offset, bytes);
+  } catch (e) {
+    if (e instanceof GrainError) throw e;
+    const err = e as { code?: number; message?: string };
+    throw new GrainError(typeof err.code === "number" ? err.code : ErrorCode.Failed, err.message ?? String(e));
+  }
+}
+
 interface Provider {
   request(args: { method: string; params?: object }): Promise<unknown>;
   on?(event: string, handler: (data: unknown) => void): void;
   off?(event: string, handler: (data: unknown) => void): void;
+  /** A piece of a write `grain_files_put` opened, as one binary message (bridge 5); resolves once the wallet holds it. */
+  write?(write: string, offset: number, bytes: Uint8Array): Promise<void>;
   isGrain?: boolean;
 }
 
@@ -549,7 +679,7 @@ function simulatorProvider(): Provider | null {
   const listeners = new Map<string, Set<(data: unknown) => void>>();
   w.addEventListener("message", (event: MessageEvent) => {
     if (event.source !== w.parent) return;
-    const m = event.data as { saltixSim?: number; id?: number; result?: unknown; error?: { code: number; message: string }; event?: string; data?: unknown };
+    const m = event.data as { saltixSim?: number; id?: number; result?: unknown; error?: { code: number; message: string; data?: Record<string, unknown> }; event?: string; data?: unknown };
     if (!m || m.saltixSim !== 1) return;
     if (m.event) {
       listeners.get(m.event)?.forEach((h) => h(m.data));
@@ -558,7 +688,7 @@ function simulatorProvider(): Provider | null {
     const p = m.id === undefined ? undefined : pending.get(m.id);
     if (!p) return;
     pending.delete(m.id!);
-    if (m.error) p.reject(new GrainError(m.error.code, m.error.message));
+    if (m.error) p.reject(new GrainError(m.error.code, m.error.message, m.error.data));
     else p.resolve(m.result);
   });
   return {
@@ -571,6 +701,14 @@ function simulatorProvider(): Provider | null {
         // whether its tap is still fresh (the browser's transient activation, about 5 seconds), or null.
         const activation = (globalThis.navigator as { userActivation?: { isActive: boolean } } | undefined)?.userActivation?.isActive ?? null;
         w.parent.postMessage({ saltixSim: 1, id, method, params: params ?? {}, activation }, "*");
+      }),
+    // A piece goes to the simulator as the wallet takes it, one binary message: its bytes moved, never copied.
+    write: (write, offset, bytes) =>
+      new Promise((resolve, reject) => {
+        const id = ++next;
+        pending.set(id, { resolve: () => resolve(), reject });
+        const message = filePiece(write, offset, bytes);
+        w.parent.postMessage({ saltixSim: 1, id, piece: message.buffer }, "*", [message.buffer]);
       }),
     on: (event, handler) => {
       if (!listeners.has(event)) listeners.set(event, new Set());
@@ -659,8 +797,9 @@ async function call<T>(method: string, params: object = {}): Promise<T> {
     return (await p.request({ method, params })) as T;
   } catch (e) {
     if (e instanceof GrainError) throw e;
-    const err = e as { code?: number; message?: string };
-    throw new GrainError(typeof err.code === "number" ? err.code : ErrorCode.Failed, err.message ?? String(e));
+    const err = e as { code?: number; message?: string; data?: unknown };
+    const data = typeof err.data === "object" && err.data !== null && !Array.isArray(err.data) ? (err.data as Record<string, unknown>) : undefined;
+    throw new GrainError(typeof err.code === "number" ? err.code : ErrorCode.Failed, err.message ?? String(e), data);
   }
 }
 
@@ -858,6 +997,85 @@ export const grain = {
   permissions: {
     state: () => call<Permissions>("grain_permissions"),
   },
+  /**
+   * The app's folder of the person's cloud (Saltix 65-cloud §7; bridge version 5, the `storage` permission): files of
+   * any size up to 2 GiB, kept on every device of the person and in the network, sealed under the person's keys — the
+   * app's owner holds none of them. An app holds 100 MiB with nothing asked, more once the person allows it
+   * (`allow`). A path is the names from the app's folder down, joined by `/`. An older wallet answers `Unsupported`.
+   */
+  files: {
+    /** A folder's entries (the app's folder itself without `path`), a page at a time: pass `next` back as `after`. */
+    list: (path?: string, after?: string) => {
+      const params: Record<string, string> = {};
+      if (path !== undefined) params.path = filePath(path);
+      if (after !== undefined) params.after = after;
+      return call<FilesPage>("grain_files_list", params);
+    },
+    /**
+     * Write `data` at `path` — a new file, or one written over —, its folders made as needed. Resolves once the whole
+     * file is on this device; the network takes it from there (`files` events say how far, `kept` once it holds it).
+     * `NotPermitted` (4100) past the app's allowance, with what it would take more as its `data.needs`; `StorageFull`
+     * (4507) past the person's storage.
+     */
+    put: async (path: string, data: Blob | ArrayBuffer | ArrayBufferView | string, options: { type?: string; onProgress?: (done: number, total: number) => void } = {}): Promise<void> => {
+      const p = provider();
+      if (!p) throw new GrainError(ErrorCode.NoWallet, "not in a Saltix wallet");
+      if (!p.write) throw new GrainError(ErrorCode.Unsupported, "this wallet keeps no files: it is older than bridge 5");
+      const body = bodyOf(data);
+      const type = options.type ?? (body.type || "application/octet-stream");
+      const { write } = await call<{ write: string }>("grain_files_put", { path: filePath(path), size: body.size, type });
+      for (let offset = 0; offset < body.size; offset += FILE_PIECE) {
+        const bytes = await body.piece(offset, Math.min(body.size, offset + FILE_PIECE));
+        await writePiece(p, write, offset, bytes);
+        options.onProgress?.(offset + bytes.length, body.size);
+      }
+    },
+    /** The person picks files of their phone, put by the wallet into the folder at `path` (the app's folder without
+     *  it). Call it from a tap. Resolves with the entries made; `UserRejected` (4001) when the person picked none. */
+    pick: async (options: { path?: string; accept?: string[]; multiple?: boolean } = {}) =>
+      (await call<{ files: FileEntry[] }>("grain_files_pick", { ...options, ...(options.path === undefined ? {} : { path: filePath(options.path) }) })).files,
+    /** Resolves once this device holds the file's bytes, brought from the network where it did not (`files` events say
+     *  how far); then `url(path)` reads it. `NothingAtPath` (4404) where nothing stands there. */
+    get: async (path: string): Promise<void> => {
+      await call<{ here: boolean }>("grain_files_get", { path: filePath(path) });
+    },
+    /** The file's bytes: `get`, then the reserved path read. */
+    read: async (path: string): Promise<Blob> => {
+      await call<{ here: boolean }>("grain_files_get", { path: filePath(path) });
+      const res = await fetch(fileUrl(path));
+      if (res.status === 404) throw new GrainError(ErrorCode.NothingAtPath, "nothing stands at that path");
+      if (!res.ok) throw new GrainError(ErrorCode.Failed, `the file could not be read: ${res.status}`);
+      return res.blob();
+    },
+    /** Where the page reads a file of the folder (a `src`, a `fetch`): `get` it first where it may not be here. */
+    url: fileUrl,
+    /** Rename or move an entry within the app's folder. */
+    move: (from: string, to: string) => call<null>("grain_files_move", { from: filePath(from), to: filePath(to) }),
+    /** Remove an entry for good — a folder with what it holds —, from every device of the person and the network. */
+    remove: (path: string) => call<null>("grain_files_remove", { path: filePath(path) }),
+    /** What the app's folder holds, its allowance, and what it may still put now. */
+    usage: () => call<FilesUsage>("grain_files_usage"),
+    /** Ask the person, on the wallet's own sheet, to let the app hold `bytes` of their storage (they choose 1, 2 or 5
+     *  GiB, or all that is left). Call it from a tap. Resolves with the allowance they gave. */
+    allow: async (bytes: number) => (await call<{ allowance: number }>("grain_files_allow", { bytes })).allowance,
+  },
+  /** Files the person picks from their whole cloud for the app (Saltix 65-cloud §7.3; bridge version 5). */
+  cloud: {
+    /** The wallet's picker of the person's cloud, above the app. Call it from a tap. Each file picked comes as a token
+     *  the page reads it under (`url`) while the app runs — and nothing else of the cloud. */
+    pick: async (options: { accept?: string[]; multiple?: boolean } = {}) =>
+      (await call<{ files: CloudFile[] }>("grain_cloud_pick", options)).files,
+    /** Where the page reads a file the person picked. */
+    url: (token: string) => CLOUD_AT + encodeURIComponent(token),
+  },
+  /**
+   * The person's own database of the app (Saltix 65-cloud §7.4; bridge version 5): collections of records each person
+   * keeps in their own cloud, sealed under their keys, on every device of theirs — never on the app's server, and the
+   * app's owner holds none of it. `open` it once a page; see `GrainDb`.
+   */
+  db: {
+    open: (name = "main", schema: DbSchema = {}, options: DbOptions = {}): Promise<GrainDb> => GrainDb.open(name, schema, options),
+  },
   /** Notifications from your server while the grain is closed (12-grains §5.5). */
   notifications: {
     /** Ask the user once whether the grain may notify them; resolves with the answer. */
@@ -981,6 +1199,828 @@ async function watchLayout(onChange?: (layout: Layout) => void): Promise<LayoutW
       sheet.remove();
     },
   };
+}
+
+// ── The person's own database of the app: grain.db (Saltix 65-cloud §7.4) ──
+//
+// Each person's data with an app is a database of that person's own. It answers from the page's own storage on this
+// device (IndexedDB, one profile an app), at once and without the network, and lives in the app's folder of the person's
+// cloud as each device's log of changes and the snapshots that fold them: `.db/<name>/log/<device>/<n>` and
+// `.db/<name>/snap/<stamp>`. Every device that holds the same changes holds the same records, in whatever order they
+// came: of two writes of one field the higher stamp stands, a deletion stands against every write stamped below it, and
+// a field written above it brings the record back with what was written after. The wallet keeps sealed files and knows
+// nothing of tables; the app's owner holds nothing of it.
+
+/** A record's JSON, at most; a record's id, in UTF-8 bytes (65-cloud §11). */
+export const DB_RECORD_MAX = 256 * 1024;
+export const DB_ID_MAX = 128;
+/** A device's changes go to its log this long after it writes, and as the page is hidden (`DB_FLUSH`). */
+export const DB_FLUSH_MS = 5_000;
+/** A device that finds more logs than this writes a snapshot of them and removes what it holds (`DB_SNAP_LOGS`). */
+export const DB_SNAP_LOGS = 32;
+/** A deletion's mark is kept this long; a snapshot names the time before it its floor (`TOMBSTONE_DAYS`). */
+export const TOMBSTONE_DAYS = 90;
+const DAY_MS = 86_400_000;
+/** What a query gives at most at once, and by default. */
+export const DB_PAGE_MAX = 1_000;
+const DB_PAGE = 100;
+
+/** A record: an object of JSON. */
+export type DbRecord = Record<string, unknown>;
+
+/** Each collection's indexes, by name: the fields each orders by, in turn. */
+export interface DbSchema {
+  [collection: string]: { indexes?: Record<string, readonly string[]> };
+}
+
+/**
+ * A query of one collection: by an index — `equals` on its first fields, then a `range` or a `prefix` on the next —, or
+ * by id without one (`prefix` on the id); in the index's order (then the id's), or the other way (`order: "desc"`);
+ * `limit` records (100 by default, at most 1 000) after the cursor `after`, which a page's `next` gives.
+ */
+export interface DbQuery {
+  index?: string;
+  equals?: readonly unknown[];
+  range?: { gt?: unknown; gte?: unknown; lt?: unknown; lte?: unknown };
+  prefix?: string;
+  order?: "asc" | "desc";
+  limit?: number;
+  after?: string | null;
+}
+
+export interface DbRow<T = DbRecord> {
+  id: string;
+  value: T;
+}
+
+export interface DbPage<T = DbRecord> {
+  records: DbRow<T>[];
+  next: string | null;
+}
+
+/** A record's state: the stamps of its deletion and its presence, and each field's last write — a value, or none where
+ *  it was removed. Stamps are 32 hex characters (`stamp`), so that their order is their text's. */
+interface RecordState {
+  d?: string;
+  p?: string;
+  f: Record<string, [string, unknown] | [string]>;
+}
+
+/** A change, as a device's log carries it: a deletion at `del`; fields `set` and `unset`, and the record's presence, at
+ *  `s`. A put is both: its deletion one stamp below its fields. */
+interface Change {
+  c: string;
+  id: string;
+  del?: string;
+  s?: string;
+  set?: DbRecord;
+  unset?: string[];
+}
+
+/** Where the database is kept on the device: IndexedDB in a page (`indexedStore`), memory where none is (a test). */
+export interface DbStore {
+  load(): Promise<{ records: [string, RecordState][]; meta: [string, unknown][] }>;
+  save(records: [string, RecordState | null][], meta: [string, unknown][]): Promise<void>;
+}
+
+/** Where the database keeps its logs and snapshots: the app's folder (`grain.files`), or a test's. A listing names
+ *  each entry by its last name. */
+export interface DbFiles {
+  list(path: string): Promise<{ name: string; kind: "file" | "folder" }[]>;
+  put(path: string, text: string): Promise<void>;
+  read(path: string): Promise<string>;
+  remove(path: string): Promise<void>;
+  watch(onChange: (path: string) => void): () => void;
+}
+
+export interface DbOptions {
+  /** Where it is kept on the device; IndexedDB by default. */
+  store?: DbStore;
+  /** Where its logs and snapshots go; the app's folder by default. */
+  files?: DbFiles;
+  /** What went wrong in the background — a log the network did not take, the allowance passed —: the changes stay on the
+   *  device and go at the next turn. */
+  onError?: (error: GrainError) => void;
+  /** The clock, Unix ms; `Date.now` by default. */
+  now?: () => number;
+}
+
+const STAMP = /^[0-9a-f]{32}$/;
+const DEVICE = /^[0-9a-f]{16}$/;
+const COLLECTION = /^[A-Za-z0-9_.-]{1,64}$/;
+const stampOf = (ms: number, count: number, device: string) => ms.toString(16).padStart(12, "0") + count.toString(16).padStart(4, "0") + device;
+const stampMs = (stamp: string) => parseInt(stamp.slice(0, 12), 16);
+const later = (a: string | undefined, b: string | undefined) => (a === undefined ? b : b === undefined || a >= b ? a : b);
+const keyOf = (collection: string, id: string) => collection + "\u0000" + id;
+/** A log's or a snapshot's text as JSON, or null: what does not read is passed by, never read again and again. */
+const jsonOf = (text: string): Record<string, unknown> | null => {
+  try {
+    const v = JSON.parse(text) as unknown;
+    return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+};
+/** A timer that holds no process open (a test's, a tool's); a page's timers have no such word. */
+const later_ = (f: () => void, ms: number): ReturnType<typeof setTimeout> => {
+  const t = setTimeout(f, ms);
+  (t as { unref?: () => void }).unref?.();
+  return t;
+};
+const bytes = (text: string) => new TextEncoder().encode(text).length;
+
+function newDevice(): string {
+  const b = new Uint8Array(8);
+  globalThis.crypto.getRandomValues(b);
+  return hex(b);
+}
+
+/** A hybrid logical clock (65-cloud §7.4): the milliseconds, a count within one, and the device. */
+class Clock {
+  constructor(readonly device: string, private ms = 0, private count = 0) {}
+
+  next(now: number): string {
+    if (now > this.ms) {
+      this.ms = now;
+      this.count = 0;
+    } else if (this.count < 0xffff) this.count++;
+    else {
+      this.ms++;
+      this.count = 0;
+    }
+    return stampOf(this.ms, this.count, this.device);
+  }
+
+  /** What another device stamped: this clock goes on above it. */
+  observe(stamp: string): void {
+    const ms = stampMs(stamp), count = parseInt(stamp.slice(12, 16), 16);
+    if (ms > this.ms || (ms === this.ms && count > this.count)) {
+      this.ms = ms;
+      this.count = count;
+    }
+  }
+
+  get value(): string {
+    return stampOf(this.ms, this.count, this.device);
+  }
+}
+
+function fieldsOf(state: RecordState | undefined): Record<string, [string, unknown] | [string]> {
+  const f: Record<string, [string, unknown] | [string]> = Object.create(null);
+  if (state) for (const k of Object.keys(state.f)) f[k] = state.f[k]!;
+  return f;
+}
+
+/** A state with a change taken: every write the higher stamp's. */
+function withChange(state: RecordState | undefined, ch: Change): RecordState {
+  const out: RecordState = { d: later(state?.d, ch.del), p: state?.p, f: fieldsOf(state) };
+  if (ch.s !== undefined) {
+    out.p = later(out.p, ch.s);
+    for (const k of Object.keys(ch.set ?? {})) if (!out.f[k] || out.f[k]![0] < ch.s) out.f[k] = [ch.s, ch.set![k]];
+    for (const k of ch.unset ?? []) if (!out.f[k] || out.f[k]![0] < ch.s) out.f[k] = [ch.s];
+  }
+  return tidy(out);
+}
+
+/** Two states as one: what a snapshot holds taken with what the device holds. */
+function withState(state: RecordState | undefined, other: RecordState): RecordState {
+  const out: RecordState = { d: later(state?.d, other.d), p: later(state?.p, other.p), f: fieldsOf(state) };
+  for (const k of Object.keys(other.f)) if (!out.f[k] || out.f[k]![0] < other.f[k]![0]) out.f[k] = other.f[k]!;
+  return tidy(out);
+}
+
+function tidy(state: RecordState): RecordState {
+  if (state.d === undefined) delete state.d;
+  if (state.p === undefined) delete state.p;
+  return state;
+}
+
+/** The record a state shows, or null where it shows none: present above its deletion, its fields written above it. */
+function shown(state: RecordState | undefined): DbRecord | null {
+  if (!state?.p || (state.d !== undefined && state.p <= state.d)) return null;
+  const out: DbRecord = {};
+  for (const k of Object.keys(state.f)) {
+    const w = state.f[k]!;
+    if (w.length === 2 && (state.d === undefined || w[0] > state.d)) Object.defineProperty(out, k, { value: w[1], enumerable: true, writable: true, configurable: true });
+  }
+  return out;
+}
+
+/** What a snapshot keeps of a state under `floor` (Unix ms), or null: a deletion older than the floor goes with its
+ *  record, and nothing a deletion hides is kept. */
+function folded(state: RecordState, floor: number): RecordState | null {
+  const live = state.p !== undefined && (state.d === undefined || state.p > state.d);
+  if (!live && (state.d === undefined || stampMs(state.d) < floor)) return null;
+  const f: Record<string, [string, unknown] | [string]> = Object.create(null);
+  for (const k of Object.keys(state.f)) {
+    const w = state.f[k]!;
+    if (state.d !== undefined && w[0] <= state.d) continue;
+    if (w.length === 1 && stampMs(w[0]) < floor) continue;
+    f[k] = w;
+  }
+  return tidy({ d: state.d, p: state.p, f });
+}
+
+/** A field's or an id's place in an index: null, false, true, numbers, then strings. */
+const rank = (v: unknown) => (v === null ? 0 : typeof v === "boolean" ? 1 : typeof v === "number" ? 2 : typeof v === "string" ? 3 : -1);
+function order(a: unknown, b: unknown): number {
+  const ra = rank(a), rb = rank(b);
+  if (ra !== rb) return ra - rb;
+  if (ra === 1) return Number(a) - Number(b);
+  if (ra === 2) return (a as number) - (b as number);
+  if (ra === 3) return (a as string) < (b as string) ? -1 : (a as string) > (b as string) ? 1 : 0;
+  return 0;
+}
+const orderKeys = (a: readonly unknown[], b: readonly unknown[]) => {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const o = order(a[i], b[i]);
+    if (o !== 0) return o;
+  }
+  return a.length - b.length;
+};
+
+function refuse(message: string): never {
+  throw new GrainError(ErrorCode.InvalidParams, message);
+}
+
+function checkId(id: unknown): string {
+  if (typeof id !== "string" || id.length === 0 || bytes(id) > DB_ID_MAX || id.includes("\u0000")) refuse(`an id: 1 to ${DB_ID_MAX} bytes`);
+  return id;
+}
+
+function checkCollection(c: unknown): string {
+  if (typeof c !== "string" || !COLLECTION.test(c)) refuse("a collection: 1 to 64 of A-Z, a-z, 0-9, _, . and -");
+  return c;
+}
+
+/** A record as a change carries it: a plain object of JSON, at most `DB_RECORD_MAX`, a copy of what the page gave. */
+function recordOf(value: unknown, removing = false): { set: DbRecord; unset: string[] } {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) refuse("a record: an object");
+  const set: DbRecord = Object.create(null);
+  const unset: string[] = [];
+  for (const k of Object.keys(value)) {
+    if (k === "__proto__") refuse("a record's field: never __proto__");
+    const v = (value as DbRecord)[k];
+    if (v === undefined) {
+      if (removing) unset.push(k);
+      continue;
+    }
+    set[k] = v;
+  }
+  let text: string;
+  try {
+    text = JSON.stringify(set);
+  } catch {
+    refuse("a record: JSON");
+  }
+  if (bytes(text) > DB_RECORD_MAX) refuse(`a record: at most ${DB_RECORD_MAX} bytes of JSON`);
+  return { set: JSON.parse(text, (k, v) => (k === "__proto__" ? undefined : v)) as DbRecord, unset };
+}
+
+/** A change a log carries, held whole or not at all: another device's words are read as any input. */
+function changeOf(x: unknown): Change | null {
+  if (typeof x !== "object" || x === null) return null;
+  const o = x as Record<string, unknown>;
+  if (typeof o.c !== "string" || !COLLECTION.test(o.c) || typeof o.id !== "string" || o.id.length === 0 || bytes(o.id) > DB_ID_MAX) return null;
+  if (o.del !== undefined && (typeof o.del !== "string" || !STAMP.test(o.del))) return null;
+  if (o.s !== undefined && (typeof o.s !== "string" || !STAMP.test(o.s))) return null;
+  if (o.del === undefined && o.s === undefined) return null;
+  if (o.set !== undefined && (typeof o.set !== "object" || o.set === null || Array.isArray(o.set) || Object.hasOwn(o.set, "__proto__"))) return null;
+  if (o.unset !== undefined && (!Array.isArray(o.unset) || o.unset.some((k) => typeof k !== "string" || k === "__proto__"))) return null;
+  if ((o.set !== undefined || o.unset !== undefined) && o.s === undefined) return null;
+  return { c: o.c, id: o.id, del: o.del as string | undefined, s: o.s as string | undefined, set: o.set as DbRecord | undefined, unset: o.unset as string[] | undefined };
+}
+
+function stateOf(x: unknown): RecordState | null {
+  if (typeof x !== "object" || x === null) return null;
+  const o = x as Record<string, unknown>;
+  if (o.d !== undefined && (typeof o.d !== "string" || !STAMP.test(o.d))) return null;
+  if (o.p !== undefined && (typeof o.p !== "string" || !STAMP.test(o.p))) return null;
+  if (typeof o.f !== "object" || o.f === null || Array.isArray(o.f)) return null;
+  const f: Record<string, [string, unknown] | [string]> = Object.create(null);
+  for (const k of Object.keys(o.f)) {
+    const w = (o.f as Record<string, unknown>)[k];
+    if (k === "__proto__" || !Array.isArray(w) || (w.length !== 1 && w.length !== 2) || typeof w[0] !== "string" || !STAMP.test(w[0])) return null;
+    f[k] = w as [string, unknown] | [string];
+  }
+  return tidy({ d: o.d as string | undefined, p: o.p as string | undefined, f });
+}
+
+/** What the page keeps on the device: IndexedDB, a database a name (`saltix-db:<name>`) in the app's own profile. */
+export function indexedStore(name: string): DbStore {
+  let opened: Promise<IDBDatabase> | null = null;
+  const db = () =>
+    (opened ??= new Promise((resolve, reject) => {
+      const req = indexedDB.open("saltix-db:" + name, 1);
+      req.onupgradeneeded = () => {
+        req.result.createObjectStore("records");
+        req.result.createObjectStore("meta");
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    }));
+  const done = (tx: IDBTransaction) => new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+  const all = (store: IDBObjectStore) => new Promise<[string, unknown][]>((resolve, reject) => {
+    const out: [string, unknown][] = [];
+    const req = store.openCursor();
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) return resolve(out);
+      out.push([String(cursor.key), cursor.value]);
+      cursor.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+  return {
+    async load() {
+      const tx = (await db()).transaction(["records", "meta"], "readonly");
+      const [records, meta] = await Promise.all([all(tx.objectStore("records")), all(tx.objectStore("meta"))]);
+      return { records: records as [string, RecordState][], meta };
+    },
+    async save(records, meta) {
+      const tx = (await db()).transaction(["records", "meta"], "readwrite");
+      const r = tx.objectStore("records"), m = tx.objectStore("meta");
+      for (const [k, v] of records) (v === null ? r.delete(k) : r.put(v, k));
+      for (const [k, v] of meta) m.put(v, k);
+      await done(tx);
+    },
+  };
+}
+
+/** A store in memory: what a test or a tool without IndexedDB keeps a database in. */
+export function memoryStore(): DbStore & { records: Map<string, RecordState>; meta: Map<string, unknown> } {
+  const records = new Map<string, RecordState>(), meta = new Map<string, unknown>();
+  const copy = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+  return {
+    records,
+    meta,
+    async load() {
+      return { records: [...records].map(([k, v]) => [k, copy(v)]), meta: [...meta].map(([k, v]) => [k, copy(v)]) };
+    },
+    async save(rs, ms) {
+      for (const [k, v] of rs) (v === null ? records.delete(k) : records.set(k, copy(v)));
+      for (const [k, v] of ms) meta.set(k, copy(v));
+    },
+  };
+}
+
+/** The app's folder as the database's files. */
+const walletFiles: DbFiles = {
+  async list(path) {
+    const out: { name: string; kind: "file" | "folder" }[] = [];
+    let after: string | undefined;
+    do {
+      let page: FilesPage;
+      try {
+        page = await grain.files.list(path, after);
+      } catch (e) {
+        if (e instanceof GrainError && e.code === ErrorCode.NothingAtPath) return out;
+        throw e;
+      }
+      for (const f of page.files) out.push({ name: f.path.slice(f.path.lastIndexOf("/") + 1), kind: f.kind });
+      after = page.next ?? undefined;
+    } while (after !== undefined);
+    return out;
+  },
+  put: (path, text) => grain.files.put(path, text, { type: "application/json" }),
+  read: async (path) => (await grain.files.read(path)).text(),
+  async remove(path) {
+    try {
+      await grain.files.remove(path);
+    } catch (e) {
+      if (!(e instanceof GrainError && e.code === ErrorCode.NothingAtPath)) throw e;
+    }
+  },
+  watch(onChange) {
+    const handler = (e: FilesEvent) => onChange(e.path);
+    grain.on("files", handler);
+    return () => grain.off("files", handler);
+  },
+};
+
+/** A collection of the database: its records by id. */
+export interface DbCollection<T extends DbRecord = DbRecord> {
+  get(id: string): Promise<T | null>;
+  /** The record whole: fields it does not name are gone. */
+  put(id: string, value: T): Promise<void>;
+  /** Some fields: those given are written, those given as `undefined` removed; a record that was not is made. */
+  update(id: string, fields: Partial<T>): Promise<void>;
+  delete(id: string): Promise<void>;
+  query(q?: DbQuery): Promise<DbPage<T>>;
+  /** The query's records now and whenever this device or another of the person's changes them; returns what stops. */
+  watch(q: DbQuery, onPage: (page: DbPage<T>) => void): () => void;
+}
+
+/** The writes of one batch (`GrainDb.batch`), taken whole or not at all. */
+export interface DbBatch {
+  put(collection: string, id: string, value: DbRecord): void;
+  update(collection: string, id: string, fields: DbRecord): void;
+  delete(collection: string, id: string): void;
+}
+
+/**
+ * The person's own database of the app (Saltix 65-cloud §7.4): `grain.db.open(name, schema)` once a page. It answers
+ * from this device at once; its changes go to the person's cloud `DB_FLUSH_MS` after a write and as the page is hidden,
+ * and another device's come by the folder's `files` events. Its room is the app's allowance (`grain.files.usage`).
+ */
+export class GrainDb {
+  private readonly records = new Map<string, Map<string, RecordState>>();
+  private readonly watchers = new Set<{ c: string; q: DbQuery; onPage: (page: DbPage) => void; last: string }>();
+  private pending: Change[] = [];
+  private outbox: { n: number; changes: Change[] } | null = null;
+  /** Of each device, the highest of its logs this one holds with every log below it; its own: the last it wrote. */
+  private seen: Record<string, number> = Object.create(null);
+  /** The snapshots this device holds what of. */
+  private snaps = new Set<string>();
+  private floor = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private turn: Promise<void> = Promise.resolve();
+  /** The wait before the next try after a failure, doubled each time up to ten minutes; what was last told. */
+  private backoff = 0;
+  private told: number | null = null;
+  private closed = false;
+  private readonly stops: (() => void)[] = [];
+
+  private constructor(
+    readonly name: string,
+    private readonly schema: DbSchema,
+    private readonly clock: Clock,
+    private readonly store: DbStore,
+    private readonly files: DbFiles,
+    private readonly onError: (error: GrainError) => void,
+    private readonly now: () => number,
+  ) {}
+
+  /** Open the database `name` (a name of the app's folder) with its indexes: what this device holds at once, then what
+   *  the cloud holds. */
+  static async open(name: string, schema: DbSchema = {}, options: DbOptions = {}): Promise<GrainDb> {
+    if (typeof name !== "string" || name.length === 0 || name.length > 64 || !/^[A-Za-z0-9_.-]+$/.test(name) || name === "." || name === "..") {
+      refuse("a database's name: 1 to 64 of A-Z, a-z, 0-9, _, . and -");
+    }
+    for (const c of Object.keys(schema)) {
+      checkCollection(c);
+      for (const [index, fields] of Object.entries(schema[c]!.indexes ?? {})) {
+        if (!Array.isArray(fields) || fields.length === 0 || fields.some((f) => typeof f !== "string" || f.length === 0)) refuse(`index ${c}.${index}: one field or more`);
+      }
+    }
+    const store = options.store ?? indexedStore(name);
+    const { records, meta } = await store.load();
+    const m = new Map(meta);
+    const device = typeof m.get("device") === "string" && DEVICE.test(m.get("device") as string) ? (m.get("device") as string) : newDevice();
+    const clock = new Clock(device);
+    const db = new GrainDb(name, schema, clock, store, options.files ?? walletFiles, options.onError ?? (() => {}), options.now ?? Date.now);
+    for (const [key, raw] of records) {
+      const at = key.indexOf("\u0000");
+      const state = stateOf(raw);
+      if (at < 1 || !state) continue;
+      db.place(key.slice(0, at), key.slice(at + 1), state);
+    }
+    const clockAt = m.get("clock");
+    if (typeof clockAt === "string" && STAMP.test(clockAt)) clock.observe(clockAt);
+    db.pending = ((m.get("pending") as unknown[]) ?? []).map(changeOf).filter((c): c is Change => c !== null);
+    const outbox = m.get("outbox") as { n?: unknown; changes?: unknown[] } | null | undefined;
+    if (outbox && typeof outbox.n === "number" && Array.isArray(outbox.changes)) db.outbox = { n: outbox.n, changes: outbox.changes.map(changeOf).filter((c): c is Change => c !== null) };
+    const seen = m.get("seen");
+    if (seen && typeof seen === "object") for (const [d, n] of Object.entries(seen)) if (DEVICE.test(d) && typeof n === "number") db.seen[d] = n;
+    db.snaps = new Set(((m.get("snaps") as unknown[]) ?? []).filter((s): s is string => typeof s === "string" && STAMP.test(s)));
+    db.floor = typeof m.get("floor") === "number" ? (m.get("floor") as number) : 0;
+    if (!m.has("device")) await store.save([], [["device", device]]);
+    db.listen();
+    void db.turnNow();
+    return db;
+  }
+
+  collection<T extends DbRecord = DbRecord>(name: string): DbCollection<T> {
+    const c = checkCollection(name);
+    return {
+      get: async (id) => shown(this.records.get(c)?.get(checkId(id))) as T | null,
+      put: async (id, value) => this.write([this.putChange(c, checkId(id), value)]),
+      update: async (id, fields) => this.write([this.updateChange(c, checkId(id), fields)]),
+      delete: async (id) => this.write([this.deleteChange(c, checkId(id))]),
+      query: async (q = {}) => this.run(c, q) as DbPage<T>,
+      watch: (q, onPage) => {
+        this.run(c, q);
+        const w = { c, q, onPage: onPage as (page: DbPage) => void, last: "" };
+        this.watchers.add(w);
+        this.tell(w);
+        return () => {
+          this.watchers.delete(w);
+        };
+      },
+    };
+  }
+
+  /** Several writes taken whole or not at all: on this device in one step, and on another from one log. */
+  async batch(writes: (b: DbBatch) => void): Promise<void> {
+    const changes: Change[] = [];
+    writes({
+      put: (c, id, value) => changes.push(this.putChange(checkCollection(c), checkId(id), value)),
+      update: (c, id, fields) => changes.push(this.updateChange(checkCollection(c), checkId(id), fields)),
+      delete: (c, id) => changes.push(this.deleteChange(checkCollection(c), checkId(id))),
+    });
+    if (changes.length > 0) await this.write(changes);
+  }
+
+  /** This device's changes to the cloud now, and what other devices sealed brought here. */
+  sync(): Promise<void> {
+    return this.queue(async () => {
+      await this.flush();
+      await this.pull(false);
+    });
+  }
+
+  /** `sync`, then every log folded into one snapshot, and what it holds removed: less to read for a new device. */
+  compact(): Promise<void> {
+    return this.queue(async () => {
+      await this.flush();
+      await this.pull(true);
+    });
+  }
+
+  /** Stop, once what this device holds that the cloud does not has gone where it can (else it goes at the next open). */
+  async close(): Promise<void> {
+    if (this.closed) return;
+    await this.queue(() => this.flush()).catch(() => {});
+    this.closed = true;
+    if (this.timer) clearTimeout(this.timer);
+    for (const stop of this.stops) stop();
+    this.watchers.clear();
+  }
+
+  private putChange(c: string, id: string, value: DbRecord): Change {
+    const { set } = recordOf(value);
+    const del = this.clock.next(this.now());
+    return { c, id, del, s: this.clock.next(this.now()), set };
+  }
+
+  private updateChange(c: string, id: string, fields: DbRecord): Change {
+    const { set, unset } = recordOf(fields, true);
+    const ch: Change = { c, id, s: this.clock.next(this.now()), set };
+    if (unset.length > 0) ch.unset = unset;
+    return ch;
+  }
+
+  private deleteChange(c: string, id: string): Change {
+    return { c, id, del: this.clock.next(this.now()) };
+  }
+
+  private place(c: string, id: string, state: RecordState): void {
+    let m = this.records.get(c);
+    if (!m) this.records.set(c, (m = new Map()));
+    m.set(id, state);
+  }
+
+  /** One thing at a time: a write, a flush, a pull. */
+  private queue(work: () => Promise<void>): Promise<void> {
+    const next = this.turn.then(work, work);
+    this.turn = next.catch(() => {});
+    return next;
+  }
+
+  private write(changes: Change[]): Promise<void> {
+    if (this.closed) return Promise.reject(new GrainError(ErrorCode.Failed, "the database is closed"));
+    return this.queue(async () => {
+      const touched: [string, RecordState | null][] = [];
+      for (const ch of changes) {
+        const state = withChange(this.records.get(ch.c)?.get(ch.id), ch);
+        this.place(ch.c, ch.id, state);
+        touched.push([keyOf(ch.c, ch.id), state]);
+      }
+      this.pending.push(...changes);
+      await this.store.save(touched, [["pending", this.pending], ["clock", this.clock.value]]);
+      this.notify(new Set(changes.map((ch) => ch.c)));
+      this.schedule(DB_FLUSH_MS);
+    });
+  }
+
+  private schedule(ms: number, pull = false): void {
+    if (this.closed || this.timer) return;
+    this.timer = later_(() => {
+      this.timer = null;
+      void (pull ? this.turnNow() : this.queue(() => this.flush()).then(() => this.settled(), (e) => this.failed(e)));
+    }, ms);
+  }
+
+  /** A whole turn: this device's changes out, the cloud's in. */
+  private turnNow(): Promise<void> {
+    return this.queue(async () => {
+      await this.flush();
+      await this.pull(false);
+    }).then(() => this.settled(), (e) => this.failed(e));
+  }
+
+  private settled(): void {
+    this.backoff = 0;
+    this.told = null;
+  }
+
+  /** A turn that failed: told once a kind of failure, and tried again later — never where it cannot change while the
+   *  page runs (no wallet, a wallet without files), where the database stays this device's alone. */
+  private failed(e: unknown): void {
+    const error = e instanceof GrainError ? e : new GrainError(ErrorCode.Failed, String(e));
+    if (this.told !== error.code) {
+      this.told = error.code;
+      this.onError(error);
+    }
+    if (error.code === ErrorCode.NoWallet || error.code === ErrorCode.Unsupported) return;
+    this.backoff = Math.min(Math.max(this.backoff * 2, DB_FLUSH_MS * 6), 600_000);
+    this.schedule(this.backoff, true);
+  }
+
+  private get root(): string {
+    return `.db/${this.name}`;
+  }
+
+  /** This device's changes into its logs — a log that did not go goes again under its number with the same words,
+   *  never others, which another device may have read; then what was written meanwhile, in the next. */
+  private async flush(): Promise<void> {
+    for (;;) {
+      if (!this.outbox && this.pending.length > 0) {
+        this.outbox = { n: (this.seen[this.clock.device] ?? 0) + 1, changes: this.pending };
+        this.pending = [];
+        await this.store.save([], [["outbox", this.outbox], ["pending", this.pending]]);
+      }
+      if (!this.outbox) return;
+      const { n, changes } = this.outbox;
+      await this.files.put(`${this.root}/log/${this.clock.device}/${n}`, JSON.stringify({ v: 1, device: this.clock.device, n, changes }));
+      this.seen[this.clock.device] = n;
+      this.outbox = null;
+      await this.store.save([], [["outbox", null], ["seen", this.seen]]);
+    }
+  }
+
+  /** What the cloud holds of the database brought here: the snapshots this device has not read, each other device's
+   *  logs after the last it holds with every one below it. A snapshot is written once the logs found pass
+   *  `DB_SNAP_LOGS` (or `fold`). */
+  private async pull(fold: boolean): Promise<void> {
+    const touched = new Map<string, RecordState>();
+    const changed = new Set<string>();
+    const take = (c: string, id: string, state: RecordState) => {
+      this.place(c, id, state);
+      touched.set(keyOf(c, id), state);
+      changed.add(c);
+    };
+    const snaps = (await this.files.list(`${this.root}/snap`)).filter((e) => e.kind === "file" && STAMP.test(e.name)).map((e) => e.name);
+    for (const s of snaps) {
+      if (this.snaps.has(s)) continue;
+      const snap = jsonOf(await this.files.read(`${this.root}/snap/${s}`));
+      if (snap && snap.v === 1 && Array.isArray(snap.records)) {
+        if (typeof snap.floor === "number") this.floor = Math.max(this.floor, snap.floor);
+        if (snap.covers && typeof snap.covers === "object") {
+          for (const [d, n] of Object.entries(snap.covers)) if (DEVICE.test(d) && typeof n === "number" && n > (this.seen[d] ?? 0)) this.seen[d] = n;
+        }
+        for (const r of snap.records) {
+          if (!Array.isArray(r) || r.length !== 3 || typeof r[0] !== "string" || !COLLECTION.test(r[0]) || typeof r[1] !== "string") continue;
+          const state = stateOf(r[2]);
+          if (!state) continue;
+          take(r[0], r[1], withState(this.records.get(r[0])?.get(r[1]), state));
+          for (const stamp of [state.d, state.p]) if (stamp) this.clock.observe(stamp);
+        }
+      }
+      this.snaps.add(s);
+    }
+    const logs = new Map<string, number[]>();
+    for (const d of await this.files.list(`${this.root}/log`)) {
+      if (d.kind !== "folder" || !DEVICE.test(d.name)) continue;
+      const ns = (await this.files.list(`${this.root}/log/${d.name}`)).filter((e) => e.kind === "file" && /^[1-9][0-9]{0,15}$/.test(e.name)).map((e) => Number(e.name)).sort((a, b) => a - b);
+      logs.set(d.name, ns);
+      if (d.name === this.clock.device) continue;
+      for (const n of ns) {
+        const next = (this.seen[d.name] ?? 0) + 1;
+        if (n < next) continue;
+        // A gap: the logs after it are read once it has come, so that what is held is every log up to a number.
+        if (n > next) break;
+        const log = jsonOf(await this.files.read(`${this.root}/log/${d.name}/${n}`));
+        if (log && log.v === 1 && Array.isArray(log.changes)) {
+          for (const raw of log.changes) {
+            const ch = changeOf(raw);
+            if (!ch || (ch.s !== undefined && stampMs(ch.s) < this.floor) || (ch.del !== undefined && stampMs(ch.del) < this.floor)) continue;
+            take(ch.c, ch.id, withChange(this.records.get(ch.c)?.get(ch.id), ch));
+            for (const stamp of [ch.del, ch.s]) if (stamp) this.clock.observe(stamp);
+          }
+        }
+        this.seen[d.name] = n;
+      }
+    }
+    await this.store.save([...touched], [["seen", this.seen], ["snaps", [...this.snaps]], ["floor", this.floor], ["clock", this.clock.value]]);
+    if (changed.size > 0) this.notify(changed);
+    let found = 0;
+    for (const ns of logs.values()) found += ns.length;
+    if (found > DB_SNAP_LOGS || (fold && found > 0)) await this.snapshot(snaps, logs);
+  }
+
+  /** The database as this device holds it, into a snapshot; then what it holds goes — the snapshots it read, the logs it
+   *  holds every one of up to a number. */
+  private async snapshot(snaps: string[], logs: Map<string, number[]>): Promise<void> {
+    await this.flush();
+    const floor = Math.max(this.floor, this.now() - TOMBSTONE_DAYS * DAY_MS);
+    const records: [string, string, RecordState][] = [];
+    const touched: [string, RecordState | null][] = [];
+    for (const [c, m] of this.records) {
+      for (const [id, state] of m) {
+        const kept = folded(state, floor);
+        if (kept) records.push([c, id, kept]);
+        else m.delete(id);
+        touched.push([keyOf(c, id), kept]);
+      }
+    }
+    const covers = { ...this.seen };
+    const name = this.clock.next(this.now());
+    await this.files.put(`${this.root}/snap/${name}`, JSON.stringify({ v: 1, floor, covers, records }));
+    for (const s of snaps) if (this.snaps.has(s)) await this.files.remove(`${this.root}/snap/${s}`);
+    for (const [d, ns] of logs) for (const n of ns) if (n <= (covers[d] ?? 0)) await this.files.remove(`${this.root}/log/${d}/${n}`);
+    this.floor = floor;
+    this.snaps = new Set([name]);
+    await this.store.save(touched, [["snaps", [...this.snaps]], ["floor", floor], ["clock", this.clock.value]]);
+  }
+
+  private listen(): void {
+    // Another device's change comes as the folder's event; this device's own writes are passed by.
+    const own = `${this.root}/log/${this.clock.device}/`;
+    let soon: ReturnType<typeof setTimeout> | null = null;
+    this.stops.push(this.files.watch((path) => {
+      if (this.closed || !path.startsWith(this.root + "/") || path.startsWith(own) || soon) return;
+      soon = later_(() => {
+        soon = null;
+        void this.queue(() => this.pull(false)).then(() => this.settled(), (e) => this.failed(e));
+      }, 250);
+    }));
+    const p = provider();
+    const onVisibility = (data: unknown) => {
+      const visible = (data as { visible?: boolean }).visible;
+      void this.queue(() => (visible === false ? this.flush() : this.pull(false))).then(() => this.settled(), (e) => this.failed(e));
+    };
+    p?.on?.("visibility", onVisibility);
+    this.stops.push(() => p?.off?.("visibility", onVisibility));
+    const doc = (globalThis as { document?: { visibilityState?: string; addEventListener?(t: string, h: () => void): void; removeEventListener?(t: string, h: () => void): void } }).document;
+    const onHidden = () => {
+      if (doc?.visibilityState === "hidden") void this.queue(() => this.flush()).then(() => this.settled(), (e) => this.failed(e));
+    };
+    doc?.addEventListener?.("visibilitychange", onHidden);
+    this.stops.push(() => doc?.removeEventListener?.("visibilitychange", onHidden));
+  }
+
+  private notify(collections: Set<string>): void {
+    for (const w of this.watchers) if (collections.has(w.c)) this.tell(w);
+  }
+
+  private tell(w: { c: string; q: DbQuery; onPage: (page: DbPage) => void; last: string }): void {
+    const page = this.run(w.c, w.q);
+    const text = JSON.stringify(page);
+    if (text === w.last) return;
+    w.last = text;
+    w.onPage(page);
+  }
+
+  private run(c: string, q: DbQuery): DbPage {
+    const fields = q.index === undefined ? null : this.schema[c]?.indexes?.[q.index];
+    if (q.index !== undefined && !fields) refuse(`no index ${c}.${q.index} in the schema`);
+    const equals = q.equals ?? [];
+    if (!Array.isArray(equals) || (fields ? equals.length > fields.length : equals.length > 0)) refuse("equals: at most as many values as the index has fields");
+    if (q.range !== undefined && q.prefix !== undefined) refuse("a range or a prefix, not both");
+    if (fields && (q.range !== undefined || q.prefix !== undefined) && equals.length >= fields.length) refuse("a range or a prefix: on the field after those equals names");
+    const limit = q.limit ?? DB_PAGE;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > DB_PAGE_MAX) refuse(`limit: 1 to ${DB_PAGE_MAX}`);
+    const rows: { key: unknown[]; id: string; value: DbRecord }[] = [];
+    for (const [id, state] of this.records.get(c) ?? []) {
+      const value = shown(state);
+      if (!value) continue;
+      const key = fields ? fields.map((f) => (Object.hasOwn(value, f) ? value[f] : undefined)) : [];
+      if (key.some((v) => rank(v) < 0)) continue;
+      if (equals.some((v, i) => rank(v) < 0 || order(key[i], v) !== 0)) continue;
+      const at = fields ? key[equals.length] : id;
+      if (q.prefix !== undefined && !(typeof at === "string" && at.startsWith(q.prefix))) continue;
+      const r = q.range;
+      if (r && ((r.gt !== undefined && order(at, r.gt) <= 0) || (r.gte !== undefined && order(at, r.gte) < 0) ||
+        (r.lt !== undefined && order(at, r.lt) >= 0) || (r.lte !== undefined && order(at, r.lte) > 0))) continue;
+      rows.push({ key, id, value });
+    }
+    const sign = q.order === "desc" ? -1 : 1;
+    const compare = (a: { key: unknown[]; id: string }, b: { key: unknown[]; id: string }) => sign * (orderKeys(a.key, b.key) || order(a.id, b.id));
+    rows.sort(compare);
+    let start = 0;
+    if (q.after) {
+      let cursor: { key: unknown[]; id: string };
+      try {
+        const [key, id] = JSON.parse(q.after) as [unknown[], string];
+        if (!Array.isArray(key) || typeof id !== "string") throw new Error();
+        cursor = { key, id };
+      } catch {
+        refuse("after: a page's next");
+      }
+      while (start < rows.length && compare(rows[start]!, cursor) <= 0) start++;
+    }
+    const page = rows.slice(start, start + limit);
+    const last = page[page.length - 1];
+    return {
+      records: page.map((r) => ({ id: r.id, value: r.value })),
+      next: start + limit < rows.length && last ? JSON.stringify([last.key, last.id]) : null,
+    };
+  }
 }
 
 export default grain;

@@ -7,7 +7,9 @@
 > (protocol version 9) as of corvise/saltix `6671fabb` (2026-10-28); §10's publishing from the wallet on the chain
 > of names as of corvise/saltix `c63300319` and the change that builds it (2026-12-03), and its proposing in the
 > app's console there as of corvise/saltix `e1a1806bb` and the change that builds it (2026-12-03); §7's grain that
-> keeps running until it is closed (2026-12-19) and its capsule `⌄ | ⋯` (2026-12-20) as of corvise/saltix `8f73b01ef`.
+> keeps running until it is closed (2026-12-19) and its capsule `⌄ | ⋯` (2026-12-20) as of corvise/saltix `8f73b01ef`;
+> §5's bridge version 5 and §5.3's three depths — the app's folder of the person's cloud and the person's own database
+> of an app (Saltix 65-cloud §7, 2026-12-21) — as of corvise/saltix `2617628bb` and the change that builds it.
 > Section numbers are the specification's.
 
 A **grain** is an app that opens inside a Saltix wallet, from the Apps section, a chat or a link, with the wallet's
@@ -171,12 +173,17 @@ wraps it with types and events. The bridge version is `grain_info.bridge`:
   `insets` event and the CSS variables, below) and `grain_login`'s `member` (§5.1a), which a page detects by the field
   itself (both Saltix 0.1.54);
 - **4** (2026-12-19): the camera, the microphone and the location (§6.1) — the page's own `getUserMedia` and
-  `geolocation` answered, `grain_permissions` and the `permissions` event.
+  `geolocation` answered, `grain_permissions` and the `permissions` event;
+- **5** (2026-12-21): the app's folder of the person's cloud — `grain_files_*`, `grain_cloud_pick`, a write's pieces
+  as binary messages (`window.saltix.write`), the reserved paths a page reads its files at, the `files` event and the
+  codes `4404` and `4507` (§5.3). `@saltix/grain` and the simulator have it; Saltix for Android answers it from 0.4.82,
+  and an older one answers `4200`, by which `grain.db` stays the device's own.
 
 A grain detects a method by the version and keeps working without it; `min_host` (§2) is only for a grain that cannot.
 
 **Transport.** `window.saltix` has `isSaltix`, `isGrain: true`, `bridge` (the version), `request({method, params})`,
-which resolves with the answer or rejects with `{code, message}`, and `on`/`off` for events. The wallet answers only
+which resolves with the answer or rejects with `{code, message, data?}`, `on`/`off` for events, and from version 5
+`write(write, offset, bytes)`, a piece of a file as one binary message (§5.3). The wallet answers only
 the main frame of an origin the manifest names (a sealed grain's virtual origin, §8). Requests are typed methods with
 checked parameters: nothing a grain sends is executed. Every method has a rate limit; an answer or an event is at most
 64 KiB of JSON per message (Saltix for Android from 0.1.55 sends a longer one in parts that its provider joins before
@@ -184,8 +191,10 @@ the page reads it; older wallets answer `5000` and drop a longer event). Bytes t
 
 **Codes.** `4001` the user refused (a switch the user left off on the Connect sheet included, when the page asks for
 it again without a tap); `4100` not permitted (the manifest does not ask for it, no consent, no tap before a payment or
-before leaving the grain, or not on the app's team); `4200` unsupported method; `4290` rate limited; `-32602` invalid
-parameters; `5000` the wallet failed. (`@saltix/grain` adds `4900`: not in a wallet.)
+before leaving the grain, or not on the app's team; a write past the app's allowance, with `data.needs`); `4200`
+unsupported method; `4290` rate limited; `4404` nothing stands at that path of the app's folder; `4507` the person's
+storage has no room for it; `-32602` invalid parameters; `5000` the wallet failed. (`@saltix/grain` adds `4900`: not
+in a wallet.)
 
 | Method | Consent | Returns |
 |---|---|---|
@@ -206,6 +215,12 @@ parameters; `5000` the wallet failed. (`@saltix/grain` adds `4900`: not in a wal
 | `grain_chat_open {cert?, spec?}` (version 2) | a tap of the user | — : opens the grain's chat |
 | `grain_manage_open {section?}` (version 3; `section`: `"members"`) | a tap of the user; the user on the app's team | — : opens the grain's own manage page |
 | `grain_permissions` (version 4) | — | `{camera, microphone, location}`, each `granted`, `ask`, `denied` or `undeclared` (§6.1); `grain.permissions.state()` |
+| `grain_files_list {path?, after?}` (version 5) | the `storage` permission | `{files: [{path, kind, size, type, modified, here, kept}], next}`: a folder's entries, 256 a page (§5.3) |
+| `grain_files_put {path, size, type?}` (version 5) | the `storage` permission, within the app's allowance | `{write}`: the page sends the file's bytes by `window.saltix.write` |
+| `grain_files_get {path}`, `grain_files_move {from, to}`, `grain_files_remove {path}`, `grain_files_usage` (version 5) | the `storage` permission | `{here}`, —, —, `{used, allowance, room}` |
+| `grain_files_pick {path?, accept?, multiple?}` (version 5) | the `storage` permission; a tap; the person picks, each time | `{files}`: what the person picked of the phone's own, put into the folder by the wallet |
+| `grain_files_allow {bytes}` (version 5) | the `storage` permission; a tap; the person's answer on the wallet's sheet | `{allowance}`: 1, 2 or 5 GiB, or all that is left |
+| `grain_cloud_pick {accept?, multiple?}` (version 5) | a tap; the person picks, each time | `{files: [{token, name, size, type}]}`: files of the person's whole cloud, read at `/.well-known/saltix-cloud/<token>` while the app runs |
 
 - **A tap first.** `grain_pay`, `grain_chat_open`, `grain_manage_open`, and asking again for what the user switched off
   on the Connect sheet (`grain_requestAddress`, `grain_notifications_allow`), work only within 5 seconds of the user's
@@ -217,8 +232,8 @@ parameters; `5000` the wallet failed. (`@saltix/grain` adds `4900`: not in a wal
   a request while the registry cannot be read, gets `4100` or `5000` and nothing opens; an unknown `section` is
   `-32602`; a wallet without it answers `4200`.
 - **Events** (`saltix.on(event, handler)`): `theme {theme}` and `visibility {visible}`; `insets {safe_area, controls}`
-  (version 3); `permissions` (version 4, §6.1); `relay {from, payload}` once the page opened the relay (§5.4). `back` and
-  `payment` are reserved for later.
+  (version 3); `permissions` (version 4, §6.1); `files {path, kept?, here?, done?, total?}` (version 5, §5.3); `relay
+  {from, payload}` once the page opened the relay (§5.4). `back` and `payment` are reserved for later.
 
 **The page's frame: insets and the wallet's controls (version 3).** A wallet lays a page out inside the safe area by
 default, or edge to edge when the page declares `viewport-fit=cover` (§7). It tells the page, in CSS pixels, from the
@@ -380,10 +395,59 @@ The SDK: `signInvoice`, `issueInvoiceKeyCert`, `invoiceProblem` (as a wallet che
 
 ### 5.3. Storage
 
-Up to 1 MiB per grain, encrypted and synced across the user's devices in the account's vault. Keys and values are
-strings: keys of 1 to 128 bytes without U+0000, values of at most 60 KiB. It survives reinstalling the wallet and moving
-to a new phone; it goes when the user removes the grain's data or the grain itself. Storage is kept by slug, for the
-owner the phone first knew it under (§9).
+**A person's data with an app is the person's**: each person's data is kept apart, in that person's own storage,
+sealed under their keys, and the app's owner holds none of it. An app keeps it at three depths, all under the
+`storage` permission:
+
+| What | How | Where |
+|---|---|---|
+| Small records at hand on every device at once | `grain.storage`: 1 MiB an app | the account's vault |
+| Files — a photo, a document, a recording | `grain.files` (version 5) | the app's folder of the person's cloud |
+| **A database of the person's own**: collections of records, indexes, queries, results kept current | `grain.db` (version 5), the SDK's, on `grain.files` | the page's own storage on the device, and its logs and snapshots in the app's folder |
+
+**What people share is no person's database**: what the network must agree on — a draw, a ticket bought, a prize paid
+— is the chain's, which every player can check; live play goes between the players' grain keys through the relays
+(§5.4); what the app's owner must hold — a table of winners, a game's own state — is its server's, which holds only
+what a person chose to send it. **Where an app is sealed and declares no `connect` origin and no `relay` permission**,
+the wallet tells the person that their data in it is theirs alone — kept only in their Cloud, and sent nowhere —,
+because it can check it: such an app's page reaches nothing but its own origin (§8).
+
+**Records** (`grain_storage_*`). Up to 1 MiB per grain, encrypted and synced across the user's devices in the account's
+vault. Keys and values are strings: keys of 1 to 128 bytes without U+0000, values of at most 60 KiB. It survives
+reinstalling the wallet and moving to a new phone; it goes when the user removes the grain's data or the grain itself.
+Storage is kept by slug, for the owner the phone first knew it under (§9).
+
+**Files** (`grain_files_*`, version 5). The app's own folder of the person's cloud: the app names a path below it and
+reaches nothing else of the cloud, but files the person picks for it (`grain_cloud_pick`, read and never changed).
+
+- **A path** is the names from the app's folder down, joined by `/`: 1 to 16 names, at most 1 024 bytes; a name is 1–255
+  bytes of UTF-8 in NFC, no Unicode Cc or Cf, no line or paragraph separator, no `/` or `\`, never `.` or `..`.
+  `@saltix/grain` puts a path in NFC before it sends it. A write makes the folders its path names.
+- **A write** opens with `grain_files_put {path, size, type?}` (1 byte to 2 GiB), which answers `{write}`, 16 bytes in
+  hex. The page then sends the bytes in order by `window.saltix.write(write, offset, bytes)`, each piece one binary
+  message: `write` (16 bytes) ‖ `offset` (8 bytes, big-endian) ‖ 1 to 1 048 576 bytes. Each piece is answered once the
+  wallet holds it; one out of order, past the size, or of no open write is refused, and the write with it; a write
+  left for ten minutes is ended. The file stands once its last piece is in; the network takes it from there (`files`
+  events, and `kept`: `sending`, `waiting`, `kept`, or `quota` where the person's storage is full). A wallet whose web
+  view carries no binary messages answers `grain_files_put` `4200`.
+- **A read** is the page's own: a file of the folder at its origin's reserved path `/.well-known/saltix-files/<path>`
+  (each name percent-encoded), which the wallet serves — `200` with its type, `206` to a `Range`, `404` where nothing
+  stands, `504` where its bytes could not be brought. `grain_files_get` first brings the bytes to the device where they
+  are not.
+- **The allowance**: an app holds 100 MiB of the person's storage with nothing asked; past it a write is `4100` with
+  `data.needs`, and `grain_files_allow`, from a tap, asks the person on the wallet's own sheet for 1, 2 or 5 GiB or all
+  that is left. Every device of the person holds the app to the answer. Past the person's own storage a write is `4507`.
+
+**The person's database** (`grain.db`, version 5). The SDK's, on the files: collections of records under ids the page
+chooses (1–128 bytes), each record an object of JSON of at most 256 KiB; indexes declared by fields; `get`, `put`,
+`update`, `delete`, a `batch` taken whole or not at all; queries by an index — equality on its first fields, a range
+or a prefix on the next, its order, a limit and a cursor —; and `watch`, a query's records kept current. It answers
+from the page's own storage on the device, at once and without the network, and keeps each device's changes in the
+app's folder as its log (`.db/<name>/log/<device>/<n>`, written five seconds after a write and as the page is hidden)
+and the snapshots that fold them (`.db/<name>/snap/<stamp>`). Every device that holds the same changes holds the same
+records, in whatever order they came: of two writes of one field the higher stamp of a hybrid logical clock stands, and
+a deletion stands against every write stamped below it. A deletion's mark is kept 90 days. The wallet keeps sealed files
+and knows nothing of tables; its room is the app's allowance.
 
 ### 5.4. Relays: real-time between users
 

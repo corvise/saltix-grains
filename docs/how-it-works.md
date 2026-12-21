@@ -61,7 +61,8 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
 - **The page** (if the app has one) is HTML, JavaScript and CSS that Saltix opens full screen in a WebView, with its
   own controls `⌄ | ⋯` in the corner (`⋯ | ✕` on a draft), and keeps it running until it is closed. It talks to Saltix only through the bridge, `window.saltix`, which
   [`@saltix/grain`](../packages/grain) wraps: the user's key in this app and its sign-in, payments through Saltix's own
-  sheet, storage (1 MiB per user, encrypted, synced across the user's devices), frames to other users of the app through
+  sheet, each person's data in their own cloud (records, files and a database of their own, encrypted, synced across
+  their devices; the app's owner holds none of it), frames to other users of the app through
   the relays, notifications, the safe area ([grains §5](protocol/grains.md#5-the-bridge)). Its files are either
   **sealed** (one ZIP named by its hash, which the network keeps once `grain publish` brought it there, and which
   Saltix fetches once through its own relay, checks piece by piece and serves from the phone, offline) or **hosted**
@@ -103,7 +104,7 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
 
 | The app… | Program? | How |
 |---|---|---|
-| is a page that works on its own: a game, a calculator, a converter, a timer, notes | **No** | the page alone; what it keeps per user goes in `grain.storage` (1 MiB, encrypted, on every device of the user) |
+| is a page that works on its own: a game, a calculator, a converter, a timer, notes | **No** | the page alone; what it keeps of each person goes in that person's own cloud: `grain.storage` (records, 1 MiB), `grain.files` (files up to 2 GiB), `grain.db` (a database of the person's own), encrypted, on every device of theirs |
 | lets users who have it open play or talk together live (a two-player game) | **No** | frames between users' keys in the app, through the relays (`grain.relay`; `keep` holds one in the other's mailbox) |
 | is a chat: commands and cards in Saltix, a home drawn from its spec | **Yes** | `ChatServer` with its paired key ([docs/chats.md](chats.md)) |
 | takes payments for something it delivers | **Yes** | the program signs the invoice and delivers once `chat.paymentOf` finds the payment on chain ([payments](payments.md)) |

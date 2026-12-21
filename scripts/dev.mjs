@@ -5,7 +5,9 @@
 // 24-app-studio): a development relay at /relay (scripts/dev-relay.mjs), a development registry that
 // names the example's server key and says who may use it, the chat server of
 // examples/hello-grain/chat.mjs on both, run from its developer key as a real app's server is, and its
-// spec and the numbers it reports at /.well-known/saltix-grain-chat.
+// spec and the numbers it reports at /.well-known/saltix-grain-chat. The person's cloud is played in memory
+// (`DevFiles`, @saltix/grain/rules): the app's folder the simulator writes to, read at the reserved paths, as
+// `grain dev` plays it.
 //
 //   PORT       where to listen (8090)
 //   NODE_RPC   a node's wallet interface (http://127.0.0.1:30334, a node's default), for the genesis and payments
@@ -23,6 +25,7 @@ import {
   chatSpecFromJson, signChatSpec, issueInvoiceKeyCert, fileChatStore, AppKey, ROLES,
 } from "../packages/server/dist/index.js";
 import { createDevRelay } from "./dev-relay.mjs";
+import { DevFiles, FILE_PIECE_MAX, FILE_WRITE_HEAD } from "../packages/grain/dist/rules.js";
 import { startChat } from "../examples/hello-grain/chat.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -118,9 +121,29 @@ const registry = {
     this.height++;
   },
 };
+const files = new DevFiles();
+/** What the simulator may send of the person's cloud in one request: a write's piece, or a file picked (64 MiB). */
+async function filesBody(req, most) {
+  const parts = [];
+  let n = 0;
+  for await (const chunk of req) {
+    n += chunk.length;
+    if (n > most) return null;
+    parts.push(chunk);
+  }
+  return new Uint8Array(Buffer.concat(parts));
+}
 const server = createServer(async (req, res) => {
   try {
     if (relay.handle(req, res) || chat?.serveDocument(req, res)) return;
+    const reading = req.method === "GET" || req.method === "HEAD";
+    if (reading ? /^\/\.well-known\/saltix-(files|cloud)\//.test(req.url) : /^\/_simulator\/(files|cloud)/.test(req.url)) {
+      const whole = req.url.startsWith("/_simulator/cloud") || req.url.startsWith("/_simulator/files/place");
+      const bytes = reading ? undefined : await filesBody(req, whole ? 64 * 1024 * 1024 : FILE_WRITE_HEAD + FILE_PIECE_MAX);
+      if (bytes === null) return send(res, 413, { error: "too large" });
+      const answer = files.answer({ method: req.method, url: req.url, body: bytes, range: req.headers.range ?? null }, Date.now());
+      if (answer) return res.writeHead(answer.status, answer.headers).end(req.method === "HEAD" ? undefined : answer.body);
+    }
     if (req.url === "/api/dev") {
       const g = process.env.CHAT_NODE ? null : registry.record();
       return send(res, 200, {

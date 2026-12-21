@@ -4,14 +4,19 @@
 // keeps, and how a sealed grain is served. The simulator plays by these, so that a page meets Saltix's refusals on a
 // computer first; a page never needs them (`@saltix/grain/rules`, not part of `index.js`).
 
-/** Every method the bridge answers (bridge version 4): anything else is 4200, and is never counted. */
+/** Every method the bridge answers (bridge version 5): anything else is 4200, and is never counted. */
 export const BRIDGE_METHODS = [
   "grain_info", "grain_ready", "grain_close", "grain_expand", "grain_setHeader", "grain_haptic", "grain_copy", "grain_share",
   "grain_openLink", "grain_scanQr", "grain_login", "grain_requestAddress", "grain_pickContact", "grain_pay",
   "grain_storage_get", "grain_storage_set", "grain_storage_remove", "grain_storage_keys",
   "grain_relay_open", "grain_relay_send", "grain_relay_close", "grain_chat_open", "grain_manage_open", "grain_notifications_allow",
   "grain_permissions",
+  "grain_files_list", "grain_files_put", "grain_files_pick", "grain_files_get", "grain_files_move", "grain_files_remove",
+  "grain_files_usage", "grain_files_allow", "grain_cloud_pick",
 ] as const;
+
+/** The bridge version this file's rules are of: 5 adds the app's folder of the person's cloud (Saltix 65-cloud §7). */
+export const RULES_BRIDGE = 5;
 
 export type BridgeMethod = (typeof BRIDGE_METHODS)[number];
 
@@ -55,6 +60,11 @@ export function tapRule(method: string, o: { tapped: boolean; consented: boolean
       return o.tapped ? { go: true, ask: true } : { answer: { allowed: false } };
     case "grain_login":
       return { go: true, ask: !o.consented };
+    case "grain_files_pick":
+    case "grain_cloud_pick":
+      return o.tapped ? { go: true, ask: true } : { refuse: 4100, message: "a picker opens only on a tap of the user" };
+    case "grain_files_allow":
+      return o.tapped ? { go: true, ask: true } : { refuse: 4100, message: "asking for more of the person's storage needs a tap of the user" };
     default:
       return { go: true, ask: false };
   }
@@ -65,6 +75,8 @@ export function tapRule(method: string, o: { tapped: boolean; consented: boolean
 /** The permission bit (12-grains §2, `PERMISSIONS`) each method needs. */
 const NEEDS: Partial<Record<BridgeMethod, number>> = {
   grain_storage_get: 1, grain_storage_set: 1, grain_storage_remove: 1, grain_storage_keys: 1,
+  grain_files_list: 1, grain_files_put: 1, grain_files_pick: 1, grain_files_get: 1, grain_files_move: 1, grain_files_remove: 1,
+  grain_files_usage: 1, grain_files_allow: 1,
   grain_relay_open: 2, grain_relay_send: 2, grain_relay_close: 2,
   grain_notifications_allow: 4,
   grain_requestAddress: 64,
@@ -101,6 +113,11 @@ export const BRIDGE_RATES: Readonly<Partial<Record<BridgeMethod, readonly [numbe
   grain_notifications_allow: [0.5, 1],
   grain_chat_open: [0.5, 1],
   grain_manage_open: [0.5, 1],
+  grain_files_put: [10, 20],
+  grain_files_get: [20, 40],
+  grain_files_pick: [0.5, 1],
+  grain_files_allow: [0.5, 1],
+  grain_cloud_pick: [0.5, 1],
 };
 
 export const DEFAULT_BRIDGE_RATE = [20, 40] as const;
@@ -178,6 +195,449 @@ export function storageRule(op: "get" | "set" | "remove", params: { key?: unknow
   if (used + utf8(key) + utf8(value) > STORAGE_MAX_GRAIN_BYTES) return { refuse: 4100, message: "the grain's storage holds at most 1 MiB" };
   return null;
 }
+
+// ── Files: the app's folder of the person's cloud (Saltix 65-cloud §7; bridge version 5) ──
+
+/** A name of an entry, in UTF-8 bytes; a path's names and bytes (65-cloud §3, §7.1). */
+export const FILE_NAME_MAX_BYTES = 255;
+export const FILE_PATH_MAX_NAMES = 16;
+export const FILE_PATH_MAX_BYTES = 1024;
+/** The most a file holds: the relays' `FILE_MOST`, 2 GiB (09-relay §10.5.2). */
+export const FILE_MAX_BYTES = 2 * 1024 ** 3;
+/** What an app may hold of the person's storage with nothing asked (`FILES_UNASKED`, 65-cloud §7.2). */
+export const FILES_UNASKED = 100 * 1024 ** 2;
+/** The allowances the wallet's sheet offers, beside all that is left (65-cloud §7.2). */
+export const FILE_ALLOWANCES: readonly number[] = [1, 2, 5].map((g) => g * 1024 ** 3);
+/** A write's piece: its head (the write, 16 bytes, and the offset, 8 bytes big-endian) and its bytes (65-cloud §7.1). */
+export const FILE_WRITE_HEAD = 16 + 8;
+export const FILE_PIECE_MAX = 1 << 20;
+/** A write nothing came to for this long is ended. */
+export const FILE_WRITE_IDLE_MS = 10 * 60_000;
+/** The entries of one page of a listing. */
+export const FILES_PAGE = 256;
+/** Where a page reads a file of its folder, and a file the person picked from the cloud, at its own origin. */
+export const FILES_PATH = "/.well-known/saltix-files/";
+export const CLOUD_PATH = "/.well-known/saltix-cloud/";
+/** Bridge 5's codes: nothing stands at that path; the person's storage has no room for it (65-cloud §7.1). */
+export const NOTHING_AT_PATH = 4404;
+export const STORAGE_FULL = 4507;
+
+/** Why a name is no name of an entry, as every reader says it (65-cloud §3). */
+export type NameRefusal = "empty" | "long" | "dots" | "slash" | "nfc" | "char";
+/** Why a text is no path of the app's folder: empty or too long, too many names, or its first refused name's reason. */
+export type PathRefusal = "path" | "names" | NameRefusal;
+
+/** The Unicode format characters (Cf) as of 15.1: the protocol's fixed list (19-connect §3), as `@saltix/grain-server`'s
+ *  `refusedChar` holds it — a test holds the two to one answer for every code point —, so that no reader's Unicode
+ *  tables decide. */
+const FORMAT: readonly (readonly [number, number])[] = [
+  [0x00ad, 0x00ad], [0x0600, 0x0605], [0x061c, 0x061c], [0x06dd, 0x06dd], [0x070f, 0x070f], [0x0890, 0x0891],
+  [0x08e2, 0x08e2], [0x180e, 0x180e], [0x200b, 0x200f], [0x202a, 0x202e], [0x2060, 0x2064], [0x2066, 0x206f],
+  [0xfeff, 0xfeff], [0xfff9, 0xfffb], [0x110bd, 0x110bd], [0x110cd, 0x110cd], [0x13430, 0x1343f], [0x1bca0, 0x1bca3],
+  [0x1d173, 0x1d17a], [0xe0001, 0xe0001], [0xe0020, 0xe007f],
+];
+
+/** Whether the text rule of names refuses the code point: Unicode's Cc, its Cf as of 15.1, the line and paragraph
+ *  separators. */
+export function nameCharRefused(code: number): boolean {
+  return code <= 0x1f || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029 || FORMAT.some(([lo, hi]) => code >= lo && code <= hi);
+}
+
+/**
+ * Why `name` is no name of an entry, or null where it is one (65-cloud §3): 1–255 bytes of UTF-8 in NFC, no character
+ * the text rule of names refuses (`nameCharRefused`), no "/" or a backslash, not "." or "..". Held to
+ * `vectors/cloud-names-v1.json`, which the chain's formats write.
+ */
+export function fileNameRefusal(name: string): NameRefusal | null {
+  if (name.length === 0) return "empty";
+  if (utf8(name) > FILE_NAME_MAX_BYTES) return "long";
+  if (name === "." || name === "..") return "dots";
+  if (name.includes("/") || name.includes("\\")) return "slash";
+  if (name.normalize("NFC") !== name) return "nfc";
+  for (const c of name) if (nameCharRefused(c.codePointAt(0)!)) return "char";
+  return null;
+}
+
+/** Why `path` is no path of the app's folder, or null (65-cloud §7.1): 1 to 16 names joined by `/`, at most 1 024
+ *  bytes. */
+export function filePathRefusal(path: string): PathRefusal | null {
+  if (path.length === 0 || utf8(path) > FILE_PATH_MAX_BYTES) return "path";
+  const names = path.split("/");
+  if (names.length > FILE_PATH_MAX_NAMES) return "names";
+  for (const name of names) {
+    const why = fileNameRefusal(name);
+    if (why) return why;
+  }
+  return null;
+}
+
+/** The names of a path of the app's folder, or the refusal the page gets. What a page sends is held as it is:
+ *  `@saltix/grain` puts a path in NFC before it sends it. */
+export function filePath(path: unknown): { names: string[] } | Refusal {
+  if (typeof path !== "string") return { refuse: -32602, message: "path: a text" };
+  const why = filePathRefusal(path);
+  if (why === "path") return { refuse: -32602, message: `path: 1 to ${FILE_PATH_MAX_BYTES} bytes` };
+  if (why === "names") return { refuse: -32602, message: `path: at most ${FILE_PATH_MAX_NAMES} names` };
+  if (why) return { refuse: -32602, message: `path: a name is refused (${why})` };
+  return { names: path.split("/") };
+}
+
+/** What the app's folder and the person's storage hold, as `grain_files_put` is judged against them. */
+export interface FilesRoom {
+  /** The bytes of the app's folder. */
+  used: number;
+  /** The app's allowance: `FILES_UNASKED`, or what the person allowed. */
+  allowance: number;
+  /** What the person's storage has room for now. */
+  free: number;
+}
+
+/**
+ * Why `grain_files_put {path, size, type}` is refused, or null (65-cloud §7.1, §7.2): a path, 1 byte to 2 GiB, a media
+ * type of at most 127 bytes where one is given; `4100` with `needs` past the app's allowance (counting what the file it
+ * writes over held, `replaced`), `4507` past the person's storage.
+ */
+export function filePutRule(params: { path?: unknown; size?: unknown; type?: unknown }, room: FilesRoom, replaced = 0): (Refusal & { needs?: number }) | null {
+  const path = filePath(params.path);
+  if ("refuse" in path) return path;
+  const size = params.size;
+  if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 1 || size > FILE_MAX_BYTES) {
+    return { refuse: -32602, message: "size: 1 byte to 2 GiB" };
+  }
+  const type = params.type;
+  if (type !== undefined && (typeof type !== "string" || !/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i.test(type) || type.length > 127)) {
+    return { refuse: -32602, message: "type: a media type, at most 127 bytes" };
+  }
+  const after = room.used - replaced + size;
+  if (after > room.allowance) return { refuse: 4100, message: "past the app's allowance: grain.files.allow asks the person for more", needs: after - room.allowance };
+  if (size - replaced > room.free) return { refuse: STORAGE_FULL, message: "the person's storage has no room for it" };
+  return null;
+}
+
+/** `grain_files_move {from, to}`'s rule: two paths, and never a folder into itself. */
+export function fileMoveRule(params: { from?: unknown; to?: unknown }): Refusal | null {
+  for (const p of [params.from, params.to]) {
+    const path = filePath(p);
+    if ("refuse" in path) return path;
+  }
+  const from = params.from as string, to = params.to as string;
+  if (to === from || to.startsWith(from + "/")) return { refuse: -32602, message: "to: neither the entry itself nor inside it" };
+  return null;
+}
+
+/** A write's piece as the wallet reads the binary message a page posts (65-cloud §7.1). */
+export interface WritePiece {
+  /** The write `grain_files_put` gave, 32 lowercase hex characters. */
+  write: string;
+  offset: number;
+  bytes: Uint8Array;
+}
+
+/** A binary message read as a write's piece, or why it is none: its head whole, and 1 byte to 1 MiB after it. */
+export function readWritePiece(message: Uint8Array): WritePiece | Refusal {
+  if (message.length <= FILE_WRITE_HEAD || message.length > FILE_WRITE_HEAD + FILE_PIECE_MAX) {
+    return { refuse: -32602, message: "a piece: its head and 1 byte to 1 MiB" };
+  }
+  const view = new DataView(message.buffer, message.byteOffset, message.byteLength);
+  const offset = view.getBigUint64(16);
+  if (offset > BigInt(FILE_MAX_BYTES)) return { refuse: -32602, message: "a piece's offset is past any file" };
+  const write = Array.from(message.subarray(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
+  return { write, offset: Number(offset), bytes: message.subarray(FILE_WRITE_HEAD) };
+}
+
+/** Why a piece of an open write (its `size`, and `next`, the offset it holds up to) is refused, or null: in order, within
+ *  the size. A refused piece ends its write; a piece of no open write (`open` undefined) is refused. */
+export function writePieceRule(open: { size: number; next: number } | undefined, piece: WritePiece): Refusal | null {
+  if (!open) return { refuse: -32602, message: "no such write: it ended, or it was never opened" };
+  if (piece.offset !== open.next) return { refuse: -32602, message: `a piece out of order: ${open.next} expected` };
+  if (piece.offset + piece.bytes.length > open.size) return { refuse: -32602, message: "a piece past the file's size" };
+  return null;
+}
+
+/** An entry of the app's folder as a listing gives it (65-cloud §7.1). */
+export interface FolderEntry {
+  path: string;
+  kind: "file" | "folder";
+  size: number;
+  type: string;
+  modified: number;
+  here: boolean;
+  kept: "kept" | "sending" | "waiting" | "quota";
+}
+
+/**
+ * The app's folder as the wallet keeps it (65-cloud §7.1, §7.2), its bytes in memory: what the simulator plays, by the
+ * rules above, as Saltix's own folder does. Every method answers its result or the refusal the page gets.
+ */
+export class AppFolder {
+  private readonly entries = new Map<string, { kind: "file" | "folder"; bytes: Uint8Array; type: string; modified: number }>();
+  private readonly writes = new Map<string, { path: string; size: number; type: string; next: number; parts: Uint8Array[]; at: number }>();
+  /** What the person allowed the app; `FILES_UNASKED` until they allow more. */
+  allowance = FILES_UNASKED;
+
+  /** `free`: what the person's storage has room for beside this folder. */
+  constructor(private readonly free: () => number = () => 5 * 1024 ** 3) {}
+
+  /** The bytes the folder holds. */
+  get used(): number {
+    let n = 0;
+    for (const e of this.entries.values()) n += e.bytes.length;
+    return n;
+  }
+
+  usage(): { used: number; allowance: number; room: number } {
+    const used = this.used;
+    return { used, allowance: this.allowance, room: Math.max(0, Math.min(this.allowance - used, this.free())) };
+  }
+
+  /** A folder's entries, by name, a page of `FILES_PAGE` at a time after the name `after`. */
+  list(params: { path?: unknown; after?: unknown }): { files: FolderEntry[]; next: string | null } | Refusal {
+    let base = "";
+    if (params.path !== undefined) {
+      const p = filePath(params.path);
+      if ("refuse" in p) return p;
+      if (this.entries.get(params.path as string)?.kind !== "folder") return { refuse: NOTHING_AT_PATH, message: "no folder stands at that path" };
+      base = (params.path as string) + "/";
+    }
+    const after = typeof params.after === "string" ? params.after : null;
+    const names = [...this.entries.keys()].filter((k) => k.startsWith(base) && !k.slice(base.length).includes("/")).sort();
+    const from = after === null ? 0 : names.findIndex((k) => k > base + after);
+    const page = from < 0 ? [] : names.slice(from, from + FILES_PAGE);
+    const files = page.map((path) => {
+      const e = this.entries.get(path)!;
+      return { path, kind: e.kind, size: e.bytes.length, type: e.type, modified: e.modified, here: true, kept: "kept" as const };
+    });
+    const last = page[page.length - 1];
+    return { files, next: from >= 0 && from + FILES_PAGE < names.length && last ? last.slice(base.length) : null };
+  }
+
+  /** Open a write: refused as `filePutRule` says, or the write's 16 bytes in hex. */
+  put(params: { path?: unknown; size?: unknown; type?: unknown }, now: number): { write: string } | (Refusal & { needs?: number }) {
+    const at = this.entries.get(params.path as string);
+    if (at?.kind === "folder") return { refuse: -32602, message: "path: a folder stands there" };
+    const refused = filePutRule(params, { used: this.used, allowance: this.allowance, free: this.free() }, at?.bytes.length ?? 0);
+    if (refused) return refused;
+    const names = (params.path as string).split("/");
+    for (let i = 1; i < names.length; i++) {
+      if (this.entries.get(names.slice(0, i).join("/"))?.kind === "file") return { refuse: -32602, message: "path: a file stands where a folder would" };
+    }
+    const id = new Uint8Array(16);
+    globalThis.crypto.getRandomValues(id);
+    const write = Array.from(id, (b) => b.toString(16).padStart(2, "0")).join("");
+    this.writes.set(write, { path: params.path as string, size: params.size as number, type: typeof params.type === "string" ? params.type : "application/octet-stream", next: 0, parts: [], at: now });
+    return { write };
+  }
+
+  /** A piece of an open write, as its binary message; the file stands once its last piece is in. A refused piece ends
+   *  its write. */
+  piece(message: Uint8Array, now: number): { path: string; done: boolean } | Refusal {
+    this.expire(now);
+    const piece = readWritePiece(message);
+    if ("refuse" in piece) return piece;
+    const open = this.writes.get(piece.write);
+    const refused = writePieceRule(open, piece);
+    if (refused) {
+      this.writes.delete(piece.write);
+      return refused;
+    }
+    open!.parts.push(piece.bytes.slice());
+    open!.next += piece.bytes.length;
+    open!.at = now;
+    if (open!.next < open!.size) return { path: open!.path, done: false };
+    this.writes.delete(piece.write);
+    const bytes = new Uint8Array(open!.size);
+    let at = 0;
+    for (const part of open!.parts) {
+      bytes.set(part, at);
+      at += part.length;
+    }
+    this.stand(open!.path, bytes, open!.type, now);
+    return { path: open!.path, done: true };
+  }
+
+  /** A file the person picked, put into the folder at `path` by the wallet itself (`grain_files_pick`): the same rule
+   *  as a page's write, its bytes whole. */
+  place(path: string, bytes: Uint8Array, type: string, now: number): FolderEntry | Refusal {
+    const opened = this.put({ path, size: bytes.length, type }, now);
+    if ("refuse" in opened) return opened;
+    const write = this.writes.get(opened.write)!;
+    write.parts.push(bytes.slice());
+    write.next = bytes.length;
+    this.writes.delete(opened.write);
+    this.stand(write.path, bytes, write.type, now);
+    return { path, kind: "file", size: bytes.length, type: write.type, modified: now, here: true, kept: "kept" };
+  }
+
+  /** A file standing at `path`, its folders made. */
+  private stand(path: string, bytes: Uint8Array, type: string, now: number): void {
+    const names = path.split("/");
+    for (let i = 1; i < names.length; i++) {
+      const folder = names.slice(0, i).join("/");
+      if (!this.entries.has(folder)) this.entries.set(folder, { kind: "folder", bytes: new Uint8Array(0), type: "", modified: now });
+    }
+    this.entries.set(path, { kind: "file", bytes, type, modified: now });
+  }
+
+  /** Writes nothing came to for `FILE_WRITE_IDLE_MS` are ended. */
+  expire(now: number): void {
+    for (const [w, open] of this.writes) if (now - open.at > FILE_WRITE_IDLE_MS) this.writes.delete(w);
+  }
+
+  /** The file's bytes and type, or null: what the reserved path serves. */
+  read(path: string): { bytes: Uint8Array; type: string } | null {
+    const e = this.entries.get(path);
+    return e?.kind === "file" ? { bytes: e.bytes, type: e.type } : null;
+  }
+
+  get(params: { path?: unknown }): { here: true } | Refusal {
+    const p = filePath(params.path);
+    if ("refuse" in p) return p;
+    return this.read(params.path as string) ? { here: true } : { refuse: NOTHING_AT_PATH, message: "nothing stands at that path" };
+  }
+
+  move(params: { from?: unknown; to?: unknown }, now: number): null | Refusal {
+    const refused = fileMoveRule(params);
+    if (refused) return refused;
+    const from = params.from as string, to = params.to as string;
+    if (!this.entries.has(from)) return { refuse: NOTHING_AT_PATH, message: "nothing stands at that path" };
+    if (this.entries.has(to)) return { refuse: -32602, message: "to: something stands there" };
+    const parent = to.includes("/") ? to.slice(0, to.lastIndexOf("/")) : null;
+    if (parent !== null && this.entries.get(parent)?.kind !== "folder") return { refuse: NOTHING_AT_PATH, message: "to: no folder stands where it would go" };
+    for (const [k, e] of [...this.entries]) {
+      if (k === from || k.startsWith(from + "/")) {
+        this.entries.delete(k);
+        this.entries.set(to + k.slice(from.length), k === from ? { ...e, modified: now } : e);
+      }
+    }
+    return null;
+  }
+
+  remove(params: { path?: unknown }): null | Refusal {
+    const p = filePath(params.path);
+    if ("refuse" in p) return p;
+    const path = params.path as string;
+    if (!this.entries.has(path)) return { refuse: NOTHING_AT_PATH, message: "nothing stands at that path" };
+    for (const k of [...this.entries.keys()]) if (k === path || k.startsWith(path + "/")) this.entries.delete(k);
+    return null;
+  }
+
+  /** The person's answer to `grain_files_allow`: one of `FILE_ALLOWANCES`, or all that is left (`all`). */
+  allow(choice: number | "all"): { allowance: number } {
+    this.allowance = choice === "all" ? this.used + this.free() : Math.max(this.allowance, choice);
+    return { allowance: this.allowance };
+  }
+}
+
+/** A `Range` header's one span of a file of `size` bytes (RFC 9110 §14.1.2), or null where it asks none the wallet
+ *  serves: the reserved path answers it with 206. */
+export function byteRange(header: string | null | undefined, size: number): { start: number; end: number } | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
+  if (!m || (m[1] === "" && m[2] === "")) return null;
+  if (m[1] === "") {
+    const n = Math.min(Number(m[2]), size);
+    return n > 0 ? { start: size - n, end: size - 1 } : null;
+  }
+  const start = Number(m[1]);
+  const end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  // The end is below the size, so a start up to it is within the file.
+  return start <= end ? { start, end } : null;
+}
+
+/** Where the simulator hands a development server what the page asks of its folder, and a file the person picked. */
+export const DEV_FILES = "/_simulator/files";
+export const DEV_PIECE = "/_simulator/files/piece";
+export const DEV_PICKED = "/_simulator/cloud";
+/** Where the simulator puts a file the person picked into the app's folder (`?path=&type=`). */
+export const DEV_PLACE = "/_simulator/files/place";
+
+/** A request to a development server, and its answer, with nothing of Node's own: `grain dev` and `npm run dev` adapt
+ *  them in a few lines each. */
+export interface DevRequest {
+  method: string;
+  /** The path, query and all, as the request named it. */
+  url: string;
+  body?: Uint8Array;
+  range?: string | null;
+}
+export interface DevAnswer {
+  status: number;
+  headers: Record<string, string>;
+  body: Uint8Array | string;
+}
+
+/**
+ * The person's cloud as a development server plays it for the simulator (65-cloud §7): the app's folder
+ * (`AppFolder`), each file the person picked from their cloud by a token, and the two reserved paths the page reads them
+ * at — `200` with the file's type, `206` to a `Range`, `404` where nothing stands. Kept in memory while the server runs.
+ */
+export class DevFiles {
+  readonly folder = new AppFolder();
+  private readonly picked = new Map<string, { bytes: Uint8Array; type: string }>();
+
+  /** The answer to a request it serves, or null for any other. */
+  answer(req: DevRequest, now: number): DevAnswer | null {
+    const url = new URL(req.url, "http://dev.invalid");
+    const json = (body: unknown): DevAnswer => ({ status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" }, body: JSON.stringify(body) });
+    const answered = (r: unknown) => (r !== null && typeof r === "object" && "refuse" in r
+      ? json({ error: { code: (r as Refusal).refuse, message: (r as Refusal).message, ...("needs" in r ? { data: { needs: (r as { needs: number }).needs } } : {}) } })
+      : json({ result: r }));
+    if (req.method === "POST" && url.pathname === DEV_FILES) {
+      let asked: { method?: unknown; params?: Record<string, unknown> };
+      try {
+        asked = JSON.parse(new TextDecoder().decode(req.body ?? new Uint8Array(0))) as typeof asked;
+      } catch {
+        return { status: 400, headers: {}, body: "JSON" };
+      }
+      const params = asked.params ?? {};
+      switch (asked.method) {
+        case "grain_files_list": return answered(this.folder.list(params));
+        case "grain_files_put": return answered(this.folder.put(params, now));
+        case "grain_files_get": return answered(this.folder.get(params));
+        case "grain_files_move": return answered(this.folder.move(params, now));
+        case "grain_files_remove": return answered(this.folder.remove(params));
+        case "grain_files_usage": return answered(this.folder.usage());
+        case "grain_files_allow": return answered(this.folder.allow(params.choice === "all" ? "all" : Number(params.choice)));
+        default: return answered({ refuse: 4200, message: `unsupported method ${String(asked.method)}` });
+      }
+    }
+    if (req.method === "POST" && url.pathname === DEV_PIECE) return answered(this.folder.piece(req.body ?? new Uint8Array(0), now));
+    if (req.method === "POST" && url.pathname === DEV_PLACE) {
+      return answered(this.folder.place(url.searchParams.get("path") ?? "", req.body ?? new Uint8Array(0), url.searchParams.get("type") || "application/octet-stream", now));
+    }
+    if (req.method === "POST" && url.pathname === DEV_PICKED) {
+      const id = new Uint8Array(16);
+      globalThis.crypto.getRandomValues(id);
+      const token = Array.from(id, (b) => b.toString(16).padStart(2, "0")).join("");
+      this.picked.set(token, { bytes: req.body ?? new Uint8Array(0), type: url.searchParams.get("type") || "application/octet-stream" });
+      return json({ result: { token } });
+    }
+    if (req.method !== "GET" && req.method !== "HEAD") return null;
+    let file: { bytes: Uint8Array; type: string } | null | undefined;
+    if (url.pathname.startsWith(FILES_PATH)) {
+      let path: string;
+      try {
+        path = url.pathname.slice(FILES_PATH.length).split("/").map(decodeURIComponent).join("/");
+      } catch {
+        return { status: 404, headers: {}, body: "" };
+      }
+      file = this.folder.read(path);
+    } else if (url.pathname.startsWith(CLOUD_PATH)) {
+      file = this.picked.get(decodeURIComponent(url.pathname.slice(CLOUD_PATH.length)));
+    } else return null;
+    if (!file) return { status: 404, headers: { "cache-control": "no-store" }, body: "" };
+    const headers = { "content-type": file.type, "cache-control": "no-store", "accept-ranges": "bytes" };
+    const range = byteRange(req.range, file.bytes.length);
+    if (!range) return { status: 200, headers, body: file.bytes };
+    return {
+      status: 206,
+      headers: { ...headers, "content-range": `bytes ${range.start}-${range.end}/${file.bytes.length}` },
+      body: file.bytes.subarray(range.start, range.end + 1),
+    };
+  }
+}
+
+/** The address of a file of the app's folder at the page's origin: `FILES_PATH` and each name percent-encoded. */
+export const filesUrl = (path: string): string => FILES_PATH + path.split("/").map(encodeURIComponent).join("/");
 
 // ── A sealed grain ───────────────────────────────────────────────────────────
 
