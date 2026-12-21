@@ -14,8 +14,10 @@ import { isIP } from "node:net";
 import { ARCHIVE_PIECE, type FilePinForm, type FilePinMade, type Hex, type Module, filePiece, filePinMessage, filePinSigned, fileRoot } from "@salarium/client";
 import { ed25519 } from "@noble/curves/ed25519";
 import { fromHex, toHex } from "./bytes.js";
-import { FILE_PIECE_BYTES, FILE_TAG_BYTES, type FileRef, type SealedFile, fileRefEndpoint, fileRefProblem, openFile, openPiece, piecesOf, relayOfEndpoint, sealFile,
-  sealedBytesOf } from "./file.js";
+import {
+  FILE_PIECE_BYTES, FILE_TAG_BYTES, type FileRef, type SealedFile, fileRefEndpoint, fileRefProblem, openFile, openPiece, piecesOf,
+  relayOfEndpoint, sealFile, sealUnder, sealedBytesOf,
+} from "./file.js";
 import { MAX_ANSWER_BYTES } from "./node.js";
 import type { RelayClient, RelayEndpoint } from "./relay.js";
 
@@ -423,9 +425,7 @@ export async function uploadKeptFile(
 ): Promise<KeptFile> {
   const sealed = await sealFile(plaintext);
   const ct = sealed.ciphertext;
-  const pieces: Hex[] = [];
-  for (let at = 0; at < ct.length; at += ARCHIVE_PIECE) pieces.push(filePiece(keep.module, `0x${toHex(ct.subarray(at, at + ARCHIVE_PIECE))}`));
-  const dataRoot = fileRoot(keep.module, ct.length, pieces);
+  const dataRoot = dataRootOf(keep.module, ct);
   const ref = { ...(await uploadSealed(relay, sealed, options)), owner: keep.address };
   const signed = pinOf(keep, { id: ref.id, size: ct.length, dataRoot }, days);
   const kept = await relay.keepFile(ref.id, signed.pin);
@@ -443,6 +443,26 @@ export async function pinAgain(
   const signed = pinOf(keep, file, days);
   await relay.putPin(signed.pin, signed.blob);
   return { blob: signed.blob, until: signed.until };
+}
+
+/**
+ * What a kept file's pin names, of its reference and its plaintext (Saltix 48-agents §23.3): the sealed bytes made again
+ * under the reference's own key and nonce, their size, and their data root as the chain's client counts it — so that an
+ * account that brings its files back renews and lets go the pins it made before (`pinAgain`), with nothing sent again.
+ * A file sealed whole alone; a plaintext that is not the one the reference names is refused.
+ */
+export async function keptFileOf(ref: FileRef, plaintext: Uint8Array, module: Module): Promise<{ id: string; size: number; dataRoot: Hex }> {
+  if (ref.piece !== undefined) throw new Error("a file sealed a piece at a time is kept by no pin made here");
+  const sealed = await sealUnder(plaintext, fromHex(ref.key, 32), fromHex(ref.iv, 12));
+  if (sealed.hash !== ref.hash.toLowerCase()) throw new Error("the plaintext is not the file its reference names");
+  return { id: ref.id, size: sealed.ciphertext.length, dataRoot: dataRootOf(module, sealed.ciphertext) };
+}
+
+/** A sealed file's data root as the chain's client counts it: a root of each piece of `ARCHIVE_PIECE`, then theirs. */
+function dataRootOf(module: Module, ciphertext: Uint8Array): Hex {
+  const pieces: Hex[] = [];
+  for (let at = 0; at < ciphertext.length; at += ARCHIVE_PIECE) pieces.push(filePiece(module, `0x${toHex(ciphertext.subarray(at, at + ARCHIVE_PIECE))}`));
+  return fileRoot(module, ciphertext.length, pieces);
 }
 
 /** The pin of `file` for `days`, made by the chain's client and signed here by the account's key. */

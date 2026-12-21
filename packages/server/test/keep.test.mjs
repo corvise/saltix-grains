@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { clockDay, load, wasmUrl } from "@salarium/client";
 import {
-  KeepRefused, RelayClient, accountId, downloadFile, encodeAddress, fileRefFromJson, fileRefProblem, fileRefToJson, pinAgain,
-  uploadKeptFile,
+  KeepRefused, RelayClient, accountId, downloadFile, encodeAddress, fileRefFromJson, fileRefProblem, fileRefToJson, keptFileOf,
+  pinAgain, uploadKeptFile,
 } from "../dist/index.js";
 import { ed25519 } from "@noble/curves/ed25519";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
@@ -50,8 +50,15 @@ test("a file is kept by its uploader's own account for its days past the chain's
     assert.deepEqual(await downloadFile(kept.ref, relay.endpoint()), bytes);
     const { owner: _, ...nobodys } = kept.ref;
     await assert.rejects(downloadFile(nobodys, relay.endpoint()));
-    // Renewed for its days, then let go: each stored by the account's light data, and then read by nobody.
+    // Brought back by its account: what its pin names counted again of the reference and the plaintext alone, as the
+    // upload counted it — and of no other plaintext.
     const file = { id: kept.ref.id, size: kept.pin.size, dataRoot: kept.pin.dataRoot };
+    assert.deepEqual(await keptFileOf(kept.ref, bytes, module), file);
+    const other = Uint8Array.from(bytes);
+    other[7] ^= 1;
+    await assert.rejects(keptFileOf(kept.ref, other, module), /not the file its reference names/);
+    await assert.rejects(keptFileOf({ ...kept.ref, piece: 1024 }, bytes, module), /a piece at a time/);
+    // Renewed for its days, then let go: each stored by the account's light data, and then read by nobody.
     const renewed = await pinAgain(client, keep, file, 300);
     assert.equal(renewed.until, clockDay(module, clock) + 300);
     assert.deepEqual(await downloadFile(kept.ref, relay.endpoint()), bytes);

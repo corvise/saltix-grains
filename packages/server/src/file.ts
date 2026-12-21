@@ -201,9 +201,13 @@ export interface SealedFile {
 
 /** Seal `plaintext` (1 byte to 50 MiB) under a fresh key: the ciphertext a relay keeps, and what its reference names. */
 export async function sealFile(plaintext: Uint8Array): Promise<SealedFile> {
+  return sealUnder(plaintext, random(32), random(12));
+}
+
+/** `plaintext` sealed whole under `key` and `iv`: what `sealFile` makes under fresh ones, and — under a reference's own —
+ *  the very bytes it names again (AES-GCM is a function of its key, its nonce and its plaintext). */
+export async function sealUnder(plaintext: Uint8Array, key: Uint8Array, iv: Uint8Array): Promise<SealedFile> {
   if (plaintext.length < 1 || plaintext.length > MAX_FILE_BYTES) throw new RangeError("a file is 1 byte to 50 MiB");
-  const key = random(32);
-  const iv = random(12);
   const aes = await subtle().importKey("raw", own(key), "AES-GCM", false, ["encrypt"]);
   const ciphertext = new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: own(iv) }, aes, own(plaintext)));
   return { ciphertext, key: toHex(key), iv: toHex(iv), hash: toHex(sha256(plaintext)), size: plaintext.length };

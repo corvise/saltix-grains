@@ -30,7 +30,9 @@ bytes its reference names, and `downloadFileTo`, any file to the disk, one seale
 never asked again; **a file kept past the relay's days by its uploader's own account** (`uploadKeptFile`, `pinAgain`,
 both by one `KeepAs`; `RelayClient.keepFile`, `putPin`, `KeepRefused`; Saltix 26-archive §5): its data root and its pin
 the chain's client's (`filePiece`, `fileRoot`, `filePinMessage`, `filePinSigned`, `clockDay`), the signature the
-account's key's here, the keeping heard or refused by the relay's word, one at a time; its reference names the account
+account's key's here, the keeping heard or refused by the relay's word, one at a time; what a kept file's pin names
+counted again of its reference and plaintext (`keptFileOf`, by `file.ts`'s `sealUnder`), for an account that renews
+the pins it made before; its reference names the account
 as its `owner` (`file.ts`, the JSON form's alone), and a reference that names one is read with `?account=`, from the
 network's archive once its relay holds it no more; `keep.test.mjs` on the development relay, which holds a pin to the
 file its connection uploaded and serves a file past its days (`daysOver`) only to its uploader's address while the pin

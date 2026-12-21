@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- server: **what a kept file's pin names, counted again of its reference and its plaintext** (Saltix 48-agents §23.3 —
+  an agent brought back from its backup as itself renews and lets go the pins it made before, with nothing sent
+  again): `keptFileOf(ref, plaintext, module)` makes the sealed bytes again under the reference's own key and nonce
+  (`sealUnder`, which `sealFile` now seals by under fresh ones) and answers their size and their data root as the chain's
+  client counts it; a plaintext that is not the reference's, and a file sealed a piece at a time, are refused.
 - server: **a file kept past its relay's days by its uploader's own account** (Saltix 26-archive §5, §18; 48-agents
   §23.1 — what an agent's backup is kept by): `uploadKeptFile` seals and uploads a file as `uploadFile` does, has the
   chain's client count its data root a piece at a time and make its pin for its days past the chain's day the client
