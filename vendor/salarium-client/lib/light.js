@@ -47,6 +47,37 @@ export function readAddress(module, text, prefix) {
 export function packageOf(module, form) {
     return module.call({ op: "package", package: form });
 }
+/** The bytes of a piece a file goes between the nodes that keep it by (`salarium_types::archive::PIECE`, specs/26-archive.md
+ * §18): what {@link filePiece} takes at most, and what a host cuts a file's sealed bytes into. */
+export const ARCHIVE_PIECE = 1_048_576;
+/** A piece's root of its bytes — 1 to {@link ARCHIVE_PIECE} of a file's sealed bytes —, as a relay counts a file's
+ * (specs/26-archive.md §18; specs/58-node-interface.md §10.4). {@link Refused} `size` where no piece is that long. */
+export function filePiece(module, bytes) {
+    return module.call({ op: "file_piece", bytes }).root;
+}
+/** A file's data root over its pieces' roots in order (each {@link filePiece}'s), as a relay counts it. {@link Refused}
+ * `size` where no file is `size` bytes long, `pieces` where the roots are not as many as its pieces. */
+export function fileRoot(module, size, pieces) {
+    return module.call({ op: "file_root", size, pieces }).data_root;
+}
+/** The pin of the file `pin.id` of the account `pin.key` makes (specs/26-archive.md §5; specs/48-agents.md §23.1),
+ * counted `pin.days` past the chain's day the module reads of `pin.clock` (0: a drop): its account, its blob, the last
+ * day it counts in, and what the key signs, as it is. {@link Refused} by the first rule of the pin's own form it breaks
+ * — `id`, `clock`, `term` (more days than a pin counts), `size`, `future` (a `version` past `pin.now`, the host's clock,
+ * and its skew). */
+export function filePinMessage(module, pin) {
+    return module.call({ op: "file_pin", ...pin });
+}
+/** The pin `pin` signed, as a relay takes it in `file_keep` and `pin_put` (`pin`, base64url of its Borsh).
+ * {@link Refused} `signature` where that is not the key's over the pin's message. */
+export function filePinSigned(module, pin, signature) {
+    return module.call({ op: "file_pin", ...pin, signature });
+}
+/** The chain's day of `clock` — the state's clock record as a read gave it —, by the one reading every day the module
+ * reads is: what a host that holds a pin to a day asks, and never counts. {@link Refused} `clock` where it is none. */
+export function clockDay(module, clock) {
+    return module.call({ op: "clock_day", clock }).day;
+}
 /**
  * A package of bytes someone handed over (specs/58-node-interface.md §10.4): the manifest as a read of its app shows
  * it, and each blob given held to it — its size, its hash, its form — as a keeper holds it. A blob the manifest names

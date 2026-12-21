@@ -110,6 +110,8 @@ export interface RelayOptions {
   log?: (level: "info" | "warn", event: string, meta?: Record<string, unknown>) => void;
   /** How long `send` waits for a connection, an alias to be held and a file's slot, ms: 15 s by default. */
   timeoutMs?: number;
+  /** How long a file's keeping is waited for (`keepFile`): a minute unless told. */
+  keepTimeoutMs?: number;
   /**
    * When a kept frame leaves the mailbox: `"on_receipt"` (the default) acknowledges it as it arrives; `"by_handler"`
    * leaves it there until the `frame` event's `ack()`, so a frame your server took but had not finished with comes
@@ -187,6 +189,22 @@ export class FileRefused extends Error {
     this.name = "FileRefused";
   }
 }
+
+/** A file's pin the relay did not keep (`file_keep`, Saltix 26-archive §5): `detail` its word (`unavailable`,
+ *  `bad_pin`, `quota`, `stale`, `rate_limited`, `bad_frame`…), and of a `bad_pin` the check it failed, `reason`. */
+export class KeepRefused extends Error {
+  constructor(
+    public readonly detail: string,
+    public readonly reason: string | null = null,
+  ) {
+    super(`the relay did not keep the file: ${detail}${reason === null ? "" : ` (${reason})`}`);
+    this.name = "KeepRefused";
+  }
+}
+
+/** How long a file's keeping is waited for: its pin goes to the account's replicas and the archive takes the file to
+ *  its disk at the relay's next tick before `file_kept` comes. */
+const KEEP_TIMEOUT_MS = 60_000;
 
 /** What the relays take in a `message` payload: base64url of the sealed frame, at most 64 KiB (09-relay §3). */
 const MAX_PAYLOAD_TEXT = 64 * 1024;
@@ -330,6 +348,12 @@ export class RelayClient extends EventEmitter {
   private serveTimer: NodeJS.Timeout | undefined;
   private serveTries = 0;
   private readonly slots = new Map<string, { resolve: (slot: FileSlot) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
+  /** The one keeping under way (`file_keep`), by its file's id: one at a time, so that a refusal that names no file —
+   *  `bad_frame`, `rate_limited` — is the one under way's. */
+  private keeping: { id: string; resolve: (until: number) => void; reject: (e: Error) => void; timer: NodeJS.Timeout } | null = null;
+  private keepTurn: Promise<unknown> = Promise.resolve();
+  /** The one pin under way (`pin_put`), by its blob as relays write it. */
+  private pinning: { blob: string; resolve: () => void; reject: (e: Error) => void; timer: NodeJS.Timeout } | null = null;
   /** The newest numbers the app reported: sent again whenever the client registers. */
   private stats: SignedGrainStats | null = null;
   /** What this address is called (`present`), and the profile last signed that says so, put at every registration. */
@@ -573,6 +597,73 @@ export class RelayClient extends EventEmitter {
   }
 
   /**
+   * Keep the file `id` — one this connection's account uploaded, done — past its relay's days by its pin `pin` (base64url,
+   * as the chain's client makes it: Saltix 26-archive §5, §18): `file_keep`, resolved with the last day it counts in
+   * once the relay's archive took it (`file_kept`), rejected with `KeepRefused` by the relay's word. One at a time.
+   */
+  keepFile(id: string, pin: string): Promise<{ until: number }> {
+    const turn = this.keepTurn.then(() => this.keepOne(id, pin));
+    this.keepTurn = turn.catch(() => undefined);
+    return turn;
+  }
+
+  private async keepOne(id: string, pin: string): Promise<{ until: number }> {
+    await this.ready();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => this.answerKeep(new Error("the relay did not answer the keeping in time")), this.options.keepTimeoutMs ?? KEEP_TIMEOUT_MS);
+      this.keeping = { id, resolve: (until) => resolve({ until }), reject, timer };
+      try {
+        this.write({ type: "file_keep", id, pin });
+      } catch (e) {
+        this.answerKeep(e as Error);
+      }
+    });
+  }
+
+  /**
+   * A pin this connection's account made anew — renewed for its days, or dropped (`until` 0) — put where the account's
+   * light data lives (`pin_put`, Saltix 26-archive §5): resolved once its replicas stored it (`pin_stored`), rejected
+   * with `KeepRefused` by the relay's word. `blob` is the pin's, hex, as the chain's client says it. One at a time, with
+   * the keepings.
+   */
+  putPin(pin: string, blob: string): Promise<void> {
+    const turn = this.keepTurn.then(() => this.putOne(pin, Buffer.from(blob.replace(/^0x/, ""), "hex").toString("base64url")));
+    this.keepTurn = turn.catch(() => undefined);
+    return turn;
+  }
+
+  private async putOne(pin: string, blob: string): Promise<void> {
+    await this.ready();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => this.answerPin(new Error("the relay did not answer the pin in time")), this.options.keepTimeoutMs ?? KEEP_TIMEOUT_MS);
+      this.pinning = { blob, resolve, reject, timer };
+      try {
+        this.write({ type: "pin_put", pins: [pin] });
+      } catch (e) {
+        this.answerPin(e as Error);
+      }
+    });
+  }
+
+  private answerPin(outcome: Error | null): void {
+    const pending = this.pinning;
+    if (!pending) return;
+    this.pinning = null;
+    clearTimeout(pending.timer);
+    if (outcome instanceof Error) pending.reject(outcome);
+    else pending.resolve();
+  }
+
+  private answerKeep(outcome: number | Error): void {
+    const pending = this.keeping;
+    if (!pending) return;
+    this.keeping = null;
+    clearTimeout(pending.timer);
+    if (outcome instanceof Error) pending.reject(outcome);
+    else pending.resolve(outcome);
+  }
+
+  /**
    * Reserve an upload of `size` bytes of ciphertext next to the relay (`file_new`, 09-relay §10.5): resolves with the
    * file's id and the endpoint to send its pieces to; rejects with `FileRefused` when the relay says no.
    */
@@ -705,6 +796,8 @@ export class RelayClient extends EventEmitter {
     this.wake?.();
     for (const address of [...this.asked.keys()]) this.answerKey(address, null, false);
     for (const ref of [...this.slots.keys()]) this.answerSlot(ref, new Error("relay client closed"));
+    this.answerKeep(new Error("relay client closed"));
+    this.answerPin(new Error("relay client closed"));
     const waiters = this.waiters;
     this.waiters = [];
     waiters.forEach((w) => w.done(new Error("relay client closed")));
@@ -881,6 +974,9 @@ export class RelayClient extends EventEmitter {
           for (const address of [...this.asked.keys()]) this.answerKey(address, null, false);
           // A reservation is the connection's: one whose answer did not come is not coming.
           for (const ref of [...this.slots.keys()]) this.answerSlot(ref, new Error("the relay connection was lost"));
+          // Not the relay's word: the connection went with the answer. The file stays its 30 days; a pin is made again.
+          this.answerKeep(new Error("the relay's connection was lost"));
+          this.answerPin(new Error("the relay's connection was lost"));
         }
         resolve(useful);
       });
@@ -989,6 +1085,19 @@ export class RelayClient extends EventEmitter {
           this.log("info", "relay_stale", { relay: relayName(endpoint) });
           return new Error("stale registration: signing a later binding");
         }
+        // A pin refused: by its blob, or — `bad_frame`, `rate_limited` — the one under way's.
+        if (this.pinning !== null && (((f.message === "pin_not_stored" || f.message === "bad_pin") && f.blob === this.pinning.blob) || ((f.message === "bad_frame" || f.message === "rate_limited" || f.message === "unsupported") && f.detail === "pin_put"))) {
+          // The relay's word, and of a pin it judged, the check it failed.
+          this.answerPin(new KeepRefused(String(f.message), f.message === "bad_pin" || f.message === "pin_not_stored" ? String(f.detail ?? "") || null : null));
+          return;
+        }
+        // A keeping refused: by its file's id, or — `bad_frame`, `rate_limited`, a relay of a release before it
+        // (`unsupported`) — the one under way's.
+        if (this.keeping !== null && ((f.message === "file_refused" && f.id === this.keeping.id) || ((f.message === "bad_frame" || f.message === "rate_limited" || f.message === "unsupported") && f.detail === "file_keep"))) {
+          const word = f.message === "file_refused" ? String(f.detail) : String(f.message);
+          this.answerKeep(new KeepRefused(word, typeof f.reason === "string" ? f.reason : null));
+          return;
+        }
         if ((f.message === "file_refused" || f.message === "payment_required") && typeof f.ref === "string" && this.slots.has(f.ref)) {
           this.answerSlot(f.ref, new FileRefused(f.message === "file_refused" ? String(f.detail) : "payment_required"));
           return;
@@ -1027,6 +1136,16 @@ export class RelayClient extends EventEmitter {
           if ("problem" in found) this.log("warn", "relay_key_refused", { problem: found.problem, ...(found.detail ? { detail: found.detail } : {}) });
           this.answerKey(address, "key" in found ? found.key : null, true);
         });
+        return;
+      }
+      case "pin_stored": {
+        if (this.pinning !== null && f.blob === this.pinning.blob) this.answerPin(null);
+        return;
+      }
+      case "file_kept": {
+        if (this.keeping === null || f.id !== this.keeping.id) return;
+        const until = Number(f.until);
+        this.answerKeep(Number.isSafeInteger(until) && until >= 0 ? until : new Error("the relay's file_kept named no day"));
         return;
       }
       case "file_slot": {

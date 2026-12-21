@@ -6,7 +6,9 @@
 > (2026-10-22); finding relays without a public list from 41-transport §18 (the owner's rule of 2026-11-04, as two
 > reviews of the same day revised it; its vectors `vectors/relay-tickets-v1.json`); an app's chat at the relays of
 > the Salarium chain from 09-relay §13.4 (*An app's chat*, 2026-12-03; its vectors `vectors/app-chat-gate-v1.json`), as
-> of corvise/saltix `e1a1806bb`. Only the client side an app's server or a Connect page uses.
+> of corvise/saltix `e1a1806bb`; a file kept past its relay's days by its uploader's own pin from 26-archive §5 and
+> 58-node-interface §10.4 (`file_keep`, `pin_put`; its vectors `vectors/relay-pins-v1.json`), as of corvise/saltix
+> `b820f8f32`. Only the client side an app's server, a Connect page or a program with an account of its own uses.
 
 Relays carry messages between clients: Saltix wallets, grains' servers, Connect pages. Clients encrypt the content themselves; a relay cannot read it. Any relay is an entry point: a client connects to one,
 and relays pass frames to each other and keep mailboxes for addresses that are offline.
@@ -370,7 +372,38 @@ FileRef {
 - **Borsh**: the struct above, inside signed structures (a chat's `File` block and `File` value), of a file sealed
   whole.
 - **JSON**, as a message of its own: `{"cmd": "file_ref", "id", "key", "iv", "hash", "size", "name", "mime", "relay"?,
-  "piece"?}`, `key` and `iv` in standard base64 with padding, `hash` in hex (lower case written, either read).
+  "piece"?, "owner"?}`, `key` and `iv` in standard base64 with padding, `hash` in hex (lower case written, either
+  read). `owner` (09-relay §10.5.2) is the address of the account that uploaded the file, whose pin keeps it past the
+  relay's days: a reader asks a relay for such a file as `GET /_file/<id>?account=<owner>`, by which any relay serves
+  it from the network's archive once the relay it was uploaded to holds it no more. A reference without it is its
+  message's sender's file.
+
+**A file kept past its days** (26-archive §5, §18): a relay keeps a file 30 days; its uploader's own account keeps it
+longer by a pin, which the network's full nodes keep the file by. The pin is made by the chain's client and signed by
+the account's key where it is held — the SDK makes no pin's bytes and counts no day:
+
+```text
+file_keep {id, pin}  → file_kept {id, until}   | error {message: "file_refused", detail, id, reason?}
+pin_put {pins}       → pin_stored {blob, version, copies}, each
+                     | error {message: "bad_pin" | "pin_not_stored", detail, blob, version}
+  pin:    a pin's Borsh, base64url, as the chain's client makes it (`filePinMessage`, then `filePinSigned` with the
+          key's signature): the uploader's account, the file's blob, its sealed bytes and their data root, when it
+          was written, the last day of the chain's it counts in (`until`, 0 drops it), its signer and signature
+  id:     the done file's id, on a connection of the account that uploaded it, within the relay's 30 days
+  detail: unavailable (no such done file here) | bad_pin (and `reason`, the check it failed) | quota | stale |
+          rate_limited | bad_frame | unsupported (a relay of a release before it)
+  blob:   the pin's blob, base64url — what a pin put again names, after the relay's days too
+```
+
+A pin counts its days past the chain's day, which the chain's client reads of the state's clock record (`clock_day`);
+the data root is the client's count of the sealed bytes a piece of 1 MiB at a time (`file_piece`, `file_root`). The
+SDK: `uploadKeptFile` (sealed, uploaded and kept for the days asked, its pin's account the key's own, which its
+reference names as its `owner`), `pinAgain` (renewed for its days, or let go with none), both by one `KeepAs` (the
+account's key and address, the chain's client and clock), `RelayClient.keepFile` and `putPin` (one at a time, each
+answered or refused by the relay's word, `KeepRefused`); a reference with an `owner` is downloaded with `?account=`.
+The development relay takes both, holding a pin to the file its connection uploaded, its blob, its size and its
+signature, and serves a file whose relay's days it is told are over (`daysOver`) only to a reader that names its
+uploader while the pin stands; a data root is counted by no development relay.
 
 The SDK: `sealFile`, `openFile`, `uploadFile`, `downloadFile` (a file sealed whole, read up to the bytes its reference
 names), `downloadFileTo` (any file, to a file on the disk: a piece at a time, a stream cut short gone on with `Range`,

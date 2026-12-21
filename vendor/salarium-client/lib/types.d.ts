@@ -2675,3 +2675,32 @@ export interface PairSlot {
     relay: Hex;
     sid: Hex;
 }
+/** A file's pin of a key's account as a host gives it (`Light.filePinMessage`; specs/58-node-interface.md §10.4): the
+ * key (its 32 bytes), the file's id as relays write it, its sealed size and data root (`Light.fileRoot`), when it is
+ * written (Unix ms), the days it counts past the chain's day — which the module reads of `clock`, the state's clock
+ * record as a read gave it; 0 drops the pin —, and the host's clock. */
+export interface FilePinForm {
+    key: Hex;
+    id: string;
+    size: number;
+    data_root: Hex;
+    version: number;
+    days: number;
+    clock: Hex;
+    now: number;
+}
+/** What a file's pin is of, and what its key signs (`filePinMessage`). */
+export interface FilePinAsked {
+    account: Hex;
+    blob: Hex;
+    /** The last day of the chain's it counts in; 0 for a drop. */
+    until: number;
+    message: Hex;
+}
+/** A file's pin made and signed (`filePinSigned`): as `file_keep` and `pin_put` carry it. */
+export interface FilePinMade {
+    account: Hex;
+    blob: Hex;
+    until: number;
+    pin: string;
+}

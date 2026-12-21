@@ -59,6 +59,12 @@ interface DevFile {
   size: number;
   bytes: Buffer;
   done: boolean;
+  /** The address of the connection that reserved it: whose pin may keep it. */
+  owner: string;
+  /** The day its uploader's pin counts to (`file_keep`, then `pin_put`), 0 once let go; none where it was never kept. */
+  kept?: number;
+  /** Its relay's days are over (`DevRelay.daysOver`): served from the archive alone. */
+  over?: true;
 }
 
 export interface DevRelay {
@@ -98,6 +104,12 @@ export interface DevRelay {
   next(type: string): Promise<DevFrame>;
   /** Close every connection of `address` (its clients reconnect). */
   kick(address: string): void;
+  /**
+   * The relay's 30 days of the file `id` are over (Saltix 26-archive §18): it is served as a relay that no longer holds
+   * it serves it — from the network's archive, to a reader that names its uploader (`GET /_file/<id>?account=`) while
+   * the uploader's pin keeps it; to anyone else, and once the pin is let go, 404.
+   */
+  daysOver(id: string): void;
   close(): Promise<void>;
 }
 
@@ -112,6 +124,8 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
   const sessions = new Map<string, Set<Session>>();
   const mailboxes = new Map<string, Map<string, DevFrame>>();
   const files = new Map<string, DevFile>();
+  /** The pins taken (`file_keep`), by their blob as relays write it: of which file, whose, and of how many bytes. */
+  const pins = new Map<string, { id: string; owner: string; size: number }>();
   const stats = new Map<string, SignedGrainStats>();
   const profiles = new Map<string, { profile: string; issuedAt: number }>();
   const apps = new Map<string, Set<string>>();
@@ -171,6 +185,10 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
           return ack(ws, f);
         case "file_new":
           return fileNew(ws, f);
+        case "file_keep":
+          return fileKeep(ws, f);
+        case "pin_put":
+          return pinPut(ws, f);
         case "grain_stats":
           return grainStats(ws, f);
         case "profile_put":
@@ -321,14 +339,77 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
       return send(ws, { type: "error", message: "file_refused", detail: "too_large", ref: f.ref ?? null });
     }
     const id = toBase64Url(randomBytes(16));
-    files.set(id, { size, bytes: Buffer.alloc(0), done: false });
+    files.set(id, { size, bytes: Buffer.alloc(0), done: false, owner: ws.address! });
     send(ws, { type: "file_slot", id, ref: f.ref ?? null });
+  }
+
+  /**
+   * `file_keep {id, pin}` (Saltix 26-archive §5) as a relay takes it, as far as a development relay holds a pin: a done
+   * file this connection's account reserved, the pin of its blob and its size by the account's own key, signed over
+   * the pin's message; then `file_kept {id, until}`, or `file_refused` by the relay's words (`unavailable`, `bad_pin`
+   * with the check). Its data root is the chain's client's to make and a relay's to count: no development relay counts
+   * it.
+   */
+  function fileKeep(ws: Session, f: DevFrame) {
+    const id = String(f.id);
+    const file = files.get(id);
+    const refuse = (detail: string, reason?: string) =>
+      send(ws, { type: "error", message: "file_refused", detail, id, ...(reason === undefined ? {} : { reason }) });
+    if (!file || !file.done || file.owner !== ws.address) return refuse("unavailable");
+    let pin: Buffer;
+    try {
+      pin = Buffer.from(fromBase64Url(String(f.pin)));
+    } catch {
+      return send(ws, { type: "error", message: "bad_frame", detail: "file_keep" });
+    }
+    // An account's pin: account 20, blob 32, size 8, data root 32, version 8, until 8, its signer (0 and a key), 64.
+    if (pin.length !== 141 + 64 || pin[108] !== 0) return refuse("bad_pin", "signer");
+    const account = pin.subarray(0, 20);
+    const key = pin.subarray(109, 141);
+    if (encodeAddress(network, account) !== ws.address || !Buffer.from(accountId(key)).equals(account)) return refuse("bad_pin", "signer");
+    const blob = derive("Salarium blob id v1", Uint8Array.of(0), fromBase64Url(id));
+    if (!Buffer.from(blob).equals(pin.subarray(20, 52))) return refuse("bad_pin", "blob");
+    if (pin.readBigUInt64LE(52) !== BigInt(file.size)) return refuse("bad_pin", "size");
+    if (!verifyEd25519(key, derive("Salarium file pin v2", pin.subarray(0, 141)), pin.subarray(141))) return refuse("bad_pin", "signer");
+    pins.set(toBase64Url(pin.subarray(20, 52)), { id, owner: ws.address!, size: file.size });
+    file.kept = Number(pin.readBigUInt64LE(100));
+    send(ws, { type: "file_kept", id, until: file.kept });
+  }
+
+  /** `pin_put {pins}` (26-archive §5): a pin the connection's account made anew — renewed, or dropped with `until` 0 —
+   *  of a blob it keeps here, by its own key; each answered `pin_stored {blob, version}`, or `bad_pin` by its blob. */
+  function pinPut(ws: Session, f: DevFrame) {
+    if (!Array.isArray(f.pins) || f.pins.length === 0) return send(ws, { type: "error", message: "bad_frame", detail: "pin_put" });
+    for (const text of f.pins) {
+      let pin: Buffer;
+      try {
+        pin = Buffer.from(fromBase64Url(String(text)));
+      } catch {
+        return send(ws, { type: "error", message: "bad_frame", detail: "pin_put" });
+      }
+      if (pin.length !== 141 + 64) return send(ws, { type: "error", message: "bad_frame", detail: "pin_put" });
+      const blob = toBase64Url(pin.subarray(20, 52));
+      const version = Number(pin.readBigUInt64LE(92));
+      const held = pins.get(blob);
+      const key = pin.subarray(109, 141);
+      const refuse = (detail: string) => send(ws, { type: "error", message: "bad_pin", detail, blob, version });
+      if (!held || held.owner !== ws.address || pin[108] !== 0 || encodeAddress(network, pin.subarray(0, 20)) !== ws.address) refuse("signer");
+      else if (!Buffer.from(accountId(key)).equals(pin.subarray(0, 20))) refuse("signer");
+      else if (pin.readBigUInt64LE(52) !== BigInt(held.size)) refuse("size");
+      else if (!verifyEd25519(key, derive("Salarium file pin v2", pin.subarray(0, 141)), pin.subarray(141))) refuse("signer");
+      else {
+        const file = files.get(held.id);
+        if (file) file.kept = Number(pin.readBigUInt64LE(100));
+        send(ws, { type: "pin_stored", blob, version, copies: 1 });
+      }
+    }
   }
 
   const json = (res: ServerResponse, status: number, body: object) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
 
   function handle(req: IncomingMessage, res: ServerResponse): boolean {
-    const m = /^\/_file\/([A-Za-z0-9_-]{22})(\/status|\/done)?$/.exec((req.url ?? "").split("?")[0]!);
+    const [path, query] = (req.url ?? "").split("?") as [string, string | undefined];
+    const m = /^\/_file\/([A-Za-z0-9_-]{22})(\/status|\/done)?$/.exec(path);
     if (!m) return false;
     const [, id, tail] = m as unknown as [string, string, string | undefined];
     const file = files.get(id);
@@ -336,6 +417,10 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
     req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", () => {
       if (!file) return res.writeHead(404).end();
+      // Past its relay's days a file is the archive's: read by its uploader's address while its pin keeps it.
+      const archived = !file.over || (req.method === "GET" && !tail && (file.kept ?? 0) > 0 &&
+        new URLSearchParams(query ?? "").get("account") === file.owner);
+      if (!archived) return res.writeHead(404).end();
       if (req.method === "PUT" && !tail) {
         const offset = Number(req.headers["x-offset"]);
         const body = Buffer.concat(chunks);
@@ -391,6 +476,10 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
     next: (type) => new Promise((resolve) => awaited.push({ type, resolve })),
     kick(address) {
       live(address).forEach((ws) => ws.terminate());
+    },
+    daysOver(id) {
+      const file = files.get(id);
+      if (file) file.over = true;
     },
     async close() {
       for (const ws of wss.clients) ws.terminate();

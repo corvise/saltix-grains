@@ -7,7 +7,7 @@
  * `Chain` carries a task's.
  */
 import type { Module } from "./module.js";
-import type { AddressForms, By, Call, CallData, ComputerAnswerRead, ComputerCode, DataBeginForm, DataHead, DataBegun, DataChange, DataKeys, DataNext, DataPhrase, DataRing, DataSecret, DataSigned, DataWords, DataWordsForm, DeviceKey, DocumentForm, Envelope, Fields, Hex, Judge, KeyForm, LightStatus, Made, ManifestView, MemberProofRead, OwnAccounts, Package, PackageBytes, PackageForm, PairCoded, PairMemberForm, PairOwn, PairPhoneForm, PairRefused, PairSlot, PublishOfferForm, PublishCard, PublishOfferMade, PublishOffered, PublishRecord, Step, WayBackThing, Task, ToSign } from "./types.js";
+import type { AddressForms, By, Call, CallData, ComputerAnswerRead, ComputerCode, DataBeginForm, DataHead, DataBegun, DataChange, DataKeys, DataNext, DataPhrase, DataRing, DataSecret, DataSigned, DataWords, DataWordsForm, DeviceKey, FilePinAsked, FilePinForm, FilePinMade, DocumentForm, Envelope, Fields, Hex, Judge, KeyForm, LightStatus, Made, ManifestView, MemberProofRead, OwnAccounts, Package, PackageBytes, PackageForm, PairCoded, PairMemberForm, PairOwn, PairPhoneForm, PairRefused, PairSlot, PublishOfferForm, PublishCard, PublishOfferMade, PublishOffered, PublishRecord, Step, WayBackThing, Task, ToSign } from "./types.js";
 /** `0x` and the hex of `bytes`. */
 export declare function hexOf(bytes: Uint8Array): Hex;
 /** The account of an Ed25519 key `key`, in both written forms of the network of `prefix` (`salt`, `tsalt`, `dsalt`). */
@@ -33,6 +33,27 @@ export declare function readAddress(module: Module, text: string, prefix: string
  * nodes would refuse throws `Refused` with the name of the first rule it breaks.
  */
 export declare function packageOf(module: Module, form: PackageForm): Package;
+/** The bytes of a piece a file goes between the nodes that keep it by (`salarium_types::archive::PIECE`, specs/26-archive.md
+ * §18): what {@link filePiece} takes at most, and what a host cuts a file's sealed bytes into. */
+export declare const ARCHIVE_PIECE = 1048576;
+/** A piece's root of its bytes — 1 to {@link ARCHIVE_PIECE} of a file's sealed bytes —, as a relay counts a file's
+ * (specs/26-archive.md §18; specs/58-node-interface.md §10.4). {@link Refused} `size` where no piece is that long. */
+export declare function filePiece(module: Module, bytes: Hex): Hex;
+/** A file's data root over its pieces' roots in order (each {@link filePiece}'s), as a relay counts it. {@link Refused}
+ * `size` where no file is `size` bytes long, `pieces` where the roots are not as many as its pieces. */
+export declare function fileRoot(module: Module, size: number, pieces: Hex[]): Hex;
+/** The pin of the file `pin.id` of the account `pin.key` makes (specs/26-archive.md §5; specs/48-agents.md §23.1),
+ * counted `pin.days` past the chain's day the module reads of `pin.clock` (0: a drop): its account, its blob, the last
+ * day it counts in, and what the key signs, as it is. {@link Refused} by the first rule of the pin's own form it breaks
+ * — `id`, `clock`, `term` (more days than a pin counts), `size`, `future` (a `version` past `pin.now`, the host's clock,
+ * and its skew). */
+export declare function filePinMessage(module: Module, pin: FilePinForm): FilePinAsked;
+/** The pin `pin` signed, as a relay takes it in `file_keep` and `pin_put` (`pin`, base64url of its Borsh).
+ * {@link Refused} `signature` where that is not the key's over the pin's message. */
+export declare function filePinSigned(module: Module, pin: FilePinForm, signature: Hex): FilePinMade;
+/** The chain's day of `clock` — the state's clock record as a read gave it —, by the one reading every day the module
+ * reads is: what a host that holds a pin to a day asks, and never counts. {@link Refused} `clock` where it is none. */
+export declare function clockDay(module: Module, clock: Hex): number;
 /**
  * A package of bytes someone handed over (specs/58-node-interface.md §10.4): the manifest as a read of its app shows
  * it, and each blob given held to it — its size, its hash, its form — as a keeper holds it. A blob the manifest names

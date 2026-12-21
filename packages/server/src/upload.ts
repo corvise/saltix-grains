@@ -11,8 +11,10 @@ import { type TLSSocket, connect } from "node:tls";
 import { createHash, randomBytes } from "node:crypto";
 import { open, rename, rm } from "node:fs/promises";
 import { isIP } from "node:net";
-import { fromHex } from "./bytes.js";
-import { FILE_PIECE_BYTES, FILE_TAG_BYTES, type FileRef, fileRefEndpoint, fileRefProblem, openFile, openPiece, piecesOf, relayOfEndpoint, sealFile,
+import { ARCHIVE_PIECE, type FilePinForm, type FilePinMade, type Hex, type Module, filePiece, filePinMessage, filePinSigned, fileRoot } from "@salarium/client";
+import { ed25519 } from "@noble/curves/ed25519";
+import { fromHex, toHex } from "./bytes.js";
+import { FILE_PIECE_BYTES, FILE_TAG_BYTES, type FileRef, type SealedFile, fileRefEndpoint, fileRefProblem, openFile, openPiece, piecesOf, relayOfEndpoint, sealFile,
   sealedBytesOf } from "./file.js";
 import { MAX_ANSWER_BYTES } from "./node.js";
 import type { RelayClient, RelayEndpoint } from "./relay.js";
@@ -367,7 +369,11 @@ async function send(slot: { id: string; endpoint: RelayEndpoint }, ciphertext: U
  * at, and return its reference: what a chat's `File` block names (09-relay §10.5.2). The relay keeps it 30 days.
  */
 export async function uploadFile(relay: RelayClient, plaintext: Uint8Array, options: UploadOptions): Promise<FileRef> {
-  const sealed = await sealFile(plaintext);
+  return uploadSealed(relay, await sealFile(plaintext), options);
+}
+
+/** `sealed` uploaded next to the relay `relay` is registered at, and its reference: `uploadFile`'s step after sealing. */
+async function uploadSealed(relay: RelayClient, sealed: SealedFile, options: UploadOptions): Promise<FileRef> {
   const named = (id: string, endpoint: RelayEndpoint | null): FileRef => ({
     relay: endpoint ? relayOfEndpoint(endpoint) : null, id, key: sealed.key, iv: sealed.iv, hash: sealed.hash, size: sealed.size,
     name: options.name, mime: options.mime,
@@ -386,6 +392,83 @@ export async function uploadFile(relay: RelayClient, plaintext: Uint8Array, opti
   }
 }
 
+/** Who keeps a file past its relay's days: the account whose key `secret` is (it signs here and never leaves), at
+ *  `address` — its network's text of it, the reference's `owner` —, counting its days past the chain's day that the
+ *  chain's client — `module`, which makes the pin and counts what it names, asked and never doubted here — reads of
+ *  `clock` (the state's clock record as a read gave it). */
+export interface KeepAs {
+  module: Module;
+  secret: Uint8Array;
+  address: string;
+  clock: Hex;
+  now?: () => number;
+}
+
+/** A file kept: its reference, and what its pin names — for a pin made again to renew or drop it (`pinAgain`). */
+export interface KeptFile {
+  ref: FileRef;
+  pin: { blob: Hex; size: number; dataRoot: Hex; until: number };
+}
+
+/**
+ * `plaintext` sealed, uploaded as `uploadFile` does, and **kept by its uploader's own account** for `days` past the
+ * chain's day (Saltix 26-archive §5, §18; 48-agents §23.1): its data root counted by the chain's client a piece at a
+ * time, the pin made by the client and signed here by the account's key, handed to the relay (`file_keep`) and its
+ * keeping heard (`file_kept`); the reference names the account as its `owner`, by which any relay serves it from the
+ * network's archive once its own days are over. Rejects with `KeepRefused` by the relay's word — the file stays its
+ * 30 days.
+ */
+export async function uploadKeptFile(
+  relay: RelayClient, plaintext: Uint8Array, options: UploadOptions, keep: KeepAs, days: number,
+): Promise<KeptFile> {
+  const sealed = await sealFile(plaintext);
+  const ct = sealed.ciphertext;
+  const pieces: Hex[] = [];
+  for (let at = 0; at < ct.length; at += ARCHIVE_PIECE) pieces.push(filePiece(keep.module, `0x${toHex(ct.subarray(at, at + ARCHIVE_PIECE))}`));
+  const dataRoot = fileRoot(keep.module, ct.length, pieces);
+  const ref = { ...(await uploadSealed(relay, sealed, options)), owner: keep.address };
+  const signed = pinOf(keep, { id: ref.id, size: ct.length, dataRoot }, days);
+  const kept = await relay.keepFile(ref.id, signed.pin);
+  return { ref, pin: { blob: signed.blob, size: ct.length, dataRoot, until: kept.until } };
+}
+
+/**
+ * The file `file` — one `uploadKeptFile` kept — pinned anew by its account for `days` past the chain's day (0 drops
+ * it): what renews a pin before it ends and lets one go, put where the account's light data lives (`pin_put`) — the
+ * relay that took the upload keeps the file 30 days, the full nodes keep it by its pin. Stored, or `KeepRefused`.
+ */
+export async function pinAgain(
+  relay: RelayClient, keep: KeepAs, file: { id: string; size: number; dataRoot: Hex }, days: number,
+): Promise<{ blob: Hex; until: number }> {
+  const signed = pinOf(keep, file, days);
+  await relay.putPin(signed.pin, signed.blob);
+  return { blob: signed.blob, until: signed.until };
+}
+
+/** The pin of `file` for `days`, made by the chain's client and signed here by the account's key. */
+function pinOf(keep: KeepAs, file: { id: string; size: number; dataRoot: Hex }, days: number): FilePinMade {
+  const now = (keep.now ?? Date.now)();
+  const form: FilePinForm = {
+    key: `0x${toHex(ed25519.getPublicKey(keep.secret))}`,
+    id: file.id,
+    size: file.size,
+    data_root: file.dataRoot,
+    version: now,
+    days,
+    clock: keep.clock,
+    now,
+  };
+  const asked = filePinMessage(keep.module, form);
+  const signature: Hex = `0x${toHex(ed25519.sign(fromHex(asked.message.slice(2)), keep.secret))}`;
+  return filePinSigned(keep.module, form, signature);
+}
+
+/** Where a file is asked of a relay: by its id, and by its uploader where the reference names one — any relay serves a
+ *  kept file it does not hold, from the network's archive, to a reader that names whose pin keeps it (09-relay §13.4). */
+function filePath(ref: FileRef): string {
+  return ref.owner === undefined ? `/_file/${ref.id}` : `/_file/${ref.id}?account=${encodeURIComponent(ref.owner)}`;
+}
+
 /** The relay that keeps the file `ref` names: the one it names, or `own`, the reader's own relay, where it names none. */
 function keeperOf(ref: FileRef, own: RelayEndpoint | null): RelayEndpoint {
   const named = fileRefEndpoint(ref);
@@ -402,7 +485,7 @@ function keeperOf(ref: FileRef, own: RelayEndpoint | null): RelayEndpoint {
  */
 export async function downloadFile(ref: FileRef, own: RelayEndpoint | null): Promise<Uint8Array> {
   if (ref.piece !== undefined) throw new Error("a file sealed a piece at a time is taken to a file (downloadFileTo), never whole");
-  const answer = await relayRequest(keeperOf(ref, own), "GET", `/_file/${ref.id}`, {}, undefined, { maxBytes: sealedBytesOf(ref) });
+  const answer = await relayRequest(keeperOf(ref, own), "GET", filePath(ref), {}, undefined, { maxBytes: sealedBytesOf(ref) });
   if (answer.status === 404) throw new FileGone();
   if (answer.status !== 200) throw new Error(`the relay answered ${answer.status}`);
   return openFile(new Uint8Array(answer.body), ref);
@@ -523,7 +606,7 @@ export async function downloadFileTo(ref: FileRef, own: RelayEndpoint | null, pa
       let tries = 0;
       while (got < total) {
         const from = got;
-        const said = await exchange(keeper, "GET", `/_file/${ref.id}`, from > 0 ? { range: `bytes=${from}-` } : {}, undefined, { signal },
+        const said = await exchange(keeper, "GET", filePath(ref), from > 0 ? { range: `bytes=${from}-` } : {}, undefined, { signal },
           async (res): Promise<string> => {
             const status = res.statusCode ?? 0;
             if (status === 404) {

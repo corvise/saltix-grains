@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+- server: **a file kept past its relay's days by its uploader's own account** (Saltix 26-archive §5, §18; 48-agents
+  §23.1 — what an agent's backup is kept by): `uploadKeptFile` seals and uploads a file as `uploadFile` does, has the
+  chain's client count its data root a piece at a time and make its pin for its days past the chain's day the client
+  reads of a clock, signs it with the account's key here and hands it to the relay (`file_keep`), resolved with the day
+  it counts to (`file_kept`); `pinAgain` renews a pin or lets it go (`pin_put`, `pin_stored`); `RelayClient.keepFile`
+  and `putPin`, one at a time, refused by the relay's word (`KeepRefused`, `unsupported` from a relay of a release
+  before it among them). Who keeps a file is one value, `KeepAs` (the account's key, its address, the chain's client
+  and clock), and its days an argument of each call. **A file reference names whose pin keeps it**: `FileRef.owner`,
+  the JSON form's `"owner"` (Saltix 09-relay §10.5.2), the uploader's address — `uploadKeptFile` sets it, `fileRefProblem`
+  refuses one that is no address (`owner`) —, and a reference that names one is downloaded with `?account=<owner>`,
+  by which any relay serves a kept file it does not hold from the network's archive. The development relay takes both
+  as far as it can hold a pin: the file its connection uploaded, its blob, its size and its signature; and a file whose
+  relay's days it is told are over (`daysOver`) it serves only to a reader that names its uploader while the pin
+  stands. No pin's bytes, no data root and no day are made here: the chain's client's `filePiece`, `fileRoot`,
+  `filePinMessage`, `filePinSigned` and `clockDay` are asked.
 - grain, simulator, cli, docs: **each person's data in their own cloud — `grain.files` and `grain.db`** (bridge version
   5, Saltix 12-grains §5.3, 65-cloud §7; the owner's word of 2026-12-21 that an app's data of a person is kept in that
   person's cloud, never with the app's owner, as a lotto's tickets are each player's). `grain.files`: files up to 2 GiB

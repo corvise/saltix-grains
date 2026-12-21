@@ -5,6 +5,7 @@
 // at a time and never holds it whole (vectors/file-pieces-v1.json); a grain's chat carries files sealed whole.
 //
 // No Node APIs here: the simulator runs it in a browser. Sealing and opening use WebCrypto, which Node has too.
+import { decodeAddress } from "./address.js";
 import { sha256 } from "@noble/hashes/sha256";
 import { Reader, Writer, fromBase64, fromHex, toBase64, toHex } from "./bytes.js";
 
@@ -39,9 +40,13 @@ export interface FileRef {
   /** The plaintext's bytes a piece where the file is sealed a piece at a time: `FILE_PIECE_BYTES`, the one size a reader
    *  takes; absent where it is sealed whole. The JSON form's alone: the Borsh form has none. */
   piece?: number;
+  /** The address of the account that uploaded it — the one whose pin keeps it past its relay's days (09-relay §10.5.2,
+   *  26-archive §18) —, by which any relay serves it from the network's archive; absent: its message's sender's. The
+   *  JSON form's alone. */
+  owner?: string;
 }
 
-export type FileRefProblem = "relay" | "id" | "size" | "name" | "mime" | "piece";
+export type FileRefProblem = "relay" | "id" | "size" | "name" | "mime" | "piece" | "owner";
 
 const utf8 = (text: string) => new TextEncoder().encode(text).length;
 const MIME_TOKEN = /^[A-Za-z0-9!#$&\-^_.+]+$/;
@@ -64,7 +69,8 @@ export function fileRefProblem(f: FileRef): FileRefProblem | null {
   if (f.name.length === 0 || utf8(f.name) > 255 || /[\p{Cc}/\\]/u.test(f.name)) return "name";
   const slash = f.mime.indexOf("/");
   const mimeOk = utf8(f.mime) <= 127 && slash >= 0 && MIME_TOKEN.test(f.mime.slice(0, slash)) && MIME_TOKEN.test(f.mime.slice(slash + 1));
-  return mimeOk ? null : "mime";
+  if (!mimeOk) return "mime";
+  return f.owner === undefined || decodeAddress(f.owner) !== null ? null : "owner";
 }
 
 /** The Borsh form, of a file sealed whole: a file sealed a piece at a time has none — a grain's chat carries files sealed
@@ -112,6 +118,7 @@ export function fileRefToJson(f: FileRef): Record<string, string | number> {
   };
   if (f.relay !== null) json.relay = f.relay;
   if (f.piece !== undefined) json.piece = f.piece;
+  if (f.owner !== undefined) json.owner = f.owner;
   return json;
 }
 
@@ -138,6 +145,7 @@ export function fileRefFromJson(value: unknown): FileRef {
   if (!/^[0-9a-fA-F]{64}$/.test(text("hash"))) throw new TypeError("file_ref: hash");
   if (typeof o.size !== "number" || !Number.isSafeInteger(o.size) || o.size < 0) throw new TypeError("file_ref: size");
   if (o.piece !== undefined && (typeof o.piece !== "number" || !Number.isSafeInteger(o.piece))) throw new TypeError("file_ref: piece");
+  if (o.owner !== undefined && typeof o.owner !== "string") throw new TypeError("file_ref: owner");
   const f: FileRef = {
     relay: (o.relay as string | null | undefined) ?? null,
     id: text("id"),
@@ -148,6 +156,7 @@ export function fileRefFromJson(value: unknown): FileRef {
     name: text("name"),
     mime: text("mime"),
     ...(o.piece === undefined ? {} : { piece: o.piece as number }),
+    ...(o.owner === undefined ? {} : { owner: o.owner as string }),
   };
   const problem = fileRefProblem(f);
   if (problem) throw new TypeError(`file_ref: ${problem}`);
