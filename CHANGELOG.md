@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- vendor: the chain's client of Saltix `a61f00682` — `Turns` tells its host each change of how the client's newest
+  header is held to be the chain's newest (the event `head_held`: by the clock, by so many pins, or by none that
+  answered), and a read says how its own header was held (`held`).
+- server: a task on the chain that ended because the relays are behind what this computer has already seen says so
+  (`chainFailure`), and no more that an answer did not pass its check.
 - server: **what a kept file's pin names, counted again of its reference and its plaintext** (Saltix 48-agents §23.3 —
   an agent brought back from its backup as itself renews and lets go the pins it made before, with nothing sent
   again): `keptFileOf(ref, plaintext, module)` makes the sealed bytes again under the reference's own key and nonce

@@ -26,8 +26,15 @@
  * time since 1970; a host that cannot tell that its clock is set passes the time since its own start, and every
  * start is old.
  *
+ * **A newest header is fresh by the clock, or by the pins** (§5.7): a certificate says a header is the chain's, not
+ * that the chain has stayed there, so a task that took the newest header its node showed holds it to the host's
+ * clock — within thirty seconds of the header's own time —, or asks the release's `pins` their status, once, and
+ * takes a header a pin shows above it. `light.status.held` says which it was. A node further behind what the client
+ * holds than a task's time sees pass ends the task `behind`, for the host to read at another place.
+ *
  * A task that comes to no result throws `Refused`, by the name of what stopped it: a check's (`certificate`,
- * `records`, …), `network`, `no_answer`, `timeout`, `outside`, `answer`, `node`, `envelope`, `witnesses`, `disputed`;
+ * `records`, …), `network`, `no_answer`, `timeout`, `outside`, `answer`, `node`, `envelope`, `witnesses`, `disputed`,
+ * `behind`;
  * of an app's, a check of its bytes (`manifest_hash`, `piece`, `bundle`, `document`, …), `missing`, `unserved`.
  */
 import { Light } from "./light.js";
@@ -49,7 +56,8 @@ export interface ChainOptions {
     /** What `save` gave, to go on from where it was: this network's, or `open` throws `Refused`, `saved`. */
     saved?: Hex;
     /** The witnesses of an old start's legs, none of them the node it reads from: the relays its release pins, in the
-     * order they are asked, and the other relays it knew before. */
+     * order they are asked, and the other relays it knew before. The pins are also whom a task asks whether the newest
+     * header it holds is the chain's newest, where the host's clock does not say so. */
     pins?: Node[];
     witnesses?: Node[];
     /** The relay it reads through, which an app's task asks its bytes of: none, and such a task ends `no_answer`. */

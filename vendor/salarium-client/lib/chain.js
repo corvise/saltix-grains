@@ -26,8 +26,15 @@
  * time since 1970; a host that cannot tell that its clock is set passes the time since its own start, and every
  * start is old.
  *
+ * **A newest header is fresh by the clock, or by the pins** (§5.7): a certificate says a header is the chain's, not
+ * that the chain has stayed there, so a task that took the newest header its node showed holds it to the host's
+ * clock — within thirty seconds of the header's own time —, or asks the release's `pins` their status, once, and
+ * takes a header a pin shows above it. `light.status.held` says which it was. A node further behind what the client
+ * holds than a task's time sees pass ends the task `behind`, for the host to read at another place.
+ *
  * A task that comes to no result throws `Refused`, by the name of what stopped it: a check's (`certificate`,
- * `records`, …), `network`, `no_answer`, `timeout`, `outside`, `answer`, `node`, `envelope`, `witnesses`, `disputed`;
+ * `records`, …), `network`, `no_answer`, `timeout`, `outside`, `answer`, `node`, `envelope`, `witnesses`, `disputed`,
+ * `behind`;
  * of an app's, a check of its bytes (`manifest_hash`, `piece`, `bundle`, `document`, …), `missing`, `unserved`.
  */
 import { Light } from "./light.js";

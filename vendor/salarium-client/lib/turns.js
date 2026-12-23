@@ -11,6 +11,9 @@
  * What ends a run whatever place is asked is the client's own word of the chain — `disputed`, two certified
  * histories; `witnesses`, an old start's leg its witnesses did not show —, and anything that is no refusal of the
  * client's: a host's own failure is the caller's to see, never a reason to ask another place.
+ *
+ * And what a host records of its client is told here, once for every host: the turns, the checks' names, and each
+ * change of how the client's newest header is held to be the chain's newest (`light.status.held`).
  */
 import { Chain } from "./chain.js";
 import { Refused } from "./module.js";
@@ -24,6 +27,9 @@ export class Turns {
     #options;
     /** The turn the next task is run in. Tasks run side by side: each keeps to the turn it began in. */
     #turn;
+    /** How the newest header was last told to be held, whichever turn's client it was of: by the clock until a task
+     * finds otherwise. */
+    #heldBy = "clock";
     constructor(options) {
         if (options.places.length === 0) {
             throw new RangeError("a chain is read at a place");
@@ -69,8 +75,22 @@ export class Turns {
                 last = error;
                 this.#pass(turn);
             }
+            finally {
+                this.#tellHeld(turn);
+            }
         }
         throw last;
+    }
+    /** A change of how the newest header of `turn`'s client is held, told once: whatever ended the task, since a task
+     * that asked the pins and was then refused found it out as well. A turn's client says nothing before its first
+     * task asked. */
+    #tellHeld({ chain, reader }) {
+        const { held, newest } = chain.light.status;
+        if (held === null || newest === null || held.by === this.#heldBy) {
+            return;
+        }
+        this.#heldBy = held.by;
+        this.#options.on?.({ event: "head_held", reader, by: held.by, ...(held.by === "pins" ? { pins: held.pins } : {}), height: newest.height });
     }
     /** The turn of the place at `reader`: the client over it, from `saved`, the other places its witnesses. What
      * another network's client saved is not this one's: the client then starts from the genesis and its checkpoint. */

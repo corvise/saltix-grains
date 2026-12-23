@@ -11,12 +11,15 @@
  * What ends a run whatever place is asked is the client's own word of the chain — `disputed`, two certified
  * histories; `witnesses`, an old start's leg its witnesses did not show —, and anything that is no refusal of the
  * client's: a host's own failure is the caller's to see, never a reason to ask another place.
+ *
+ * And what a host records of its client is told here, once for every host: the turns, the checks' names, and each
+ * change of how the client's newest header is held to be the chain's newest (`light.status.held`).
  */
 import { Chain } from "./chain.js";
 import type { Module } from "./module.js";
 import type { Node } from "./node.js";
 import type { Relay } from "./relay.js";
-import type { Checkpoint, Hex } from "./types.js";
+import type { Checkpoint, Hex, LightStatus } from "./types.js";
 /** A place a client reads at: a relay's node, behind its gateway, and the relay itself where an app's bytes are
  * asked of it. */
 export interface Place {
@@ -56,7 +59,20 @@ export type TurnEvent =
     reader: number;
     ms: number;
     refusal: string;
+}
+/** How the client's newest header, at `height`, is held to be the chain's newest changed as a task ended at the
+ * place `reader`: by the host's clock — the usual, told only when it comes back —, by the `pins`, so many of the places
+ * that do not read, or by `none` that answered, which a host records as a warning: what it then reads is the chain
+ * as of that header's time, on the word of the one place it reads at. */
+ | {
+    event: "head_held";
+    reader: number;
+    by: HeldBy;
+    pins?: number;
+    height: number;
 };
+/** By what a client's newest header is held to be the chain's newest. */
+type HeldBy = NonNullable<LightStatus["held"]>["by"];
 export interface TurnsOptions {
     module: Module;
     /** The genesis file's bytes: the network the client trusts. */
@@ -90,3 +106,4 @@ export declare class Turns {
      */
     run<T>(task: (chain: Chain) => Promise<T>): Promise<T>;
 }
+export {};

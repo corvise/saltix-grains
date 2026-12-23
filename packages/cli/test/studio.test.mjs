@@ -228,10 +228,12 @@ test("without a key file, the tool says what to do in Saltix and waits for the r
   assert.equal(await waitForRegistry(node.url, call, 1_000, 10), true);
   const dir = scratch("wallet-way-");
   node.state.grain = grain();
-  // The owner does it in Saltix while the tool waits.
-  const later = setTimeout(() => (node.state.grain = grain({ servers: [server], category: 4 })), 500);
-  const out = await run(["configure", "--slug", "chess-bot", "--server", server, "--category", "games", "--node", node.url, "--timeout", "5"], dir);
-  clearTimeout(later);
+  // The owner does it in Saltix once the tool has said what to do — at its word, not at a time of the test's: a tool
+  // that starts slowly on a busy machine would find it done before it asked.
+  const done = (stdout) => {
+    if (stdout.includes("In the owner's Saltix:")) node.state.grain = grain({ servers: [server], category: 4 });
+  };
+  const out = await run(["configure", "--slug", "chess-bot", "--server", server, "--category", "games", "--node", node.url, "--timeout", "5"], dir, {}, undefined, done);
   assert.match(out.stdout, /My apps → chess-bot → Developer key/);
   assert.match(out.stdout, /the registry has it/);
   assert.equal(node.submitted.length, 0, "nothing signed here");
@@ -286,10 +288,13 @@ test("a key file signs an owner's call only for an app it owns, or when --key na
   node.close();
 });
 
-const run = (args, cwd, env = {}, input) => new Promise((resolve) => {
+/** The tool run to its end; `heard`, what it printed so far, each time it prints. */
+const run = (args, cwd, env = {}, input, heard = () => {}) => new Promise((resolve) => {
   const child = execFile("node", [main, ...args], { cwd, env: { ...process.env, SALTIX_APP_KEY: "", ...env } }, (error, stdout, stderr) => {
     resolve({ code: error ? error.code : 0, stdout, stderr });
   });
+  let printed = "";
+  child.stdout.on("data", (part) => heard(printed += part));
   if (input !== undefined) child.stdin.end(input);
   else child.stdin.end();
 });

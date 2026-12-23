@@ -83,9 +83,10 @@ test("a failure on the way to the chain is said in a person's words, with what t
   assert.match(said("network"), /another network than this release of the SDK was made for.*update the SDK \(git pull, npm install, npm run build/);
   assert.match(said("outside"), /no record as far back as this release's checkpoint: update the SDK/);
   assert.match(said("witnesses"), /could not be confirmed by a second relay/);
+  assert.match(said("behind"), /^the relays that answer are behind the chain this computer has already seen: try again/);
   assert.match(said("disputed"), /two certified histories of the chain: nothing is read until that is settled/);
   assert.equal(said("proof"), "a relay's answer did not pass its check (proof)");
-  for (const refusal of ["no_answer", "network", "outside", "witnesses", "disputed", "proof"]) {
+  for (const refusal of ["no_answer", "network", "outside", "witnesses", "behind", "disputed", "proof"]) {
     assert.doesNotMatch(said(refusal), /10\.1\.2\.3|wss:|30335/, refusal);
   }
   // A connection's own failure: no address either.

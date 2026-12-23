@@ -288,6 +288,8 @@ export function chainFailure(error: unknown): string {
         return "the relays answer for another network than this release of the SDK was made for: the test network began again — update the SDK (git pull, npm install, npm run build in its checkout)";
       case "outside":
         return "the relays keep no record as far back as this release's checkpoint: update the SDK (git pull, npm install, npm run build in its checkout)";
+      case "behind":
+        return "the relays that answer are behind the chain this computer has already seen: try again in a minute";
       case "witnesses":
         return "the chain's history could not be confirmed by a second relay: too few relays answer";
       case "disputed":

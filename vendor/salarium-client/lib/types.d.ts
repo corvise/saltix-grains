@@ -44,7 +44,11 @@ export interface CheckedHeader {
 /** What a client holds: its epoch and that epoch's heights, the list in force at its start, its newest header — and,
  * where its start was found to have two certified histories, the two headers of one height they part at, each with
  * its certificate: while it holds them every task ends `disputed`, and its host starts it anew from a checkpoint it
- * trusts. */
+ * trusts. And **how its newest header was held to be the chain's newest** when a task last asked (§5.7): by the
+ * host's clock, near the header's own time; by as many of the release's pins as showed nothing above it, `pins` of
+ * them; or by `none` — no pin answered, and the node read from is believed alone —, with the clock `at` which it was
+ * so; `null` before any task asked. A host of several places records each change of it, which `Turns` tells it
+ * (`head_held`). */
 export interface LightStatus {
     chain: ChainInfo;
     epoch: number;
@@ -57,6 +61,17 @@ export interface LightStatus {
         weight: number;
     }[];
     newest: CheckedHeader | null;
+    held: {
+        by: "clock";
+        at: number;
+    } | {
+        by: "pins";
+        pins: number;
+        at: number;
+    } | {
+        by: "none";
+        at: number;
+    } | null;
     disputed: {
         height: number;
         ours: NodeForms.HeaderItem;
