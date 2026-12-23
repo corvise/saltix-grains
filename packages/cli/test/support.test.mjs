@@ -15,6 +15,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 import { accountId, decodeSignedProfile, encodeAddress, fromHex, signSupportConsent, toHex } from "@saltix/grain-server";
 import { CONNECT_FILE, lintConnect } from "../dist/connect.js";
 import { SupportError, addressNotTaken, contactOf, holderConsent, ownerAccountOf, readingOf, supportFor, withSupport } from "../dist/support.js";
+import { HANG_MS } from "../../../scripts/hang.mjs";
 import { scratch } from "../../../scripts/scratch.mjs";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
 
@@ -73,7 +74,7 @@ const run = (args, cwd, env = {}) => new Promise((resolve) => {
 /** A page project of `grain init`, its connect.json in its own words, owner.key the registry's owner. */
 function project() {
   const dir = join(scratch("grain-support-"), "dice");
-  const made = spawnSync("node", [main, "init", dir, "--slug", "dice", "--name", "Dice roll"], { cwd: tmpdir(), encoding: "utf8", timeout: 20_000 });
+  const made = spawnSync("node", [main, "init", dir, "--slug", "dice", "--name", "Dice roll"], { cwd: tmpdir(), encoding: "utf8", timeout: HANG_MS });
   assert.equal(made.status, 0, made.stderr);
   writeFileSync(join(dir, "owner.key"), "61".repeat(32) + "\n", { mode: 0o600 });
   const own = {

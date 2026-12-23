@@ -401,6 +401,8 @@ SDK: `uploadKeptFile` (sealed, uploaded and kept for the days asked, its pin's a
 reference names as its `owner`), `pinAgain` (renewed for its days, or let go with none), both by one `KeepAs` (the
 account's key and address, the chain's client and clock), `RelayClient.keepFile` and `putPin` (one at a time, each
 answered or refused by the relay's word, `KeepRefused`); a reference with an `owner` is downloaded with `?account=`;
+`uploadKeptBytes` (bytes kept as they are — public, or sealed already by whoever calls it —, up to the relay's 2 GiB, by
+the same `KeepAs`: their id and their pin, no reference);
 `keptFileOf` counts again what a kept file's pin names — its sealed size and data root — of its reference and its
 plaintext, for an account that renews and lets go the pins it made before (an agent brought back from its backup).
 The development relay takes both, holding a pin to the file its connection uploaded, its blob, its size and its

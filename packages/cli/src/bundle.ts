@@ -7,6 +7,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_BUNDLE_UNPACKED, type Manifest, bundleHash, checkBundle, crc32 } from "@saltix/grain-server";
+import { SITE_PROFILE } from "./site.js";
 
 /** A bundle is at most this large (12-grains §11), and unpacks to at most MAX_UNPACKED (§8: what every wallet takes). The
  *  network keeps one of at most 16 MiB (`MAX_NETWORK_BUNDLE_BYTES`); a larger one needs sources of its own. */
@@ -49,9 +50,9 @@ export function secretsUnder(dir: string): Array<{ name: string; what: string }>
   });
 }
 
-/** Every file under `dir` but hidden ones, as bundle names (`/`-separated), sorted; `refuse`: a key file or a store
- *  among them is an error, never a bundle's entry. */
-function filesUnder(dir: string, refuse = true): string[] {
+/** Every file under `dir` but hidden ones — a site's Connect profile apart —, as bundle names (`/`-separated), sorted;
+ *  `refuse`: a key file or a store among them is an error, never a bundle's entry. */
+export function filesUnder(dir: string, refuse = true): string[] {
   const out: string[] = [];
   const walk = (d: string) => {
     for (const name of readdirSync(d)) {
@@ -70,6 +71,8 @@ function filesUnder(dir: string, refuse = true): string[] {
     }
   };
   walk(dir);
+  // A site's Connect profile, which its reader looks for in the bundle (67-sites §5): the one hidden name that goes in.
+  if (existsSync(join(dir, SITE_PROFILE)) && statSync(join(dir, SITE_PROFILE)).isFile()) out.push(SITE_PROFILE);
   return out.sort();
 }
 

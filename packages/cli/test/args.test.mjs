@@ -8,12 +8,13 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { FLAGS, SWITCHES, UsageError, entriesOf, flagsNamed, helpFor, notesOf, parse } from "../dist/args.js";
+import { HANG_MS } from "../../../scripts/hang.mjs";
 import { scratch } from "../../../scripts/scratch.mjs";
 
 const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 /** `grain …` in `cwd`, killed after 10 s so that a command that serves forever fails the test instead of hanging it. */
 const grain = (args, cwd = tmpdir()) => {
-  const r = spawnSync("node", [main, ...args], { cwd, encoding: "utf8", timeout: 10_000 });
+  const r = spawnSync("node", [main, ...args], { cwd, encoding: "utf8", timeout: HANG_MS });
   return { code: r.status, signal: r.signal, stdout: r.stdout, stderr: r.stderr };
 };
 const HELP = grain(["help"]).stdout;

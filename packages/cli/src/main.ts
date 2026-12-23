@@ -30,7 +30,7 @@ import { SPONSOR_KEY_FILE, channel, parseWork, sponsorStatus } from "./sponsor.j
 import { CONNECT_FILE, lintConnect, lintIcon, lintPermissionsUse, placeholderLinks, readConnectFile, templateTexts } from "./connect.js";
 import { clearCall, profileCall, profileLinkFor, servedSiteRevision, siteProfile, waitForProfile, wellKnownOf } from "./profile.js";
 import { contactOf, holderConsent, ownerAccountOf, supportFor, withSupport } from "./support.js";
-import { makeBundle, sealed, secretsUnder } from "./bundle.js";
+import { filesUnder, makeBundle, sealed, secretsUnder } from "./bundle.js";
 import * as template from "./template.js";
 import * as chatTemplate from "./chat-template.js";
 import { CERT_FILE, CHAT_DOCUMENT_FILE, CHAT_SPEC_FILE, SERVER_KEY_FILE, issueCert, lintChatSpec, readCert, readChatSpec, signedChatDocument } from "./chat.js";
@@ -44,17 +44,20 @@ import {
 import { type Fit, IconError, parseColour, runIcon } from "./icon.js";
 import { accessRun, appNameOf, configureRun, doctorRun, draftApp, faucetRun, fundRun, lintApp, publishRun, retireRun, showRun } from "./app-publish.js";
 import { ensureGitignore, gitignoreOk } from "./pair.js";
+import { SITE_PROFILE, lintSite, siteAgentsMd, siteAlone, siteFiles, siteHost, siteReadme, underSalt } from "./site.js";
 import { keepReached, reachFor, relayWords } from "./reach.js";
 
 const HELP = `grain — make, serve, check, sign, register and retire grains (Saltix 12-grains)
 
   grain help [command]                     this, or one command's part of it (also: grain <command> --help)
-  grain init [dir] [--slug S] [--name N] [--name-ru N] [--chat | --sign-in]
+  grain init [dir] [--slug S] [--name N] [--name-ru N] [--chat | --sign-in | --site]
                                            a new grain: grain.json (its page sealed), connect.json (rewrite it for
                                            the app), owner.key, public/ (a page that works on its own; --sign-in a
                                            page for some people only, which checks first and renders after); --chat
                                            a chat-only one (no page: grain.json, connect.json and chat.json), and in
-                                           a page's project the program that answers its chat, beside the page; each
+                                           a page's project the program that answers its chat, beside the page;
+                                           --site a site, three pages opened in Saltix's browser at the name's own
+                                           address (my_shop at my-shop.salt), with no domain and no server; each
                                            with a package.json whose npm install links the grain command. --name is
                                            the app's English name (the slug when not given), --name-ru its Russian
                                            one; a --name in Cyrillic alone is taken as the Russian name, and said
@@ -79,7 +82,8 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            .grain/check/; exit 1 when something is wrong
   grain lint [--manifest grain.json]       what stops the manifest and connect.json (the Connect profile), the
                                            icon file, and warnings: public/ (a top bar under the wallet's
-                                           controls), placeholders, permissions nothing uses; then the network's
+                                           controls), placeholders, permissions nothing uses, a site's links that
+                                           lead to no file and what it may not load; then the network's
                                            own word, with nothing of the network asked: the app's package made
                                            and checked by the chain's code, as every node that keeps it checks
                                            one; and its last line, where the last grain publish from here left it
@@ -184,7 +188,9 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                         [--offline]        a website's Connect profile signed by its operator's key file (or a
                                            device's of the account --owner names), written where the site serves
                                            it (--out .well-known/salarium-connect); its revision goes above the one
-                                           the site serves now and the file before (--offline: the file only)
+                                           the site serves now and the file before (--offline: the file only).
+                                           Of a site of the network (https://my-shop.salt) it is a file of
+                                           public/, and nobody is asked
   grain chat-spec [--spec chat.json] [--cert cert.json] [--out chat.signed.json]
                                            lint the chat spec and sign it with the owner key: the document to serve
                                            at /.well-known/saltix-grain-chat ({spec, cert} with --cert)
@@ -529,8 +535,8 @@ function iconRun(run: () => number, log: DevLog): number {
 }
 
 /** What stops a project, and what it is warned of, with nothing of the network asked: what `grain lint` says of it and
- *  what `grain draft` is refused by. */
-function projectProblems(manifestPath: string, keyPath: string): { errors: string[]; warnings: string[] } {
+ *  what `grain draft` is refused by; `site`: a site's host. */
+function projectProblems(manifestPath: string, keyPath: string): { errors: string[]; warnings: string[]; site: string | null } {
   const { manifest, signed } = readManifest(manifestPath);
   const owner = existsSync(keyPath) ? publicKeyOf(readKey(keyPath)) : undefined;
   const { errors, warnings } = lint(manifest, owner);
@@ -550,15 +556,22 @@ function projectProblems(manifestPath: string, keyPath: string): { errors: strin
   }
   // A page's frame: inside the safe area, or edge to edge with viewport-fit=cover (12-grains §7). A chat-only grain has
   // none.
+  let site: string | null = null;
   if (!("chat" in manifest.entry)) {
-    const publicDir = join(dirname(resolve(manifestPath)), "public");
-    warnings.push(...lintPages(publicDir));
+    const publicDir = join(projectDir, "public");
+    if (!siteAlone(projectDir)) warnings.push(...lintPages(publicDir));
+    if (existsSync(publicDir)) {
+      const said = lintSite(manifest, publicDir, filesUnder(publicDir, false));
+      errors.push(...said.errors);
+      warnings.push(...said.warnings);
+      site = said.host;
+    }
     // What grain bundle refuses, said before it does: a bundle is served by the network to anyone by its hash.
     for (const s of secretsUnder(publicDir)) {
       errors.push(`public/${s.name}: ${s.what} under public/ would go into the bundle, which the network serves to anyone: move it out (grain bundle refuses it)`);
     }
   }
-  return { errors, warnings };
+  return { errors, warnings, site };
 }
 
 /** All of stdin, when it is piped in. */
@@ -595,7 +608,9 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       const dir = resolve(positional[0] ?? ".");
       const chat = flags.get("chat") === true;
       const signIn = flags.get("sign-in") === true;
+      const site = flags.get("site") === true;
       if (chat && signIn) throw new UsageError("--chat or --sign-in: a chat-only app has no page to sign in to");
+      if (site && (chat || signIn)) throw new UsageError("--site alone: a site's pages are for everyone, opened in Saltix's browser");
       if (existsSync(join(dir, MANIFEST_FILE))) return chatJoinsPage(dir, flags, log);
       // The slug is the app's name on the network (people open it as @slug): a name's form. One made of the
       // directory's name takes _ wherever that has something else.
@@ -614,9 +629,23 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       const ownerKey = newKey(join(dir, KEY_FILE));
       const manifest: Manifest = {
         slug, version: 1, ...ownerOf(ownerKey), name: names.ru === undefined ? { en: names.en } : { en: names.en, ru: names.ru }, description: { en: "" }, icon: "00".repeat(32),
-        entry: { chat: {} }, permissions: chat ? 4 : 1, sponsor: null, min_host: 1,
+        entry: { chat: {} }, permissions: chat ? 4 : site ? 0 : 1, sponsor: null, min_host: 1,
       };
       if (!manifest.description.en) delete (manifest.description as Record<string, string>).en;
+      if (site) {
+        writeAll(dir, [
+          ...siteFiles(names), [".gitignore", template.gitignore], ["AGENTS.md", siteAgentsMd(slug, template.PROTOCOL_DOCS)], ["CLAUDE.md", template.claudeMd],
+          ["README.md", siteReadme(slug)], ["package.json", chatTemplate.pagePackageJson(slug, chatTemplate.cliDependency(dir))],
+        ]);
+        writeFileSync(join(dir, MANIFEST_FILE), JSON.stringify(sealed(manifest, makeBundle(join(dir, "public")), { sources: [] }), null, 2) + "\n");
+        console.log(`a site "${slug}" in ${dir}: people will open it at ${siteHost(slug)} in Saltix; owner public key ${ownerKey}: its secret is in ${KEY_FILE} ` +
+          `(keep it secret; grain publish --key ${KEY_FILE}: its account then owns the site)`);
+        if (names.note) console.log(`note: ${names.note}`);
+        if (short) console.log(short);
+        console.log(`next: npm install in ${dir} (it links the grain command), then npx grain dev and public/'s pages; AGENTS.md says what a site can do, grain lint checks its links`);
+        log.step("init", "ok", "site");
+        return 0;
+      }
       // Every app ships a Connect profile: what Saltix shows before anyone signs in (19-connect §11).
       writeFileSync(join(dir, CONNECT_FILE), template.connectJson(slug, names.en, chat, names.ru));
       writeFileSync(join(dir, ".gitignore"), template.gitignore);
@@ -663,7 +692,9 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       }
       const secret = readKey(keyPath);
       if (flags.get("tap") === true && flags.get("check") !== true) throw new UsageError("--tap goes with --check: grain dev --check --tap");
+      const site = siteAlone(process.cwd());
       if (flags.get("check") === true) {
+        if (site) throw new Error("grain dev --check drives an app's page as Saltix frames it, and a site has no frame: grain lint checks its links and files; grain dev serves it to look at");
         // The simulator driven headless, once, and an exit status: for an agent or CI, where nobody watches a browser.
         return runCheck({ dir: process.cwd(), manifest: () => readManifest(manifestPath).manifest, secret, log, tap: flags.get("tap") === true });
       }
@@ -677,6 +708,10 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       const served = readManifest(manifestPath).manifest;
       log.step("serve", "ok", "sealed" in served.entry ? "sealed" : placeholderHosted(served) ? "page" : "hosted");
       console.log(`serving ${resolve("public")} on ${host}:${port}${host === DEV_HOST ? " (this computer only; --host 0.0.0.0 for a phone on the same network)" : ""}`);
+      if (site) {
+        console.log(`  the site, by the rules of Saltix's browser: http://localhost:${port}/`);
+        return await new Promise<number>(() => {});
+      }
       console.log(`  a development registry at http://localhost:${port}/api/dev/rpc (node for your server): ` +
         (appKey ? `${appKey.network} ${appKey.genesis}…, naming the developer key's server key` : "pass --app-key to run your server from its developer key against it"));
       console.log(`  a debug Saltix in the emulator: ${linkFor(`http://10.0.2.2:${port}`)}`);
@@ -685,7 +720,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return await new Promise<number>(() => {});
     }
     case "lint": {
-      const { errors, warnings } = projectProblems(manifestPath, keyPath);
+      const { errors, warnings, site } = projectProblems(manifestPath, keyPath);
       // The network's own word on a project nothing above stops: its package made and checked by the chain's code, as
       // every node that keeps it checks one, and where the last publish from here left it.
       const app = errors.length === 0 ? await lintApp(manifestPath) : null;
@@ -693,7 +728,10 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       for (const w of warnings) console.log(`warning: ${w}`);
       for (const e of errors) console.error(`error: ${e}`);
       log.step("lint", errors.length > 0 ? "refused" : "ok", errors.length > 0 ? (app !== null ? "package" : "errors") : warnings.length > 0 ? "warnings" : "clean");
-      if (app !== null && app.error === null) console.log(app.line);
+      if (app !== null && app.error === null) {
+        console.log(app.line);
+        if (site !== null) console.log(`a site: ${site} in Saltix, once it is published`);
+      }
       return errors.length === 0 ? 0 : 1;
     }
     case "draft": {
@@ -1190,7 +1228,9 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return 0;
     }
     case "connect-profile": {
-      const out = text(flags, "out", ".well-known/salarium-connect");
+      // A site of the network carries its profile in its bundle, and none is asked of the internet (67-sites §5).
+      const ofNetwork = typeof flags.get("origin") === "string" && underSalt(flags.get("origin") as string);
+      const out = text(flags, "out", ofNetwork ? `public/${SITE_PROFILE}` : SITE_PROFILE);
       const given = flags.get("revision");
       if (given !== undefined && (typeof given !== "string" || !/^[1-9][0-9]{0,9}$/.test(given) || Number(given) > 0xffff_ffff)) {
         throw new UsageError("--revision N: 1 or more, above the one the site serves now");
@@ -1201,7 +1241,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
         name: typeof flags.get("name") === "string" ? (flags.get("name") as string) : undefined,
         category: typeof flags.get("category") === "string" ? (flags.get("category") as string) : undefined,
         revision: typeof given === "string" ? Number(given) : undefined,
-        served: flags.get("offline") === true ? async () => null : (origin) => servedSiteRevision(origin),
+        served: ofNetwork ? async () => 0 : flags.get("offline") === true ? async () => null : (origin) => servedSiteRevision(origin),
         previous: out,
         owner: typeof flags.get("owner") === "string" ? (flags.get("owner") as string) : undefined,
       }, readKey(text(flags, "key")));
@@ -1209,7 +1249,9 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       writeFileSync(out, JSON.stringify(site, null, 2) + "\n");
       const origin = "site" in site.profile.subject ? site.profile.subject.site.origin : "";
       console.log(`${out}: revision ${site.profile.revision}, owner account ${site.profile.owner}`);
-      console.log(`serve it at ${wellKnownOf(origin)} as application/json, with no redirect: Saltix reads it before a sign-in (docs/connect.md)`);
+      console.log(ofNetwork
+        ? "a file of the site: grain publish brings it with the next version, and Saltix reads it there before a sign-in"
+        : `serve it at ${wellKnownOf(origin)} as application/json, with no redirect: Saltix reads it before a sign-in (docs/connect.md)`);
       return 0;
     }
     case "faucet": {

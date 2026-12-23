@@ -9,6 +9,7 @@ import {
   languageOk, offlineOwner, profileFromJson, profileLink, profileProblem, refusedChar, supportAddress, supportOk,
 } from "@saltix/grain-server";
 import { ICON_FILES, checkIcon } from "./icon.js";
+import { siteAlone } from "./site.js";
 import { connectTexts } from "./template.js";
 
 /** The project's Connect profile. */
@@ -151,7 +152,8 @@ export function lintConnect(projectDir: string, m: Manifest): Lint {
   const file = join(projectDir, CONNECT_FILE);
   const where = CONNECT_FILE;
   if (!existsSync(file)) {
-    errors.push(`${where}: missing. Every app ships a Connect profile: what Saltix's Connect sheet shows before anyone signs in, in your words (grain init writes one; docs/agents/app.md says how to write it)`);
+    // A site says who it is by its pages, and signs people in by a profile of its own address (67-sites §5).
+    if (!siteAlone(projectDir)) errors.push(`${where}: missing. Every app ships a Connect profile: what Saltix's Connect sheet shows before anyone signs in, in your words (grain init writes one; docs/agents/app.md says how to write it)`);
     return { errors, warnings };
   }
   let value: unknown;

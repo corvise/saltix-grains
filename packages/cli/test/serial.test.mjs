@@ -10,6 +10,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { ed25519 } from "@noble/curves/ed25519";
 import { accountId, decodeSignedProfile, fromHex, toHex } from "@saltix/grain-server";
+import { HANG_MS } from "../../../scripts/hang.mjs";
 import { scratch } from "../../../scripts/scratch.mjs";
 
 const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
@@ -85,7 +86,7 @@ function profileOf(b) {
  *  template's words). */
 function project() {
   const dir = join(scratch("grain-serial-"), "dice");
-  const made = spawnSync("node", [main, "init", dir, "--slug", "dice", "--name", "Dice roll"], { encoding: "utf8", timeout: 20_000 });
+  const made = spawnSync("node", [main, "init", dir, "--slug", "dice", "--name", "Dice roll"], { encoding: "utf8", timeout: HANG_MS });
   assert.equal(made.status, 0, made.stderr);
   writeFileSync(join(dir, "owner.key"), "61".repeat(32) + "\n", { mode: 0o600 });
   const connect = JSON.parse(readFileSync(join(dir, "connect.json"), "utf8"));

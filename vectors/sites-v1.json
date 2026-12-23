@@ -1,0 +1,557 @@
+{
+ "description": "The network's sites (specs/67-sites.md): an address under .salt as a reader takes it and the hosts, as an engine names them, that are under it (section 3), a site's mark (section 4), and what a site's path leads to (section 5).",
+ "hosts": [
+  {
+   "name": "vanya",
+   "host": "vanya.salt"
+  },
+  {
+   "name": "vanya_shop",
+   "host": "vanya-shop.salt"
+  },
+  {
+   "name": "a_b_c",
+   "host": "a-b-c.salt"
+  },
+  {
+   "name": "a",
+   "host": "a.salt"
+  },
+  {
+   "name": "z9",
+   "host": "z9.salt"
+  }
+ ],
+ "addresses": [
+  {
+   "text": "vanya.salt",
+   "name": "vanya",
+   "tail": ""
+  },
+  {
+   "text": "https://vanya.salt",
+   "name": "vanya",
+   "tail": ""
+  },
+  {
+   "text": "https://vanya.salt/",
+   "name": "vanya",
+   "tail": "/"
+  },
+  {
+   "text": "http://vanya.salt/shop",
+   "name": "vanya",
+   "tail": "/shop"
+  },
+  {
+   "text": "vanya.salt/shop?size=4#blue",
+   "name": "vanya",
+   "tail": "/shop?size=4#blue"
+  },
+  {
+   "text": "vanya.salt?q=1",
+   "name": "vanya",
+   "tail": "?q=1"
+  },
+  {
+   "text": "vanya.salt#top",
+   "name": "vanya",
+   "tail": "#top"
+  },
+  {
+   "text": "VANYA.SALT",
+   "name": "vanya",
+   "tail": ""
+  },
+  {
+   "text": "HTTPS://Vanya.Salt/Shop",
+   "name": "vanya",
+   "tail": "/Shop"
+  },
+  {
+   "text": "vanya.salt.",
+   "name": "vanya",
+   "tail": ""
+  },
+  {
+   "text": "  vanya.salt  ",
+   "name": "vanya",
+   "tail": ""
+  },
+  {
+   "text": "vanya-shop.salt",
+   "name": "vanya_shop",
+   "tail": ""
+  },
+  {
+   "text": "vanya_shop.salt",
+   "name": "vanya_shop",
+   "tail": ""
+  },
+  {
+   "text": "https://vanya%2Esalt/",
+   "name": "vanya",
+   "tail": "/"
+  },
+  {
+   "text": "https://v%61nya.salt/",
+   "name": "vanya",
+   "tail": "/"
+  },
+  {
+   "text": "https://vanya。salt/",
+   "name": "vanya",
+   "tail": "/"
+  },
+  {
+   "text": "vanya．salt",
+   "name": "vanya",
+   "tail": ""
+  },
+  {
+   "text": "vanya｡salt",
+   "name": "vanya",
+   "tail": ""
+  },
+  {
+   "text": "ｖａnya.salt",
+   "name": "vanya",
+   "tail": ""
+  },
+  {
+   "text": "van­ya.salt",
+   "name": "vanya",
+   "tail": ""
+  },
+  {
+   "text": "https:vanya.salt",
+   "name": "vanya",
+   "tail": ""
+  },
+  {
+   "text": "https:/vanya.salt/a",
+   "name": "vanya",
+   "tail": "/a"
+  },
+  {
+   "text": "https:///vanya.salt/a",
+   "name": "vanya",
+   "tail": "/a"
+  },
+  {
+   "text": "https:\\\\vanya.salt\\a?b\\c",
+   "name": "vanya",
+   "tail": "/a?b\\c"
+  },
+  {
+   "text": "https://vanya.salt\\@evil.example/",
+   "name": "vanya",
+   "tail": "/@evil.example/"
+  },
+  {
+   "text": "https://vanya.salt/%2e%2e/x",
+   "name": "vanya",
+   "tail": "/%2e%2e/x"
+  },
+  {
+   "text": "shop.vanya.salt",
+   "host": "shop.vanya.salt",
+   "why": "zone"
+  },
+  {
+   "text": "https://a.b.vanya.salt/x",
+   "host": "a.b.vanya.salt",
+   "why": "zone"
+  },
+  {
+   "text": "https://salt/",
+   "host": "salt",
+   "why": "name"
+  },
+  {
+   "text": "https://.salt/",
+   "host": ".salt",
+   "why": "name"
+  },
+  {
+   "text": "9lives.salt",
+   "host": "9lives.salt",
+   "why": "name"
+  },
+  {
+   "text": "-a.salt",
+   "host": "-a.salt",
+   "why": "name"
+  },
+  {
+   "text": "a-.salt",
+   "host": "a-.salt",
+   "why": "name"
+  },
+  {
+   "text": "a_.salt",
+   "host": "a-.salt",
+   "why": "name"
+  },
+  {
+   "text": "ab--c.salt",
+   "host": "ab--c.salt",
+   "why": "name"
+  },
+  {
+   "text": "ab__c.salt",
+   "host": "ab--c.salt",
+   "why": "name"
+  },
+  {
+   "text": "xn--e1afmkfd.salt",
+   "host": "xn--e1afmkfd.salt",
+   "why": "name"
+  },
+  {
+   "text": "ваня.salt",
+   "host": "xn--80ad8a7d.salt",
+   "why": "name"
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.salt",
+   "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.salt",
+   "why": "name"
+  },
+  {
+   "text": "https://vanya.salt../",
+   "host": "vanya.salt",
+   "why": "name"
+  },
+  {
+   "text": "a!b.salt",
+   "host": "a!b.salt",
+   "why": "name"
+  },
+  {
+   "text": "vanya.salt:8080",
+   "host": "vanya.salt",
+   "why": "authority"
+  },
+  {
+   "text": "https://vanya.salt:443/",
+   "host": "vanya.salt",
+   "why": "authority"
+  },
+  {
+   "text": "https://user@vanya.salt/",
+   "host": "vanya.salt",
+   "why": "authority"
+  },
+  {
+   "text": "https://evil.example@vanya.salt/",
+   "host": "vanya.salt",
+   "why": "authority"
+  },
+  {
+   "text": "https://vanya.salt@evil.example/",
+   "internet": true
+  },
+  {
+   "text": "https://web.example/vanya.salt",
+   "internet": true
+  },
+  {
+   "text": "https://web.example/?u=vanya.salt",
+   "internet": true
+  },
+  {
+   "text": "https://web.example#vanya.salt",
+   "internet": true
+  },
+  {
+   "text": "vanya.salty",
+   "internet": true
+  },
+  {
+   "text": "vanyasalt",
+   "internet": true
+  },
+  {
+   "text": "salt",
+   "internet": true
+  },
+  {
+   "text": "salt:grain/chess",
+   "internet": true
+  },
+  {
+   "text": "vanya.salt shop",
+   "internet": true
+  },
+  {
+   "text": "vanya.salt.example",
+   "internet": true
+  },
+  {
+   "text": "https://[::1]:80/",
+   "internet": true
+  },
+  {
+   "text": "ftp://vanya.salt/",
+   "internet": true
+  },
+  {
+   "text": "mailto:a@vanya.salt",
+   "internet": true
+  },
+  {
+   "text": "a@vanya.salt",
+   "internet": true
+  },
+  {
+   "text": "",
+   "internet": true
+  }
+ ],
+ "engine": {
+  "under": [
+   "vanya.salt",
+   "VANYA.Salt",
+   "vanya.salt.",
+   "a.b.vanya.salt",
+   "salt",
+   "SALT.",
+   "-.salt"
+  ],
+  "internet": [
+   "web.example",
+   "vanyasalt",
+   "salt.example",
+   "vanya.salty",
+   "",
+   "[::1]"
+  ]
+ },
+ "marks": [
+  {
+   "json": "{\"v\":1}",
+   "files": [
+    "index.html"
+   ],
+   "missing": null
+  },
+  {
+   "json": "{\"v\":1,\"missing\":\"404.html\"}",
+   "files": [
+    "index.html",
+    "404.html"
+   ],
+   "missing": "404.html"
+  },
+  {
+   "json": "{\"v\":1,\"kind\":\"shop\"}",
+   "files": [],
+   "missing": null
+  },
+  {
+   "json": " {\"v\":1}\n",
+   "files": [],
+   "missing": null
+  },
+  {
+   "json": "{\"v\":1,\"missing\":\"404.html\"}",
+   "files": [
+    "index.html"
+   ],
+   "refused": true
+  },
+  {
+   "json": "{\"v\":1,\"missing\":\"../404.html\"}",
+   "files": [
+    "index.html"
+   ],
+   "refused": true
+  },
+  {
+   "json": "{\"v\":1,\"missing\":4}",
+   "files": [
+    "index.html"
+   ],
+   "refused": true
+  },
+  {
+   "json": "{\"v\":1,\"missing\":null}",
+   "files": [
+    "index.html"
+   ],
+   "refused": true
+  },
+  {
+   "json": "{\"v\":2}",
+   "files": [],
+   "refused": true
+  },
+  {
+   "json": "{\"v\":\"1\"}",
+   "files": [],
+   "refused": true
+  },
+  {
+   "json": "{}",
+   "files": [],
+   "refused": true
+  },
+  {
+   "json": "[1]",
+   "files": [],
+   "refused": true
+  },
+  {
+   "json": "1",
+   "files": [],
+   "refused": true
+  },
+  {
+   "json": "",
+   "files": [],
+   "refused": true
+  },
+  {
+   "json": "{\"v\":1} x",
+   "files": [],
+   "refused": true
+  },
+  {
+   "json": "{\"v\":1,\"pad\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+   "files": [],
+   "missing": null
+  },
+  {
+   "json": "{\"v\":1,\"pad\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+   "files": [],
+   "refused": true
+  }
+ ],
+ "site": {
+  "files": [
+   "index.html",
+   "about.html",
+   "404.html",
+   "docs/index.html",
+   "docs/start.html",
+   "docs/start/index.html",
+   "shop",
+   "shop.html",
+   "style.css",
+   "sub/only.txt",
+   ".well-known/salarium-connect"
+  ],
+  "start": "index.html",
+  "missing": "404.html"
+ },
+ "paths": [
+  {
+   "path": "/",
+   "file": "index.html",
+   "status": 200
+  },
+  {
+   "path": "",
+   "file": "index.html",
+   "status": 200
+  },
+  {
+   "path": "/?a=1#b",
+   "file": "index.html",
+   "status": 200
+  },
+  {
+   "path": "/index.html",
+   "file": "index.html",
+   "status": 200
+  },
+  {
+   "path": "/about",
+   "file": "about.html",
+   "status": 200
+  },
+  {
+   "path": "/about.html",
+   "file": "about.html",
+   "status": 200
+  },
+  {
+   "path": "/docs/",
+   "file": "docs/index.html",
+   "status": 200
+  },
+  {
+   "path": "/docs",
+   "file": "docs/index.html",
+   "status": 200,
+   "settled": "/docs/"
+  },
+  {
+   "path": "/docs?x=1#y",
+   "file": "docs/index.html",
+   "status": 200,
+   "settled": "/docs/?x=1#y"
+  },
+  {
+   "path": "/docs/start",
+   "file": "docs/start.html",
+   "status": 200
+  },
+  {
+   "path": "/docs/start/",
+   "file": "docs/start/index.html",
+   "status": 200
+  },
+  {
+   "path": "/shop",
+   "file": "shop",
+   "status": 200
+  },
+  {
+   "path": "/style.css?v=2",
+   "file": "style.css",
+   "status": 200
+  },
+  {
+   "path": "/.well-known/salarium-connect",
+   "file": ".well-known/salarium-connect",
+   "status": 200
+  },
+  {
+   "path": "/sub",
+   "file": "404.html",
+   "status": 404
+  },
+  {
+   "path": "/sub/",
+   "file": "404.html",
+   "status": 404
+  },
+  {
+   "path": "/nope",
+   "file": "404.html",
+   "status": 404
+  },
+  {
+   "path": "/about/",
+   "file": "404.html",
+   "status": 404
+  },
+  {
+   "path": "/docs/../index.html",
+   "file": "404.html",
+   "status": 404
+  },
+  {
+   "path": "/%2e%2e/x",
+   "file": "404.html",
+   "status": 404
+  },
+  {
+   "path": "//index.html",
+   "file": "404.html",
+   "status": 404
+  }
+ ]
+}

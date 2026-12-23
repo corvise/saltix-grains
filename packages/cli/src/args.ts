@@ -12,7 +12,7 @@ export class UsageError extends Error {
 
 /** Flags that take no value: whatever follows one is the next word, never its value. */
 export const SWITCHES: ReadonlySet<string> = new Set([
-  "chat", "sign-in", "wallet", "wait", "no-wait", "revoke-all", "public", "private", "clear", "offline", "new", "json", "fix", "check", "tap", "no-buy",
+  "chat", "sign-in", "site", "wallet", "wait", "no-wait", "revoke-all", "public", "private", "clear", "offline", "new", "json", "fix", "check", "tap", "no-buy",
   "code",
 ]);
 
@@ -28,7 +28,7 @@ const OWNER = [...KEYED, "wallet", "timeout"];
 
 /** The flags each command takes (`--help` aside, which every one does). */
 export const FLAGS: Readonly<Record<string, readonly string[]>> = {
-  init: ["slug", "name", "name-ru", "chat", "sign-in"],
+  init: ["slug", "name", "name-ru", "chat", "sign-in", "site"],
   dev: ["port", "host", "manifest", "key", "app-key", "check", "tap"],
   lint: ["manifest", "key"],
   draft: ["out", "manifest", "key", "json"],

@@ -68,6 +68,9 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
   Saltix fetches once through its own relay, checks piece by piece and serves from the phone, offline) or **hosted**
   (pages from an HTTPS site you run, which may change them at any time; Saltix says so)
   ([grains §1](protocol/grains.md#1-forms), [§8](protocol/grains.md#8-sealed-bundles)).
+- **A site** (if that is what the page is) is the same sealed bundle with one more file, `site.json`: people open it in
+  Saltix's browser at the name's own address, `my-shop.salt`, with links and Back and no bridge
+  ([sites](protocol/sites.md)). `grain init --site` makes one.
 - **The chat** (if the app has one) is the app in Saltix's messenger: users run the commands its spec declares
   (`chat.json`) and get cards back. A chat-only app has no page: Saltix draws its **home** from the spec. The team's
   chat with its own app is the app's **console**: notices, error reports and updates

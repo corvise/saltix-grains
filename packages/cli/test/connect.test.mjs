@@ -17,11 +17,12 @@ import {
 import { CONNECT_FILE, TEMPLATE_RULE, lintConnect, lintIcon, lintPermissionsUse, placeholderLink, pngSize, profileOfProject, templateTexts } from "../dist/connect.js";
 import { connectJson, connectTexts } from "../dist/template.js";
 import { servedSiteRevision, siteProfile } from "../dist/profile.js";
+import { HANG_MS } from "../../../scripts/hang.mjs";
 import { scratch } from "../../../scripts/scratch.mjs";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
 
 const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
-const grain = (args, cwd) => spawnSync("node", [main, ...args], { cwd, encoding: "utf8", timeout: 20_000 });
+const grain = (args, cwd) => spawnSync("node", [main, ...args], { cwd, encoding: "utf8", timeout: HANG_MS });
 const secret = fromHex("61".repeat(32), 32);
 const ownerId = toHex(accountId(ed25519.getPublicKey(secret)));
 const GENESIS = "5a".repeat(32);

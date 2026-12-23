@@ -17,12 +17,13 @@ import {
 } from "@saltix/grain-server";
 import { createDevRelay } from "../../../scripts/dev-relay.mjs";
 import { CHAT_SPEC_FIRST_VERSION, chatJson } from "../dist/template.js";
+import { HANG_MS } from "../../../scripts/hang.mjs";
 import { scratch } from "../../../scripts/scratch.mjs";
 
 const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 const sdk = fileURLToPath(new URL("../../server", import.meta.url));
 const cli = fileURLToPath(new URL("..", import.meta.url));
-const grain = (args, cwd) => spawnSync("node", [main, ...args], { cwd, encoding: "utf8", timeout: 10_000 });
+const grain = (args, cwd) => spawnSync("node", [main, ...args], { cwd, encoding: "utf8", timeout: HANG_MS });
 const GENESIS = "6d".repeat(32);
 
 test("a slug that is no name of the network stops init before anything is made", () => {

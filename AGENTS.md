@@ -72,6 +72,29 @@ of a page and the Connect profile are being moved onto it: [The network today](d
 part has not moved says so when it is run. The rest of this page, and of [docs/agents/app.md](docs/agents/app.md),
 about servers, keys and pairing is for an app with a program.
 
+## A site, not an app
+
+Pages to read — a shop's, a person's, a project's news — are a **site of the network**: opened in Saltix's browser at the
+name's own address, `my_shop` at `my-shop.salt`, with no domain, no hosting and nobody to switch it off. A site has no
+wallet's bridge: what pays, signs or keeps a person's data is an app. The whole of it is
+[docs/protocol/sites.md](docs/protocol/sites.md); the path is an app's, one flag apart:
+
+```sh
+npx grain init ../<slug> --site --slug <slug> --name "<Name>" && cd ../<slug> && npm install
+npx grain lint                       # write public/, then this: every link that leads to no file, what a site may not load, and its address
+npx grain faucet --wait              # the test network: test SALT for owner.key's account
+npx grain publish --key owner.key    # the first time; every next version: npx grain publish
+```
+
+- A path is a file of `public/`: `/about` is `about.html`, `/shop/` is `shop/index.html`. Link from the root, without
+  `.html`.
+- Everything is the site's own: no CDN, no script, style or font of another host, no frame (link to a video or a map),
+  no form's `action` (a script reads the form and asks an origin of `entry.sealed.connect`).
+- **`npx grain dev` is a server**: it serves the site at http://localhost:8090, by the browser's own rules, until Ctrl-C,
+  and never returns. A coding agent runs it in the background (and stops it after), or not at all: what a site gets wrong
+  is `npx grain lint`'s to say, which exits. Look at the pages on a 360 px width, light and dark; `--check` is an app's.
+- It opens in Saltix for Android 0.4.90 and later, and in no ordinary browser: say so to the person.
+
 ## Start here: Saltix's brief, or the pairing command
 
 Saltix offers **Copy a prompt for an agent** beside each app's pairing command: the app's name, its name on the

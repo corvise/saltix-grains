@@ -231,7 +231,7 @@ export async function publishApp(
     const bought = await chain.send(buyCall, price, standing);
     if (!bought.applied) throw new NotPublished("call_failed", { call: "buy_name", reason: bought.reason ?? "" });
     changed = true;
-    standing = await settled(chain, name, set, days, (now) => now.held !== null);
+    standing = await shown(chain, name, set, days, (now) => now.held !== null);
     tell({ step: "name", state: "bought", price: sale.at_once });
   }
   // The name is the account's own, or nothing more is said or sent: another account's name is its owner's to
@@ -296,7 +296,7 @@ export async function publishApp(
     const sent = await chain.send(call, value, asked);
     if (!sent.applied) throw new NotPublished("call_failed", { call: same ? "fund_app" : "set_app_paid", reason: sent.reason ?? "" });
     changed = true;
-    standing = await settled(chain, name, set, days, (now) => now.held?.kept?.package === made.package && now.held.kept.paid >= today);
+    standing = await shown(chain, name, set, days, (now) => now.held?.kept?.package === made.package && now.held.kept.paid >= today);
     const kept = standing.held!.kept!;
     tell({ step: "keeping", state: same ? "funded" : "paid", value: asked.keep.value, rate: asked.keep.rate, days: asked.keep.days, paid: kept.paid });
   }
@@ -412,7 +412,7 @@ export async function fundApp(chain: AppChain, name: string, days: number, tell:
   if (!sent.applied) throw new NotPublished("call_failed", { call: "fund_app", reason: sent.reason ?? "" });
   // The record shows at least what the price said it buys: a day that turned meanwhile takes nothing of it.
   const least = asked.keep.paid;
-  const after = await settled(chain, name, null, { more: days }, (then) => (then.held?.kept?.paid ?? -1) >= least);
+  const after = await shown(chain, name, null, { more: days }, (then) => (then.held?.kept?.paid ?? -1) >= least);
   const kept = after.held!.kept!;
   // The days it bought, by the record: its last paid day moved from the one it had, or from the day before the
   // chain's where its paid days had ended.
@@ -451,8 +451,7 @@ export async function retireApp(chain: AppChain, name: string, release: boolean)
   await funded(chain, asked, [[call, 0n]]);
   const sent = await chain.send(call, 0n, asked);
   if (!sent.applied) throw new NotPublished("call_failed", { call: release ? "release_name" : "clear_app", reason: sent.reason ?? "" });
-  // The record shows what the call did a block or two after its receipt.
-  await settled(chain, name, null, 1, (now) => (release ? now.held === null : now.held?.kept === null));
+  await shown(chain, name, null, 1, (now) => (release ? now.held === null : now.held?.kept === null));
   return { name, did: release ? "released" : "cleared", version: held.version };
 }
 
@@ -465,17 +464,15 @@ async function funded(chain: AppChain, standing: Standing, calls: ReadonlyArray<
   if (has < need) throw new NotPublished("funds", { need: need.toString(), has: has.toString() });
 }
 
-/** The standing read again until `there` holds: a read proven under a header a block or two behind the node's
- *  newest shows a call's effect a moment after its receipt. Thirty seconds at the most. */
-async function settled(
+/** The standing once a call applied, held to what the call did, `there`. One read says it: the chain's client shows
+ *  what it saw applied, whichever relay reads then. A record that does not show it was changed since by another call,
+ *  and nothing is said as done that the record does not show. */
+async function shown(
   chain: AppChain, name: string, set: { package: string; size: string } | null, days: KeepDays, there: (now: Standing) => boolean,
 ): Promise<Standing> {
-  for (let tried = 0; ; tried += 1) {
-    const now = await chain.standing(name, set, days);
-    if (there(now)) return now;
-    if (tried >= 30) throw new NotPublished("call_failed", { reason: "the record did not show the call within its wait" });
-    await chain.rest(1_000);
-  }
+  const now = await chain.standing(name, set, days);
+  if (!there(now)) throw new NotPublished("call_failed", { reason: "the record does not show the call" });
+  return now;
 }
 
 /** What a project says of its app, as its manifest's fields (54-apps §4.1): the developer's words. */

@@ -27,6 +27,7 @@ import { ICON_FILE, type OwnWord, namesNoIcon, readKey, readManifest, sameWords 
 import { PUBLISH_PAGE_FILE, publishPage } from "./publish-flow.js";
 import { keepReached, reachFor, relayWords } from "./reach.js";
 import { type WaitOut, Waiting } from "./wait.js";
+import { SITE_MARK, siteHost } from "./site.js";
 
 export const PUBLISHED_FILE = join(".grain", "published.json");
 /** The app's documents as its publisher carries them between its packages (54-apps §6: whoever brings a package
@@ -538,6 +539,7 @@ export async function publishRun(run: PublishRun): Promise<number> {
       ? `published: @${project.name} v${done.version} is in the network — ${done.keepers} of ${done.of} keepers hold it, its keeping is paid through ${dateOf(until)}`
       : `nothing to publish: the network holds this package as @${project.name} v${done.version} (${done.keepers} of ${done.of} keepers; kept through ${dateOf(until)})`);
     print(`anyone may pay for its keeping, so nobody can switch it off: grain show --slug ${project.name} says where it stands`);
+    if (existsSync(join(project.dir, "public", SITE_MARK))) print(`its address in Saltix: ${siteHost(project.name)}`);
     return 0;
   } catch (e) {
     keepReached(project.dir, reached);

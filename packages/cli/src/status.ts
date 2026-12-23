@@ -23,6 +23,7 @@ import {
 import { noKeyWords, signingOf } from "./app-publish.js";
 import { type Bundle, makeBundle } from "./bundle.js";
 import { CONNECT_FILE, TEMPLATE_NEXT, lintConnect, readConnectFile, stillTemplate, templateTexts } from "./connect.js";
+import { siteAlone } from "./site.js";
 import { EXIT_WAITING, GRAIN_DIR } from "./devlog.js";
 import { FEES_MARGIN, GRANTS_MAX, grantsNeeded, grantsWords, saltOf, spanWords } from "./faucet.js";
 import { ICON_FILES, checkIcon } from "./icon.js";
@@ -564,6 +565,7 @@ function accessFinding(g: RegisteredGrain, run: PublishState | null, flight: Fli
 /** Before the app is registered: `connect.json` as `grain lint` checks it, and whether it still says what grain init
  *  wrote; the registry takes it once the app is registered (`grain profile`). */
 function localProfile(dir: string, manifest: unknown): Finding {
+  if (siteAlone(dir)) return { ok: true, what: "connect profile", detail: "none asked: a site, whose pages say what it is" };
   if (!existsSync(join(dir, CONNECT_FILE))) {
     return { ok: false, what: "connect profile", detail: "no connect.json: every app ships a Connect profile", next: "grain lint says what it holds (grain init writes one)" };
   }

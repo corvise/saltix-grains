@@ -179,6 +179,7 @@ npm install --save-dev ../saltix-grains/packages/cli ../saltix-grains/packages/s
 npx grain init ../dice_roll --name "Dice roll"   # grain.json (sealed), connect.json, owner.key (owner-only), public/ with the bridge, AGENTS.md, package.json
 npx grain init ../dice_roll --name "Dice roll" --name-ru "Кости"   # the same with its Russian name (a --name in Cyrillic alone is taken as the Russian one)
 npx grain init ../team_board --sign-in    # a page for some people only: its splash until its sign-in decides
+npx grain init ../my_shop --site --name "My shop"   # a site: pages at my-shop.salt in Saltix's browser, no domain and no server
 cd ../dice_roll && npm install && npx grain dev   # links the grain command; serves public/, the signed manifest and the simulator
 npx grain dev --check                     # the simulator headless: every screen, both themes; .grain/check/; exit 1 on an error
 npx grain dev --check --tap               # then each button tapped once: a throw or a refused request is an error
@@ -391,7 +392,11 @@ npx grain access --slug dice --public --node http://127.0.0.1:30334   # a regist
   operator's key file, from the texts and links of `--profile` (`connect.json`), at a revision above the one the site
   serves now and the file it writes (`--out`, `.well-known/salarium-connect`), or `--revision N`; when neither can be
   told it asks for `--revision` (`--offline`: the file only): serve it at `/.well-known/salarium-connect` as
-  `application/json`, with no redirect ([docs/connect.md](docs/connect.md)).
+  `application/json`, with no redirect ([docs/connect.md](docs/connect.md)). Of a site of the network
+  (`https://my-shop.salt`, [sites](docs/protocol/sites.md)) it is written into `public/`, and nobody is asked.
+- `grain init --site` makes a site of the network ([sites](docs/protocol/sites.md)): pages that open at the name's own
+  address, `my-shop.salt`, in Saltix's browser, with no domain, server or certificate. `grain dev` serves it by that
+  browser's rules, `grain lint` follows its links, `grain publish` says its address.
 - `grain faucet` (test networks): the network's faucet signs a grant of test SALT to owner.key's account or
   `--address`: 100 SALT, one an hour an address, ten an hour for one computer's network; a refusal says when to come
   back. The relays are asked which of their nodes keeps the purse; `--wait` waits until a block took the grant.

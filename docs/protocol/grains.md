@@ -631,7 +631,9 @@ So that a bundle one wallet runs every wallet runs, it holds at most 4 096 files
 comment, one disk, no ZIP64, stored or deflated entries, none encrypted, the local records agreeing with the directory).
 A wallet refuses any other bundle whole. It serves every file with a Content-Security-Policy whose `connect-src` (and
 images and media) allows only the origin itself and the manifest's `connect` origins (`https://` and `wss://`), and
-refuses other requests.
+refuses other requests. The browser engine is given the same origins as its own list, so that one which knows it
+(Chromium 152 and later) looks up no other name a page writes, in `<link rel="dns-prefetch">` either. An origin under
+`.salt` is none: a [site](sites.md) is no server, and `grain lint` refuses it.
 
 `grain bundle` makes the same bytes from the same files on any computer (sorted, no times, every file stored, never
 deflated) and fills in `bundle`, `size`, `start` and `connect`; `grain publish` does it too, then puts the bundle into the

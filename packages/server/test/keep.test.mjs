@@ -8,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import { clockDay, load, wasmUrl } from "@salarium/client";
 import {
   KeepRefused, RelayClient, accountId, downloadFile, encodeAddress, fileRefFromJson, fileRefProblem, fileRefToJson, keptFileOf,
-  pinAgain, uploadKeptFile,
+  pinAgain, relayRequest, uploadKeptBytes, uploadKeptFile,
 } from "../dist/index.js";
 import { ed25519 } from "@noble/curves/ed25519";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
@@ -64,6 +64,29 @@ test("a file is kept by its uploader's own account for its days past the chain's
     assert.deepEqual(await downloadFile(kept.ref, relay.endpoint()), bytes);
     assert.equal((await pinAgain(client, keep, file, 0)).until, 0);
     await assert.rejects(downloadFile(kept.ref, relay.endpoint()));
+  } finally {
+    await close();
+  }
+});
+
+test("bytes are kept as they are, and read by their id and their uploader from any byte on", { timeout: 60_000 }, async () => {
+  const { relay, keep, client, close } = await rig();
+  try {
+    const bytes = new Uint8Array(1_500_000).map((_, i) => (i * 11) % 253);
+    const kept = await uploadKeptBytes(client, bytes, keep, 90);
+    assert.equal(kept.pin.size, bytes.length, "nothing added to them");
+    assert.equal(kept.pin.until, clockDay(module, clock) + 90);
+    relay.daysOver(kept.id);
+    const at = `/_file/${kept.id}?account=${keep.address}`;
+    const whole = { maxBytes: bytes.length };
+    const all = await relayRequest(kept.endpoint, "GET", at, {}, undefined, whole);
+    assert.deepEqual(new Uint8Array(all.body), bytes);
+    const rest = await relayRequest(kept.endpoint, "GET", at, { range: "bytes=1000001-" }, undefined, whole);
+    assert.equal(rest.status, 206);
+    assert.deepEqual(new Uint8Array(rest.body), bytes.subarray(1_000_001));
+    // Let go by what its pin names, as a file is.
+    await pinAgain(client, keep, { id: kept.id, size: kept.pin.size, dataRoot: kept.pin.dataRoot }, 0);
+    assert.equal((await relayRequest(kept.endpoint, "GET", at)).status, 404);
   } finally {
     await close();
   }

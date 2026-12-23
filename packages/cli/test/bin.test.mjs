@@ -6,10 +6,11 @@ import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { HANG_MS } from "../../../scripts/hang.mjs";
 import { scratch } from "../../../scripts/scratch.mjs";
 
 const bin = fileURLToPath(new URL("../bin/grain.js", import.meta.url));
-const run = (file, args = []) => spawnSync("node", [file, ...args], { encoding: "utf8", timeout: 10_000 });
+const run = (file, args = []) => spawnSync("node", [file, ...args], { encoding: "utf8", timeout: HANG_MS });
 
 test("npm links a command that is in the repository, not one the build makes", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));

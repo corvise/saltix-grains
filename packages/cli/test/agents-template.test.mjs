@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { CHAT_UNASKED_PER_DAY, CHAT_UNASKED_TEAM_PER_DAY } from "@saltix/grain-server";
 import { APP_GUIDE, CARDS_GUIDE, FULL_SCREEN_RULE, HOW_IT_WORKS, PROTOCOL_DOCS, agentsMd, appRules, chatReadme, readme } from "../dist/template.js";
 import { chatServer } from "../dist/chat-template.js";
+import { siteReadme } from "../dist/site.js";
 
 const guide = readFileSync(new URL("../../../docs/agents/app.md", import.meta.url), "utf8");
 const server = chatServer("coach");
@@ -47,6 +48,11 @@ test("every project's AGENTS.md links the SDK's guide and keeps the rules, a pag
   const quick = root.slice(root.indexOf("## Quick path: a page-only app"), root.indexOf("## Start here: Saltix's brief"));
   assert.ok(quick.includes("npx grain dev --check --tap"));
   assert.doesNotMatch(quick, /^npx grain dev +#/m, "a step that never returns");
+  // Wherever else its line stands among a site's commands, it says that it is a server.
+  const sites = readFileSync(new URL("../../../docs/protocol/sites.md", import.meta.url), "utf8");
+  for (const text of [sites, siteReadme("my_shop")]) {
+    assert.match(text, /^npx grain dev +# .*: a server until Ctrl-C \(an agent: in the background\)$/m);
+  }
   assert.match(quick.replace(/\s+/g, " "), /`npx grain dev` without `--check` is a server.*A coding agent runs it in the background \(and stops it after\), or not at all/);
   // One rule for --key: after the first publish, no page names owner.key on an owner's call.
   for (const text of [page, root, guide]) assert.doesNotMatch(text, /grain (access|profile)[^`\n]*--key owner\.key/);

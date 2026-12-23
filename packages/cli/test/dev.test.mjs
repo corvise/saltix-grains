@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { ed25519 } from "@noble/curves/ed25519";
 import { accountId, fromHex, toHex } from "@saltix/grain-server";
 import { serve } from "../dist/dev.js";
+import { HANG_MS } from "../../../scripts/hang.mjs";
 import { scratch } from "../../../scripts/scratch.mjs";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
 
@@ -36,7 +37,7 @@ test("grain dev refuses a chat-only grain instead of serving nothing forever", (
   const dir = scratch("grain-dev-chat-");
   writeFileSync(join(dir, "grain.json"), JSON.stringify(manifest({ chat: {} })));
   writeFileSync(join(dir, "owner.key"), "62".repeat(32) + "\n", { mode: 0o600 });
-  const r = spawnSync("node", [main, "dev", "--port", "0"], { cwd: dir, encoding: "utf8", timeout: 10_000 });
+  const r = spawnSync("node", [main, "dev", "--port", "0"], { cwd: dir, encoding: "utf8", timeout: HANG_MS });
   assert.equal(r.signal, null, "it returned instead of serving");
   assert.equal(r.status, 1);
   assert.match(r.stderr, /a chat-only grain has no page to serve: run its chat server \(npm start/);

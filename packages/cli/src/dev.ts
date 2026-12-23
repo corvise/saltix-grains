@@ -7,6 +7,7 @@
 // members, so that sign-ins carry member proofs; `/api/dev/rpc`, a node's wallet interface for the app's own server), and
 // a sealed grain's pages carry the Content-Security-Policy Saltix serves them with. The person's cloud is played in memory
 // while it runs (`DevFiles`): the app's folder the simulator writes to, and its files at the reserved paths the page reads.
+// A site's paths (Saltix 67-sites) are answered as Saltix's browser answers them (`servedAt`).
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { basename, join, normalize, extname, sep } from "node:path";
@@ -15,8 +16,9 @@ import { type AppKey, type Manifest, ROLES, iconHash } from "@saltix/grain-serve
 import { createDevRegistry } from "@saltix/grain-server/dev";
 import { DevFiles, FILE_PIECE_MAX, FILE_WRITE_HEAD, sealedCsp } from "@saltix/grain/rules";
 import { forOrigin, sign, originOf } from "./project.js";
-import { makeBundle, refusedInBundle, sealed } from "./bundle.js";
+import { filesUnder, makeBundle, refusedInBundle, sealed } from "./bundle.js";
 import { ICON_FILES } from "./icon.js";
+import { SITE_MARK, type Served, servedAt, siteIn } from "./site.js";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
@@ -151,6 +153,14 @@ export function serve(root: string, manifest: () => Manifest, secret: Uint8Array
       if (!done) route(req, res);
     }, (e: Error) => json(res, 400, { error: e.message }));
   });
+  /** What a site answers `path` with (null: nothing); undefined for an app that is no site. */
+  const sitePath = (path: string): Served | null | undefined => {
+    if (!existsSync(join(publicDir, SITE_MARK))) return undefined;
+    const names = new Set(filesUnder(publicDir, false));
+    const mark = siteIn(publicDir, names);
+    const entry = manifest().entry;
+    return mark && "sealed" in entry ? servedAt(names, entry.sealed.start, mark, path) : undefined;
+  };
   const route = (req: IncomingMessage, res: ServerResponse): void => {
     const path = decodeURIComponent((req.url ?? "/").split("?")[0]!);
     if (path === DEV_API || path === `${DEV_API}/access` || path === `${DEV_API}/rpc`) {
@@ -213,7 +223,14 @@ export function serve(root: string, manifest: () => Manifest, secret: Uint8Array
       }
       return;
     }
-    const file = fileIn(publicDir, path);
+    // A site's paths are its reader's (67-sites §5): the same here as in Saltix's browser.
+    const at = sitePath(path);
+    if (at?.settled !== undefined) {
+      const query = (req.url ?? "").indexOf("?");
+      res.writeHead(302, { location: at.settled.split("/").map(encodeURIComponent).join("/") + (query < 0 ? "" : req.url!.slice(query)) }).end();
+      return;
+    }
+    const file = fileIn(publicDir, at === undefined ? path : at === null ? "" : `/${at.file}`);
     if (file === null) {
       res.writeHead(404).end("not found");
       return;
@@ -225,8 +242,12 @@ export function serve(root: string, manifest: () => Manifest, secret: Uint8Array
     } catch {
       /* a manifest being edited: served as it is */
     }
-    const policy = entry && "sealed" in entry ? { "content-security-policy": sealedCsp(entry.sealed.connect), "x-content-type-options": "nosniff" } : {};
-    res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store", ...policy });
+    const policy = entry && "sealed" in entry
+      // The policy alone, not the engine's list Saltix sends beside it (12-grains §8, `Connection-Allowlist`): of what a page
+      // asks it stops nothing more, and here it would stop a link out too, which Saltix is asked of before the list is.
+      ? { "content-security-policy": sealedCsp(entry.sealed.connect), "x-content-type-options": "nosniff" }
+      : {};
+    res.writeHead(at?.status ?? 200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store", ...policy });
     res.end(readFileSync(file));
   };
   const secretOf = () => secret;

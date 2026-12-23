@@ -12,6 +12,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 import { accountId, encodeAddress, fromHex, toHex, GivenRelayRefused, RelayGateways, signRelayTicket } from "@saltix/grain-server";
 import { reachOf, relayOf } from "../dist/network.js";
 import { UsageError } from "../dist/args.js";
+import { HANG_MS } from "../../../scripts/hang.mjs";
 import { scratch } from "../../../scripts/scratch.mjs";
 import { GENESIS, gateway, tls } from "./gateway-helpers.mjs";
 
@@ -22,7 +23,7 @@ const address = encodeAddress("devnet", accountId(ed25519.getPublicKey(secret)))
 
 /** `grain <args>` in `cwd`: its exit code and output. */
 const grain = (args, cwd) => new Promise((resolve) => {
-  execFile("node", [main, ...args], { cwd, timeout: 20_000 }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }));
+  execFile("node", [main, ...args], { cwd, timeout: HANG_MS }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }));
 });
 
 const project = () => {

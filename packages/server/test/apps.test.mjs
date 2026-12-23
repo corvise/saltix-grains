@@ -644,7 +644,7 @@ test("an app's keeping is not paid where there is no app, no keeping, no coins f
   const failing = carrying(app, 410, { failing: "fund_app" });
   await assert.rejects(fundApp(failing.chain, "notes2026", 30), (error) => refusedAs("call_failed")(error) && error.detail.call === "fund_app" && error.detail.reason === "keep_days");
   for (const made of [free, bare, fourth, short]) assert.deepEqual(made.asked.sent, []);
-  // A record that does not show what the call bought within its wait is no payment said as made.
+  // A record that does not show what the call bought is no payment said as made.
   const silent = carrying(app, 410);
   const send = silent.chain.send;
   silent.chain.send = async (call, value, standing) => {
@@ -652,7 +652,7 @@ test("an app's keeping is not paid where there is no app, no keeping, no coins f
     silent.world.names.get("notes2026").kept.paid = 410;
     return sent;
   };
-  await assert.rejects(fundApp(silent.chain, "notes2026", 30), (error) => refusedAs("call_failed")(error) && /did not show the call/.test(error.detail.reason));
+  await assert.rejects(fundApp(silent.chain, "notes2026", 30), (error) => refusedAs("call_failed")(error) && /does not show the call/.test(error.detail.reason));
 });
 
 test("an app is taken off by the account that owns its name: the name kept, or given up with --release; what is not there is said", async () => {
@@ -690,10 +690,10 @@ test("an app is taken off by the account that owns its name: the name kept, or g
   await assert.rejects(retireApp(owed.chain, "notes2026", false),
     (error) => refusedAs("call_failed")(error) && error.detail.call === "clear_app" && error.detail.reason === "keep_owed");
   for (const made of [theirs, short]) assert.deepEqual(made.asked.sent, []);
-  // A record that does not show the call within its wait is no app said as taken off.
+  // A record that does not show the call is no app said as taken off.
   const silent = own();
   silent.chain.send = async () => ({ applied: true, reason: null });
-  await assert.rejects(retireApp(silent.chain, "notes2026", false), (error) => refusedAs("call_failed")(error) && /did not show the call/.test(error.detail.reason));
+  await assert.rejects(retireApp(silent.chain, "notes2026", false), (error) => refusedAs("call_failed")(error) && /does not show the call/.test(error.detail.reason));
 });
 
 // ── A version its owner confirms in Saltix (12-grains §10, on the chain of names) ──

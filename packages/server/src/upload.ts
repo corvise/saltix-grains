@@ -19,7 +19,7 @@ import {
   relayOfEndpoint, sealFile, sealUnder, sealedBytesOf,
 } from "./file.js";
 import { MAX_ANSWER_BYTES } from "./node.js";
-import type { RelayClient, RelayEndpoint } from "./relay.js";
+import type { FileSlot, RelayClient, RelayEndpoint } from "./relay.js";
 
 /** The largest piece of one `PUT`. */
 export const FILE_PIECE = 1024 * 1024;
@@ -37,15 +37,18 @@ const AT_ONCE = 4;
 /** The relays whose connections are kept, at the most: past them the one unused the longest is let go. */
 const KEPT_RELAYS = 64;
 
-export interface UploadOptions {
-  /** The file's name for the reader: at most 255 bytes, no control characters, no `/` or `\`. */
-  name: string;
-  /** Its media type, e.g. `text/csv`. */
-  mime: string;
+export interface SendOptions {
   /** Events worth logging (never an id or a key). */
   log?: (level: "info" | "warn", event: string, meta?: Record<string, unknown>) => void;
   /** Waits between tries; tests pass one that does not wait. */
   pause?: (ms: number) => Promise<void>;
+}
+
+export interface UploadOptions extends SendOptions {
+  /** The file's name for the reader: at most 255 bytes, no control characters, no `/` or `\`. */
+  name: string;
+  /** Its media type, e.g. `text/csv`. */
+  mime: string;
 }
 
 interface Answer {
@@ -317,7 +320,7 @@ const fullWait = (n: number) => Math.min(FULL_MAX_MS, FULL_FIRST_MS * 2 ** (n - 
 
 /** The pieces of `ciphertext` from where the relay stands, then `done`: `"done"`, or `"gone"` when the relay dropped
  *  the reservation. Throws when it gives up. */
-async function send(slot: { id: string; endpoint: RelayEndpoint }, ciphertext: Uint8Array, options: UploadOptions): Promise<"done" | "gone"> {
+async function send(slot: FileSlot, ciphertext: Uint8Array, options: SendOptions): Promise<"done" | "gone"> {
   const pause = options.pause ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const size = ciphertext.length;
   const path = `/_file/${slot.id}`;
@@ -371,27 +374,35 @@ async function send(slot: { id: string; endpoint: RelayEndpoint }, ciphertext: U
  * at, and return its reference: what a chat's `File` block names (09-relay §10.5.2). The relay keeps it 30 days.
  */
 export async function uploadFile(relay: RelayClient, plaintext: Uint8Array, options: UploadOptions): Promise<FileRef> {
-  return uploadSealed(relay, await sealFile(plaintext), options);
+  const sealed = await sealFile(plaintext);
+  const reference = referenceOf(sealed, options);
+  return reference(await uploaded(relay, sealed.ciphertext, options));
 }
 
-/** `sealed` uploaded next to the relay `relay` is registered at, and its reference: `uploadFile`'s step after sealing. */
-async function uploadSealed(relay: RelayClient, sealed: SealedFile, options: UploadOptions): Promise<FileRef> {
+/** `bytes` uploaded as they are next to the relay `relay` is registered at: where they stand. */
+async function uploaded(relay: RelayClient, bytes: Uint8Array, options: SendOptions): Promise<FileSlot> {
+  for (let attempt = 0; ; attempt++) {
+    const slot = await relay.reserveFile(bytes.length);
+    const outcome = await send(slot, bytes, options);
+    if (outcome === "done") {
+      options.log?.("info", "file_uploaded", { bytes: bytes.length, restarted: attempt > 0 });
+      return slot;
+    }
+    if (attempt > 0) throw new Error("the relay dropped the upload again");
+    options.log?.("warn", "file_restart", { reason: "gone" });
+  }
+}
+
+/** The reference of `sealed`, told to its reader by `options`, wherever it is uploaded: refused before a byte is sent
+ *  where no reference can name it. */
+function referenceOf(sealed: SealedFile, options: UploadOptions): (slot: FileSlot) => FileRef {
   const named = (id: string, endpoint: RelayEndpoint | null): FileRef => ({
     relay: endpoint ? relayOfEndpoint(endpoint) : null, id, key: sealed.key, iv: sealed.iv, hash: sealed.hash, size: sealed.size,
     name: options.name, mime: options.mime,
   });
   const problem = fileRefProblem(named("A".repeat(22), null));
   if (problem) throw new TypeError(`file: ${problem}`);
-  for (let attempt = 0; ; attempt++) {
-    const slot = await relay.reserveFile(sealed.ciphertext.length);
-    const outcome = await send(slot, sealed.ciphertext, options);
-    if (outcome === "done") {
-      options.log?.("info", "file_uploaded", { bytes: sealed.size, restarted: attempt > 0 });
-      return named(slot.id, slot.endpoint);
-    }
-    if (attempt > 0) throw new Error("the relay dropped the upload again");
-    options.log?.("warn", "file_restart", { reason: "gone" });
-  }
+  return (slot) => named(slot.id, slot.endpoint);
 }
 
 /** Who keeps a file past its relay's days: the account whose key `secret` is (it signs here and never leaves), at
@@ -406,10 +417,41 @@ export interface KeepAs {
   now?: () => number;
 }
 
-/** A file kept: its reference, and what its pin names — for a pin made again to renew or drop it (`pinAgain`). */
+/** What a kept file's pin names — for a pin made again to renew or drop it (`pinAgain`) —, and the day it counts to. */
+export interface KeptPin {
+  blob: Hex;
+  size: number;
+  dataRoot: Hex;
+  until: number;
+}
+
+/** A file kept: its reference, and its pin. */
 export interface KeptFile {
   ref: FileRef;
-  pin: { blob: Hex; size: number; dataRoot: Hex; until: number };
+  pin: KeptPin;
+}
+
+/** Bytes kept as they are: their id at the network's relays, the relay that took them, and their pin. */
+export interface KeptBytes {
+  id: string;
+  endpoint: RelayEndpoint;
+  pin: KeptPin;
+}
+
+/**
+ * `bytes` uploaded **as they are** next to the relay `relay` is registered at, and kept by their uploader's own account
+ * for `days` past the chain's day, as `uploadKeptFile` keeps a file: for what is public, or sealed already by whoever
+ * calls this — up to the relay's own bound (2 GiB), where a chat's file ends at 50 MiB. Whoever knows the id and the
+ * account reads them at any relay (`GET /_file/<id>?account=<address>`), whole or from any byte on.
+ */
+export async function uploadKeptBytes(
+  relay: RelayClient, bytes: Uint8Array, keep: KeepAs, days: number, options: SendOptions = {},
+): Promise<KeptBytes> {
+  const dataRoot = dataRootOf(keep.module, bytes);
+  const slot = await uploaded(relay, bytes, options);
+  const signed = pinOf(keep, { id: slot.id, size: bytes.length, dataRoot }, days);
+  const kept = await relay.keepFile(slot.id, signed.pin);
+  return { id: slot.id, endpoint: slot.endpoint, pin: { blob: signed.blob, size: bytes.length, dataRoot, until: kept.until } };
 }
 
 /**
@@ -424,12 +466,9 @@ export async function uploadKeptFile(
   relay: RelayClient, plaintext: Uint8Array, options: UploadOptions, keep: KeepAs, days: number,
 ): Promise<KeptFile> {
   const sealed = await sealFile(plaintext);
-  const ct = sealed.ciphertext;
-  const dataRoot = dataRootOf(keep.module, ct);
-  const ref = { ...(await uploadSealed(relay, sealed, options)), owner: keep.address };
-  const signed = pinOf(keep, { id: ref.id, size: ct.length, dataRoot }, days);
-  const kept = await relay.keepFile(ref.id, signed.pin);
-  return { ref, pin: { blob: signed.blob, size: ct.length, dataRoot, until: kept.until } };
+  const reference = referenceOf(sealed, options);
+  const kept = await uploadKeptBytes(relay, sealed.ciphertext, keep, days, options);
+  return { ref: { ...reference(kept), owner: keep.address }, pin: kept.pin };
 }
 
 /**
@@ -458,11 +497,11 @@ export async function keptFileOf(ref: FileRef, plaintext: Uint8Array, module: Mo
   return { id: ref.id, size: sealed.ciphertext.length, dataRoot: dataRootOf(module, sealed.ciphertext) };
 }
 
-/** A sealed file's data root as the chain's client counts it: a root of each piece of `ARCHIVE_PIECE`, then theirs. */
-function dataRootOf(module: Module, ciphertext: Uint8Array): Hex {
+/** A kept file's data root — of the bytes as the relay holds them — as the chain's client counts it: a root of each piece of `ARCHIVE_PIECE`, then theirs. */
+function dataRootOf(module: Module, bytes: Uint8Array): Hex {
   const pieces: Hex[] = [];
-  for (let at = 0; at < ciphertext.length; at += ARCHIVE_PIECE) pieces.push(filePiece(module, `0x${toHex(ciphertext.subarray(at, at + ARCHIVE_PIECE))}`));
-  return fileRoot(module, ciphertext.length, pieces);
+  for (let at = 0; at < bytes.length; at += ARCHIVE_PIECE) pieces.push(filePiece(module, `0x${toHex(bytes.subarray(at, at + ARCHIVE_PIECE))}`));
+  return fileRoot(module, bytes.length, pieces);
 }
 
 /** The pin of `file` for `days`, made by the chain's client and signed here by the account's key. */

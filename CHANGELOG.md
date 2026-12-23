@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+- server: **a call of an app's is read back once** — `publishApp`, `fundApp` and `retireApp` read the record straight
+  after their call applied, by the chain's client, which shows what it saw applied whichever relay reads then; the loop
+  that asked the record again every second is gone. A record that does not show the call is refused as before,
+  `call_failed`, its reason `the record does not show the call`.
+- vendor: the chain's client of Saltix `6391075a7` — after a wait that ended `applied` no read and no list of an
+  address's own shows the state before that block, on every relay `Turns` passes to and across what a client saved;
+  a witness whose kept connection had lapsed is asked once more; the Recovery records of an answer are read together.
+- cli: **a site at a name's own address** (Saltix 67-sites; [sites](docs/protocol/sites.md)): `grain init --site` makes
+  one — three pages, one style and the mark `public/site.json`, by which Saltix's browser opens the app as pages at
+  `my-shop.salt` —, `grain dev` serves it by the browser's rules (a path without `.html`, a folder's own address, the
+  page for what is missing), `grain lint` follows every link of its pages and stylesheets and names what a site may not
+  load — a script, a style or a font of any other host, a picture of one its manifest does not name, a frame — and a form
+  that would be sent nowhere, and `grain publish` says its address. `grain dev --check` drives an app's
+  page and says so of a site; a bundle takes one hidden name, a site's Connect profile, `.well-known/salarium-connect`,
+  which `grain connect-profile --origin https://my-shop.salt` writes there, asking nobody.
+- cli: `grain lint` refuses an origin under `.salt` among `entry.sealed.connect`, an app's and a site's: nothing answers
+  there, and Saltix asks nobody for it.
+- server: **bytes kept as they are by an account of the network** (Saltix 26-archive §5; docs/app/release.md, *From the
+  nodes* — what the app's releases lie on the nodes by): `uploadKeptBytes` uploads and pins what is public, or sealed
+  already by its caller, up to the relay's own bound, and answers its id and its pin; `uploadKeptFile` is it over a
+  sealed file, unchanged to whoever calls it. A reference no reader would take is refused before a byte is sent.
 - vendor: the chain's client of Saltix `082caf56d` — it takes no removal of a committee list's members on the release
   keys' word past a quorum of the list's weight, and keeps that weight across its starts (what a client saved before
   is read as it was). The module alone changed: nothing a program calls did.
