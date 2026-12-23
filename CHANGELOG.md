@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- vendor: the chain's client of Saltix `082caf56d` — it takes no removal of a committee list's members on the release
+  keys' word past a quorum of the list's weight, and keeps that weight across its starts (what a client saved before
+  is read as it was). The module alone changed: nothing a program calls did.
 - vendor: the chain's client of Saltix `a61f00682` — `Turns` tells its host each change of how the client's newest
   header is held to be the chain's newest (the event `head_held`: by the clock, by so many pins, or by none that
   answered), and a read says how its own header was held (`held`).
