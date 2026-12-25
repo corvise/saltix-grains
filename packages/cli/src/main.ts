@@ -3,8 +3,9 @@
 import { existsSync, mkdirSync, writeFileSync, readFileSync, copyFileSync } from "node:fs";
 import { join, basename, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { siteAddress } from "@salarium/client";
 import {
-  AppKey, ChainRelayRefused, EXIT_CONFIG, appWritten, chainWords, handleProblem, isChatOnly, verifyManifest, grainGet, grainQuote, parseHandle, nodeCall, checkGrainProfile, profileText,
+  AppKey, ChainRelayRefused, EXIT_CONFIG, appWritten, chainModule, chainWords, handleProblem, isChatOnly, verifyManifest, grainGet, grainQuote, parseHandle, nodeCall, checkGrainProfile, profileText,
   saltHost, supportKind, type GrainCall, type Manifest,
 } from "@saltix/grain-server";
 import { MANIFEST_FILE, KEY_FILE, initNames, readManifest, readKey, newKey, lint, signedFor, publicKeyOf, ownerOf } from "./project.js";
@@ -43,7 +44,7 @@ import {
 import { type Fit, IconError, parseColour, runIcon } from "./icon.js";
 import { accessRun, appNameOf, configureRun, doctorRun, draftApp, faucetRun, fundRun, lintApp, publishRun, retireRun, showRun } from "./app-publish.js";
 import { ensureGitignore, gitignoreOk } from "./pair.js";
-import { SITE_PROFILE, lintSite, siteAgentsMd, siteAlone, siteFiles, siteReadme, underSalt } from "./site.js";
+import { SITE_PROFILE, lintSite, siteAgentsMd, siteAlone, siteFiles, siteReadme } from "./site.js";
 import { keepReached, reachFor, relayWords } from "./reach.js";
 
 const HELP = `grain — make, serve, check, sign, register and retire grains (Saltix 12-grains)
@@ -538,7 +539,7 @@ function iconRun(run: () => number, log: DevLog): number {
 
 /** What stops a project, and what it is warned of, with nothing of the network asked: what `grain lint` says of it and
  *  what `grain draft` is refused by; `site`: a site's host. */
-function projectProblems(manifestPath: string, keyPath: string): { errors: string[]; warnings: string[]; site: string | null } {
+async function projectProblems(manifestPath: string, keyPath: string): Promise<{ errors: string[]; warnings: string[]; site: string | null }> {
   const { manifest, signed } = readManifest(manifestPath);
   const owner = existsSync(keyPath) ? publicKeyOf(readKey(keyPath)) : undefined;
   const { errors, warnings } = lint(manifest, owner);
@@ -563,7 +564,7 @@ function projectProblems(manifestPath: string, keyPath: string): { errors: strin
     const publicDir = join(projectDir, "public");
     if (!siteAlone(projectDir)) warnings.push(...lintPages(publicDir));
     if (existsSync(publicDir)) {
-      const said = lintSite(manifest, publicDir, filesUnder(publicDir, false));
+      const said = lintSite(await chainModule(), manifest, publicDir, filesUnder(publicDir, false));
       errors.push(...said.errors);
       warnings.push(...said.warnings);
       site = said.host;
@@ -722,7 +723,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       return await new Promise<number>(() => {});
     }
     case "lint": {
-      const { errors, warnings, site } = projectProblems(manifestPath, keyPath);
+      const { errors, warnings, site } = await projectProblems(manifestPath, keyPath);
       // The network's own word on a project nothing above stops: its package made and checked by the chain's code, as
       // every node that keeps it checks one, and where the last publish from here left it.
       const app = errors.length === 0 ? await lintApp(manifestPath) : null;
@@ -738,7 +739,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
     }
     case "draft": {
       const out = text(flags, "out", join(dirname(resolve(manifestPath)), ".grain", "draft"));
-      const { errors } = projectProblems(manifestPath, keyPath);
+      const { errors } = await projectProblems(manifestPath, keyPath);
       const made = errors.length === 0 ? await draftApp(manifestPath, out) : null;
       if (made !== null && made.error !== null) errors.push(made.error);
       for (const e of errors) console.error(`error: ${e}`);
@@ -1231,7 +1232,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
     }
     case "connect-profile": {
       // A site of the network carries its profile in its bundle, and none is asked of the internet (67-sites §5).
-      const ofNetwork = typeof flags.get("origin") === "string" && underSalt(flags.get("origin") as string);
+      const ofNetwork = typeof flags.get("origin") === "string" && siteAddress(await chainModule(), flags.get("origin") as string) !== null;
       const out = text(flags, "out", ofNetwork ? `public/${SITE_PROFILE}` : SITE_PROFILE);
       const given = flags.get("revision");
       if (given !== undefined && (typeof given !== "string" || !/^[1-9][0-9]{0,9}$/.test(given) || Number(given) > 0xffff_ffff)) {

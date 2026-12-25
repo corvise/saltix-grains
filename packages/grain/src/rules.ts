@@ -639,28 +639,7 @@ export class DevFiles {
 /** The address of a file of the app's folder at the page's origin: `FILES_PATH` and each name percent-encoded. */
 export const filesUrl = (path: string): string => FILES_PATH + path.split("/").map(encodeURIComponent).join("/");
 
-// ── A sealed grain ───────────────────────────────────────────────────────────
-
-/** The Content-Security-Policy every file of a sealed grain carries, served at its virtual origin (`sealedOrigin` of
- *  `@saltix/grain-server`): its own origin, and its `connect` origins (https, and the same hosts over wss) for data. */
-export function sealedCsp(connect: readonly string[]): string {
-  const https = connect.join(" ");
-  const wss = connect.map((o) => "wss://" + o.replace(/^https:\/\//, "")).join(" ");
-  return [
-    "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:",
-    "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: ${https}`,
-    `media-src 'self' data: blob: ${https}`,
-    "font-src 'self' data:",
-    `connect-src 'self' ${https} ${wss}`,
-    "worker-src 'self' blob:",
-    "frame-src 'none'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'none'",
-  ].map((d) => d.trimEnd()).join("; ");
-}
+// ── A development wallet ─────────────────────────────────────────────────────
 
 /**
  * Where a development wallet opens a grain's first page, from its manifest loaded at `manifestUrl`: a hosted grain at its

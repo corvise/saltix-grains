@@ -55,7 +55,7 @@ test("grain dev serves the project's connect.json for the simulator's Connect sh
     const profile = { version: 1, subject: { grain: { slug: "dice" } }, texts: { en: { tagline: "Roll dice", about: "", highlights: [], privacy: "" } } };
     writeFileSync(join(dir, "connect.json"), JSON.stringify(profile));
     const served = await fetch(url);
-    assert.equal(served.headers.get("content-type"), "application/json");
+    assert.equal(served.headers.get("content-type"), "application/json; charset=utf-8");
     assert.deepEqual(await served.json(), profile);
   } finally {
     server.close();
@@ -116,22 +116,46 @@ test("grain dev keeps a development registry: the simulator's team and members, 
   }
 });
 
-test("a sealed grain's pages carry Saltix's Content-Security-Policy; a hosted grain's are the page's own", async () => {
-  const { sealedCsp } = await import("@saltix/grain/rules");
+test("a sealed grain's files are served with what Saltix serves them with; a hosted grain's page is its own", async () => {
+  // The reader's own vectors: an app that is no site, asking origins of its manifest's.
+  const served = goldenVectors("sites-v1.json").headers.find((h) => h.frame === null && h.connect.length > 0);
   const dir = scratch("grain-dev-csp-");
   mkdirSync(join(dir, "public"));
   writeFileSync(join(dir, "public", "index.html"), "<!doctype html><title>Dice</title>");
-  const sealedServer = await serve(dir, () => sealedOf(["https://api.dice.example"]), secret, 0, "127.0.0.1");
+  const sealedServer = await serve(dir, () => sealedOf(served.connect), secret, 0, "127.0.0.1");
   const hostedServer = await serve(dir, hosted, secret, 0, "127.0.0.1");
   try {
     const page = await fetch(`http://127.0.0.1:${sealedServer.address().port}/index.html`);
-    assert.equal(page.headers.get("content-security-policy"), sealedCsp(["https://api.dice.example"]));
-    assert.equal(page.headers.get("x-content-type-options"), "nosniff");
+    for (const [name, value] of Object.entries(served.headers)) {
+      // Two are Saltix's alone: here an edit shows at the next load, and a link out opens as in any browser.
+      const here = { "Cache-Control": "no-store", "Connection-Allowlist": null }[name];
+      assert.equal(page.headers.get(name), here === undefined ? value : here, name);
+    }
+    assert.equal(page.headers.get("content-type"), "text/html; charset=utf-8");
     const own = await fetch(`http://127.0.0.1:${hostedServer.address().port}/index.html`);
     assert.equal(own.headers.get("content-security-policy"), null);
   } finally {
     sealedServer.close();
     hostedServer.close();
+  }
+});
+
+test("a request that fails is that request's: grain dev goes on", async () => {
+  const dir = scratch("grain-dev-fails-");
+  mkdirSync(join(dir, "public"));
+  writeFileSync(join(dir, "public", "index.html"), "<!doctype html><title>Dice</title>");
+  // A manifest being edited: its list of origins not written yet.
+  let connect;
+  const server = await serve(dir, () => sealedOf(connect), secret, 0, "127.0.0.1");
+  const page = () => fetch(`http://127.0.0.1:${server.address().port}/index.html`);
+  try {
+    const failed = await page();
+    assert.equal(failed.status, 500);
+    assert.equal(typeof (await failed.json()).error, "string", "what went wrong is said");
+    connect = [];
+    assert.equal((await page()).status, 200);
+  } finally {
+    server.close();
   }
 });
 

@@ -1,14 +1,14 @@
 // A site of the network (Saltix 67-sites): an app whose bundle carries the mark `site.json`, opened as pages in Saltix's
-// browser at the name's address, `my_shop` at `my-shop.salt`. What `grain init --site` makes, how a path of a site is
-// answered — the reader's own rule, by which `grain dev` serves one and `grain lint` follows its links —, and what
-// `grain lint` says of one.
+// browser at the name's address, `my_shop` at `my-shop.salt`. What `grain init --site` makes, how `grain dev` answers a
+// path of one, and what `grain lint` says of one. What an address, a mark and a path are is the reader's to say — the
+// chain's client, by which Saltix opens sites (`chainModule`) —: no rule of it is written here.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Manifest, saltHost } from "@saltix/grain-server";
+import { type Module, type SiteMark, siteAddress, siteMark, sitePages } from "@salarium/client";
+import { type Manifest, appLink, saltHost } from "@saltix/grain-server";
 
-/** The file that marks a bundle as a site's, at its root, and its bound in bytes (67-sites §4). */
+/** The file that marks a bundle as a site's, at its root (67-sites §4). */
 export const SITE_MARK = "site.json";
-export const SITE_BYTES = 4096;
 /** The site's Connect profile, which a sign-in there shows (19-connect §11.3): the one name with a dot first that a
  *  bundle holds. */
 export const SITE_PROFILE = ".well-known/salarium-connect";
@@ -17,49 +17,36 @@ export const SITE_PROFILE = ".well-known/salarium-connect";
  *  in the wallet, the simulator — are none of its. A site with a `connect.json` is both. */
 export const siteAlone = (dir: string): boolean => existsSync(join(dir, "public", SITE_MARK)) && !existsSync(join(dir, "connect.json"));
 
-export interface SiteMark {
-  /** The page shown where an address names no file, or null: the browser's own words. */
-  missing: string | null;
+/** The site a project's `public/` holds: the files its bundle has, its first page and its mark. */
+export interface Site {
+  files: ReadonlySet<string>;
+  start: string;
+  mark: SiteMark;
 }
 
-/** The mark `bytes` are, of a bundle that holds `files`; null for what is not in its form (67-sites §4). */
-export function siteMark(bytes: Uint8Array, files: ReadonlySet<string>): SiteMark | null {
-  if (bytes.length > SITE_BYTES) return null;
-  let value: unknown;
-  try {
-    value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  } catch {
-    return null;
-  }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const { v, missing } = value as { v?: unknown; missing?: unknown };
-  if (v !== 1) return null;
-  if (missing === undefined) return { missing: null };
-  return typeof missing === "string" && files.has(missing) ? { missing } : null;
+/** The site `publicDir` holds, `m`'s, `names` its bundle's: null for a mark out of its form, and undefined for an app
+ *  that is no site, whose names are not asked. */
+export function siteIn(reader: Module, m: Manifest, publicDir: string, names: () => readonly string[]): Site | null | undefined {
+  const path = join(publicDir, SITE_MARK);
+  if (!("sealed" in m.entry) || !existsSync(path)) return undefined;
+  const files = names();
+  const mark = siteMark(reader, new Uint8Array(readFileSync(path)), files);
+  return mark && { files: new Set(files), start: m.entry.sealed.start, mark };
 }
 
 export interface Served {
   file: string;
   status: 200 | 404;
-  /** The path the address goes on to: a folder's, with the `/` its own links count from. */
-  settled?: string;
+  /** Where the address goes on to: a folder's page, whose own links count from its `/`. */
+  settled: string | null;
 }
 
-/** What `path` of a site — an address's, decoded, a `/` first — is answered with, of a bundle that holds `files`; null
- *  where it holds nothing for it and names no page to say so (67-sites §5). */
-export function servedAt(files: ReadonlySet<string>, start: string, mark: SiteMark, path: string): Served | null {
-  const name = path.replace(/^\//, "") || start;
-  const found = name.endsWith("/") ? [`${name}index.html`] : [name, `${name}.html`, `${name}/index.html`];
-  const file = found.find((f) => files.has(f));
-  if (file !== undefined) return file === `${name}/index.html` ? { file, status: 200, settled: `${path}/` } : { file, status: 200 };
-  return mark.missing === null ? null : { file: mark.missing, status: 404 };
-}
-
-/** The site `publicDir` holds, whose bundle's names are `files`: its mark, null for a mark out of its form, and
- *  undefined for an app that is no site. */
-export function siteIn(publicDir: string, files: ReadonlySet<string>): SiteMark | null | undefined {
-  const path = join(publicDir, SITE_MARK);
-  return existsSync(path) ? siteMark(new Uint8Array(readFileSync(path)), files) : undefined;
+/** What `path` of a site — an address's after its host, as it was asked — is answered with; null where the site holds
+ *  nothing for it and names no page to say so (67-sites §5). */
+export function servedAt(reader: Module, { files, start, mark }: Site, path: string): Served | null {
+  const page = sitePages(reader, path, start).find(({ file }) => files.has(file));
+  if (page !== undefined) return { ...page, status: 200 };
+  return mark.missing === null ? null : { file: mark.missing, status: 404, settled: null };
 }
 
 /** What an element of a page names: a link the reader follows, or something the page loads. */
@@ -69,7 +56,7 @@ const ATTRIBUTE = /(?:^|\s)(href|src|action|poster|data|rel)\s*=\s*(?:"([^"]*)"|
 const STYLED = /(@import\s+)(?:"([^"]*)"|'([^']*)')|(@import\s+)?url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]+))\s*\)/gi;
 const FONT = /\.(woff2?|ttf|otf)([?#]|$)/i;
 
-/** What a page does with an address it names, as its policy tells them apart (12-grains §8, `sealedCsp`): `link`, goes
+/** What a page does with an address it names, as its policy tells them apart (12-grains §8): `link`, goes
  *  there; `form`, sends to it; `frame`, shows it inside the page, which a site never does; `media`, a picture, sound or
  *  film, the site's own or of an origin in `entry.sealed.connect`; `own`, a script, a style or a font, its own alone. */
 type Use = "link" | "form" | "frame" | "media" | "own";
@@ -118,36 +105,26 @@ export interface SiteLint {
   host: string | null;
 }
 
-/** Whether `origin` is under `.salt`, where nobody has a server: nothing asks one, and no resolver is told of it (67-sites
- *  §2, W2). */
-export const underSalt = (origin: string): boolean => {
-  try {
-    return /(^|\.)salt\.?$/.test(new URL(origin).hostname);
-  } catch {
-    return false;
-  }
-};
-
 /**
  * What `grain lint` says of a site, `m`'s with its pages in `publicDir`: its mark's form, every link and file its pages
  * name that leads to nothing, and what its policy refuses — a file of another host its manifest does not name, a form
- * sent anywhere. Of an app that is no site, only a `connect` origin that is a site's address.
+ * sent anywhere. Of an app that is no site, only a `connect` origin that is a site's address: nobody has a server there
+ * (67-sites §2, W2).
  */
-export function lintSite(m: Manifest, publicDir: string, names: readonly string[]): SiteLint {
+export function lintSite(reader: Module, m: Manifest, publicDir: string, names: readonly string[]): SiteLint {
   if (!("sealed" in m.entry)) return { errors: [], warnings: [], host: null };
-  const errors = m.entry.sealed.connect.filter(underSalt)
+  const { connect } = m.entry.sealed;
+  const errors = connect.filter((o) => siteAddress(reader, o) !== null)
     .map((o) => `entry.sealed.connect: ${o} is a site's address, and a site is no server: nothing answers there, and Saltix asks nobody for it`);
-  const files = new Set(names);
-  const mark = siteIn(publicDir, files);
-  if (mark === undefined) return { errors, warnings: [], host: null };
+  const site = siteIn(reader, m, publicDir, () => names);
+  if (site === undefined) return { errors, warnings: [], host: null };
   const host = saltHost(m.slug);
-  if (mark === null) {
+  if (site === null) {
     return {
-      errors: [...errors, `public/${SITE_MARK}: not a site's mark: {"v": 1} or {"v": 1, "missing": "404.html"}, the page it names among public/'s files, at most ${SITE_BYTES} bytes`],
+      errors: [...errors, `public/${SITE_MARK}: not a site's mark: {"v": 1} or {"v": 1, "missing": "404.html"}, the page it names among public/'s files, at most 4096 bytes`],
       warnings: [], host,
     };
   }
-  const { start, connect } = m.entry.sealed;
   const warnings: string[] = [];
   for (const file of names.filter((f) => /\.(html?|css)$/i.test(f))) {
     // A page stands at its own address: its links count from there.
@@ -163,16 +140,14 @@ export function lintSite(m: Manifest, publicDir: string, names: readonly string[
         continue;
       }
       let to: URL;
-      let path: string;
       try {
         to = new URL(url, base);
-        path = decodeURIComponent(to.pathname);
       } catch {
         said.add(`public/${file}: ${url} is no address`);
         continue;
       }
       if (to.host === host) {
-        if (servedAt(files, start, mark, path)?.status !== 200) said.add(`public/${file}: ${url} leads to no file of public/`);
+        if (servedAt(reader, site, to.pathname)?.status !== 200) said.add(`public/${file}: ${url} leads to no file of public/`);
       } else if (use !== "link" && /^https?:$/.test(to.protocol) && !(use === "media" && connect.includes(to.origin))) {
         said.add(`public/${file}: ${url} is loaded from ${to.host}, and a site loads ${use === "own" ? "scripts, styles and fonts" : "pictures and media"} from its own files` +
           (use === "own" ? " alone: put it into public/" : `: put it into public/, or name ${to.origin} in entry.sealed.connect`));
@@ -252,8 +227,9 @@ export function siteFiles(names: { page: string; ru?: string }): [path: string, 
 export const siteAgentsMd = (slug: string, docs: string): string => `# AGENTS.md
 
 Rules for coding agents, and people, working on this site. It opens in Saltix's browser at **${saltHost(slug)}** — the
-address of the name \`${slug}\` on the network, each \`_\` written \`-\`. Its pages lie on the network's nodes: there is no
-domain, no server and no hosting to set up, and nobody to switch it off. The protocol: [sites](${docs}/sites.md).
+address of the name \`${slug}\` on the network, each \`_\` written \`-\` —, and in any other browser by the link that
+carries it, <${appLink(slug)}>, through Saltix's web version. Its pages lie on the network's nodes: there is no domain, no
+server and no hosting to set up, and nobody to switch it off. The protocol: [sites](${docs}/sites.md).
 
 ## What is here
 
@@ -284,7 +260,9 @@ domain, no server and no hosting to set up, and nobody to switch it off. The pro
 3. **A form is read by a script** and sent by \`fetch\` to such an origin; its \`action\` goes nowhere.
 4. **A link out of the site opens once the person has said yes to its whole address**, tapped or not. Nobody leaves by a
    script alone.
-5. **It knows nothing of who came.** \`localStorage\` works and stays on that phone. Signing in is Saltix Connect's.
+5. **It knows nothing of who came.** \`localStorage\` works and stays on that phone. Signing in is Saltix Connect's, and
+   works in Saltix alone: in another browser say so, with the link. There \`location\` is not the site's address: write
+   \`${saltHost(slug)}\` where you show it.
 6. There is no wallet's bridge (\`grain.js\`) here: that is a mini-app's, a project made without \`--site\`.
 7. It is read on phones first: check a 360 px width, light and dark.
 `;
@@ -292,7 +270,8 @@ domain, no server and no hosting to set up, and nobody to switch it off. The pro
 /** `README.md` of a site's project. */
 export const siteReadme = (slug: string): string => `# ${saltHost(slug)}
 
-A site of the Saltix network: open \`${saltHost(slug)}\` in Saltix. Its files are in \`public/\`.
+A site of the Saltix network: open \`${saltHost(slug)}\` in Saltix, or <${appLink(slug)}> in any browser. Its files are in
+\`public/\`.
 
 \`\`\`sh
 npm install                          # once: links the grain command

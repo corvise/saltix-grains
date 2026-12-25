@@ -1,6 +1,6 @@
-// A site of the network (Saltix 67-sites) as its author makes one: the address, the mark and the paths held to the
-// vectors every reader is held to, what `grain init --site` writes, what `grain lint` says of its links, and `grain dev`
-// answering as Saltix's browser does.
+// A site of the network (Saltix 67-sites) as its author makes one: the address and the paths held to the vectors every
+// reader is held to, what `grain init --site` writes, what `grain lint` says of its links, and `grain dev` answering as
+// Saltix's browser does. The rules themselves are the chain's client's, and its tests hold them.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -15,11 +15,12 @@ import { scratch } from "../../../scripts/scratch.mjs";
 import { makeBundle } from "../dist/bundle.js";
 import { serve } from "../dist/dev.js";
 import { connectJson } from "../dist/template.js";
-import { SITE_PROFILE, lintSite, servedAt, siteMark } from "../dist/site.js";
+import { SITE_PROFILE, lintSite, servedAt } from "../dist/site.js";
 
 const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 const grain = (args, cwd) => spawnSync("node", [main, ...args], { cwd, encoding: "utf8", timeout: HANG_MS });
 const vectors = goldenVectors("sites-v1.json");
+const reader = await server.chainModule();
 /** The link that carries an address to whoever is outside Saltix: one of the apps' own formats, which `appLink` writes. */
 const links = goldenVectors("address-links-v1.json");
 
@@ -79,22 +80,13 @@ test("a name's address is every reader's, and so is the link that carries it", (
   for (const of of [server, page]) assert.throws(() => of.appAddress("chess-bot"));
 });
 
-test("a mark is one only in its form", () => {
-  for (const { json, files, missing, refused } of vectors.marks) {
-    assert.deepEqual(siteMark(new TextEncoder().encode(json), new Set(files)), refused ? null : { missing }, json.slice(0, 60));
-  }
-  assert.equal(siteMark(Uint8Array.of(0x7b, 0xff, 0x7d), new Set()), null, "no UTF-8");
-});
-
 test("a path leads where every reader leads it", () => {
   const { files, start, missing } = vectors.site;
+  const site = { files: new Set(files), start, mark: { missing } };
   for (const { path, file, status, settled } of vectors.paths) {
-    const at = path.replace(/[?#].*$/, "");
-    const served = servedAt(new Set(files), start, { missing }, decodeURIComponent(at));
-    assert.deepEqual([served.file, served.status], [file, status], path);
-    assert.equal(served.settled, settled?.replace(/[?#].*$/, ""), path);
+    assert.deepEqual(servedAt(reader, site, path), { file, status, settled: settled ?? null }, path);
   }
-  assert.equal(servedAt(new Set(files), start, { missing: null }, "/nope"), null, "the reader's own words");
+  assert.equal(servedAt(reader, { ...site, mark: { missing: null } }, "/nope"), null, "the reader's own words");
 });
 
 test("grain init --site makes a site that lint passes, and says its address", () => {
@@ -105,7 +97,11 @@ test("grain init --site makes a site that lint passes, and says its address", ()
   const m = manifestOf(dir);
   assert.deepEqual([m.slug, m.permissions, m.entry.sealed.start, m.entry.sealed.connect], ["vanya_shop", 0, "index.html", []]);
   assert.match(readFileSync(join(dir, "public", "index.html"), "utf8"), /<html lang="en">[\s\S]*<h1>Vanya's shop<\/h1>/);
-  assert.match(readFileSync(join(dir, "AGENTS.md"), "utf8"), /vanya-shop\.salt/);
+  for (const file of ["AGENTS.md", "README.md"]) {
+    const text = readFileSync(join(dir, file), "utf8");
+    assert.ok(text.includes("`vanya-shop.salt`") || text.includes("**vanya-shop.salt**"), file);
+    assert.ok(text.includes("<https://saltix.io/open#vanya-shop.salt>"), `${file}: the link for whoever has no Saltix`);
+  }
   assert.match(readFileSync(join(dir, ".gitignore"), "utf8"), /^owner\.key$/m);
   const lint = grain(["lint"], dir);
   assert.equal(lint.status, 0, lint.stderr);
@@ -141,7 +137,7 @@ test("lint tells of what leads nowhere and what no reader loads, and of nothing 
     const m = manifestOf(dir);
     m.entry.sealed.connect = connect;
     const names = ["404.html", "about.html", "index.html", "shop/index.html", "site.json", "style.css"];
-    return lintSite(m, publicDir, names).warnings;
+    return lintSite(reader, m, publicDir, names).warnings;
   };
   const clean = `<a href="/about">a</a><a href="../about.html#x">b</a><a href="/shop">c</a><a href='https://vanya-shop.salt/'>d</a>
     <a href=https://web.example/>out</a><a href="mailto:a@b.example">m</a><a href="#top">t</a><img src="data:image/png;base64,AA">
@@ -151,6 +147,7 @@ test("lint tells of what leads nowhere and what no reader loads, and of nothing 
   for (const [page, what] of [
     ['<a href="about">x</a>', /shop\/index\.html: about leads to no file/],
     ['<a href="/missing">x</a>', /\/missing leads to no file/],
+    ['<a href="/%zz">x</a>', /\/%zz leads to no file/],
     ['<img alt="a > b" src="pic.png">', /pic\.png leads to no file/],
     ['<video poster="/p.jpg">', /\/p\.jpg leads to no file/],
     ['<style>p{background:url("/b.png")}</style>', /\/b\.png leads to no file/],
@@ -181,7 +178,7 @@ test("no site is a server: a connect origin under .salt stops a site and an app 
   const { dir, write } = made();
   const m = manifestOf(dir);
   m.entry.sealed.connect = ["https://api.example.com", "https://other.salt", "https://a.b.salt:8443", "https://salt.example"];
-  const { errors } = lintSite(m, join(dir, "public"), []);
+  const { errors } = lintSite(reader, m, join(dir, "public"), []);
   assert.deepEqual(errors.map((e) => /^entry\.sealed\.connect: (\S+) is a site's address/.exec(e)?.[1]).filter(Boolean), ["https://other.salt", "https://a.b.salt:8443"]);
   write("grain.json", JSON.stringify(m));
   const lint = grain(["lint"], dir);
@@ -232,16 +229,20 @@ test("grain dev answers a site's paths as Saltix's browser does", async () => {
   const server = await serve(dir, () => manifestOf(dir), new Uint8Array(32).fill(7), 0, "127.0.0.1");
   const at = (path) => fetch(`http://127.0.0.1:${server.address().port}${path}`, { redirect: "manual" });
   try {
-    for (const [path, status, has] of [["/", 200, /<h1>vanya_shop/], ["/about", 200, /<h1>About/], ["/about.html", 200, /<h1>About/], ["/shop/", 200, /the shop/], ["/gone", 404, /no such page/]]) {
+    for (const [path, status, has] of [["/", 200, /<h1>vanya_shop/], ["/about", 200, /<h1>About/], ["/about.html", 200, /<h1>About/], ["/shop/", 200, /the shop/], ["/gone", 404, /no such page/], ["/%zz", 404, /no such page/]]) {
       const answer = await at(path);
       assert.equal(answer.status, status, path);
       assert.match(await answer.text(), has, path);
     }
     const folder = await at("/shop?size=4");
     assert.deepEqual([folder.status, folder.headers.get("location")], [302, "/shop/?size=4"], "a folder goes on to its own address");
-    assert.match((await at("/")).headers.get("content-security-policy"), /^default-src 'self'; /);
+    const { headers } = await at("/");
+    assert.match(headers.get("content-security-policy"), /^default-src 'self'; .*; frame-ancestors 'none'$/, "a site is shown in nobody's frame");
+    assert.equal(headers.get("referrer-policy"), "no-referrer");
     write("public/site.json", "{");
     assert.equal((await at("/about")).status, 404, "with no mark in its form it is an app's bundle: a path is a file");
+    assert.equal((await at("/%zz")).status, 404, "a path nobody can read names nothing, and the server goes on");
+    assert.equal((await at("/about.html")).status, 200);
   } finally {
     server.close();
     server.closeAllConnections();

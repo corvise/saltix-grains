@@ -5,26 +5,23 @@
 // frames it, with the wallet's controls, on a phone, the Galaxy Z Fold's sizes and an iPhone-like screen, and the bridge
 // answered. A development registry stands in for the network's (`/api/dev`, for the simulator: the team, a private app's
 // members, so that sign-ins carry member proofs; `/api/dev/rpc`, a node's wallet interface for the app's own server), and
-// a sealed grain's pages carry the Content-Security-Policy Saltix serves them with. The person's cloud is played in memory
-// while it runs (`DevFiles`): the app's folder the simulator writes to, and its files at the reserved paths the page reads.
-// A site's paths (Saltix 67-sites) are answered as Saltix's browser answers them (`servedAt`).
+// a sealed grain's pages carry what Saltix serves them with, its Content-Security-Policy first. The person's cloud is
+// played in memory while it runs (`DevFiles`): the app's folder the simulator writes to, and its files at the reserved
+// paths the page reads.
+// What a file is served as and with, and what a site's paths are answered with (Saltix 67-sites), is said by the reader
+// Saltix opens apps and sites by: the chain's client (`chainModule`).
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFileSync, existsSync, statSync } from "node:fs";
-import { basename, join, normalize, extname, sep } from "node:path";
+import { basename, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type AppKey, type Manifest, ROLES, iconHash } from "@saltix/grain-server";
+import { siteHeaders, siteType } from "@salarium/client";
+import { type AppKey, type Manifest, ROLES, chainModule, iconHash } from "@saltix/grain-server";
 import { createDevRegistry } from "@saltix/grain-server/dev";
-import { DevFiles, FILE_PIECE_MAX, FILE_WRITE_HEAD, sealedCsp } from "@saltix/grain/rules";
+import { DevFiles, FILE_PIECE_MAX, FILE_WRITE_HEAD } from "@saltix/grain/rules";
 import { forOrigin, sign, originOf } from "./project.js";
 import { filesUnder, makeBundle, refusedInBundle, sealed } from "./bundle.js";
 import { ICON_FILES } from "./icon.js";
-import { SITE_MARK, type Served, servedAt, siteIn } from "./site.js";
-
-const TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml",
-  ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".wasm": "application/wasm",
-};
+import { type Served, servedAt, siteAlone, siteIn } from "./site.js";
 
 export const WELL_KNOWN = "/.well-known/saltix-grain";
 export const DEV_BUNDLE = "/_bundle.zip";
@@ -50,6 +47,15 @@ function fileIn(dir: string, path: string): string | null {
   const file = normalize(join(root, path.endsWith("/") ? path + "index.html" : path));
   if (refusedInBundle(basename(file)) !== null) return null;
   return file.startsWith(root + sep) && existsSync(file) && statSync(file).isFile() ? file : null;
+}
+
+/** A request's path as its escapes say it, without its query; empty where they are broken: it names nothing here. */
+function pathOf(url: string): string {
+  try {
+    return decodeURIComponent(url.split("?")[0]!);
+  } catch {
+    return "";
+  }
 }
 
 /** The simulator's view of the development registry. */
@@ -108,7 +114,8 @@ export interface ServeOptions {
 }
 
 /** The server; `manifest` is read again for every request, so edits show without a restart. */
-export function serve(root: string, manifest: () => Manifest, secret: Uint8Array, port: number, host = DEV_HOST, o: ServeOptions = {}): Promise<Server> {
+export async function serve(root: string, manifest: () => Manifest, secret: Uint8Array, port: number, host = DEV_HOST, o: ServeOptions = {}): Promise<Server> {
+  const reader = await chainModule();
   const publicDir = join(root, "public");
   // The bundle the last manifest named: what `/_bundle.zip` serves, so the two always agree.
   let bundle: Uint8Array | null = null;
@@ -151,18 +158,18 @@ export function serve(root: string, manifest: () => Manifest, secret: Uint8Array
   const server = createServer((req, res) => {
     answerFiles(files, req, res).then((done) => {
       if (!done) route(req, res);
-    }, (e: Error) => json(res, 400, { error: e.message }));
+    }, (e: Error) => json(res, 400, { error: e.message })).catch((e: Error) => {
+      // One request that fails — a file gone as it is read — is that request's, and the server goes on.
+      if (res.headersSent) res.destroy();
+      else json(res, 500, { error: e.message });
+    });
   });
-  /** What a site answers `path` with (null: nothing); undefined for an app that is no site. */
-  const sitePath = (path: string): Served | null | undefined => {
-    if (!existsSync(join(publicDir, SITE_MARK))) return undefined;
-    const names = new Set(filesUnder(publicDir, false));
-    const mark = siteIn(publicDir, names);
-    const entry = manifest().entry;
-    return mark && "sealed" in entry ? servedAt(names, entry.sealed.start, mark, path) : undefined;
+  const send = (res: ServerResponse, status: number, file: string, more: Record<string, string> = {}): void => {
+    res.writeHead(status, { "Content-Type": siteType(reader, file), "Cache-Control": "no-store", ...more }).end(readFileSync(file));
   };
   const route = (req: IncomingMessage, res: ServerResponse): void => {
-    const path = decodeURIComponent((req.url ?? "/").split("?")[0]!);
+    const url = req.url ?? "/";
+    const path = pathOf(url);
     if (path === DEV_API || path === `${DEV_API}/access` || path === `${DEV_API}/rpc`) {
       dev(req, res, path).catch((e: Error) => json(res, 400, { error: e.message }));
       return;
@@ -174,13 +181,13 @@ export function serve(root: string, manifest: () => Manifest, secret: Uint8Array
     if (path.startsWith(SIMULATOR)) {
       const file = fileIn(SIMULATOR_DIR, path.slice(SIMULATOR.length - 1));
       if (file === null) res.writeHead(404).end("not found");
-      else res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" }).end(readFileSync(file));
+      else send(res, 200, file);
       return;
     }
     if (path === DEV_CONNECT) {
       const file = join(root, "connect.json");
       if (!existsSync(file)) res.writeHead(404).end("no connect.json: every app ships a Connect profile (grain lint)");
-      else res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(readFileSync(file));
+      else send(res, 200, file);
       return;
     }
     if (path === DEV_ICON) {
@@ -192,7 +199,7 @@ export function serve(root: string, manifest: () => Manifest, secret: Uint8Array
         file = undefined;
       }
       if (file === undefined) res.writeHead(404).end("no icon file here is the one grain.json names: grain icon makes one");
-      else res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" }).end(readFileSync(file));
+      else send(res, 200, file);
       return;
     }
     if (path === DEV_BUNDLE) {
@@ -223,11 +230,18 @@ export function serve(root: string, manifest: () => Manifest, secret: Uint8Array
       }
       return;
     }
-    // A site's paths are its reader's (67-sites §5): the same here as in Saltix's browser.
-    const at = sitePath(path);
-    if (at?.settled !== undefined) {
-      const query = (req.url ?? "").indexOf("?");
-      res.writeHead(302, { location: at.settled.split("/").map(encodeURIComponent).join("/") + (query < 0 ? "" : req.url!.slice(query)) }).end();
+    let m: Manifest | null = null;
+    try {
+      m = manifest();
+    } catch {
+      /* a manifest being edited: a file is served as it is */
+    }
+    // A site's paths are its reader's (67-sites §5): the same here as in Saltix's browser. Undefined for an app that is
+    // no site, whose path is a file's.
+    const site = m && siteIn(reader, m, publicDir, () => filesUnder(publicDir, false));
+    const at: Served | null | undefined = site ? servedAt(reader, site, url) : undefined;
+    if (at?.settled) {
+      res.writeHead(302, { location: at.settled }).end();
       return;
     }
     const file = fileIn(publicDir, at === undefined ? path : at === null ? "" : `/${at.file}`);
@@ -235,20 +249,15 @@ export function serve(root: string, manifest: () => Manifest, secret: Uint8Array
       res.writeHead(404).end("not found");
       return;
     }
-    // A sealed grain's files carry the policy Saltix serves them with: what it refuses, the browser refuses here first.
-    let entry: Manifest["entry"] | null = null;
-    try {
-      entry = manifest().entry;
-    } catch {
-      /* a manifest being edited: served as it is */
-    }
-    const policy = entry && "sealed" in entry
-      // The policy alone, not the engine's list Saltix sends beside it (12-grains §8, `Connection-Allowlist`): of what a page
-      // asks it stops nothing more, and here it would stop a link out too, which Saltix is asked of before the list is.
-      ? { "content-security-policy": sealedCsp(entry.sealed.connect), "x-content-type-options": "nosniff" }
-      : {};
-    res.writeHead(at?.status ?? 200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store", ...policy });
-    res.end(readFileSync(file));
+    send(res, at?.status ?? 200, file, m && "sealed" in m.entry ? sealedHeaders(m.entry.sealed.connect) : {});
+  };
+  /** What a sealed grain's files carry as Saltix serves them: what it refuses, the browser refuses here first. Two of the
+   *  headers are not for here: an edit shows at the next load, and the engine's list beside the policy (12-grains §8,
+   *  `Connection-Allowlist`) stops nothing more of what a page asks, and here a link out too, of which Saltix asks the
+   *  person before the list is. A site that is an app besides is shown by the simulator, in its frame. */
+  const sealedHeaders = (connect: readonly string[]): Record<string, string> => {
+    const { "Connection-Allowlist": _list, "Cache-Control": _kept, ...headers } = siteHeaders(reader, connect, siteAlone(root) ? "none" : null);
+    return headers;
   };
   const secretOf = () => secret;
   return new Promise((resolve, reject) => {

@@ -94,7 +94,9 @@ npx grain publish --key owner.key    # the first time; every next version: npx g
 - **`npx grain dev` is a server**: it serves the site at http://localhost:8090, by the browser's own rules, until Ctrl-C,
   and never returns. A coding agent runs it in the background (and stops it after), or not at all: what a site gets wrong
   is `npx grain lint`'s to say, which exits. Look at the pages on a 360 px width, light and dark; `--check` is an app's.
-- It opens in Saltix for Android 0.4.90 and later, and in no ordinary browser: say so to the person.
+- It opens in Saltix for Android 0.4.90 and later, and in any other browser by its link alone, through Saltix's web
+  version, where nobody signs in and no wallet answers ([sites §9](docs/protocol/sites.md#9-in-any-browser)): say so to
+  the person, and give them the link for a card or a post.
 
 ## Start here: Saltix's brief, or the pairing command
 
@@ -587,7 +589,8 @@ The SDK reads the switch (`grainGet(…).donations`, `grain_get`'s `donations`) 
   (`appAddress(slug)`, the page's and the server's alike; a name's `_` is written `-` there), and Saltix opens it from
   its browser's field, its Apps section and a chat. Where no Saltix may be — a page of the internet, a post, a letter —
   give the link that carries the address, `https://saltix.io/open#my-shop.salt` (`appLink(slug)`): the app where Saltix
-  is, and where it is not a page that shows the address and says where Saltix is had. Never write an app as `@my_shop`,
+  is, and where it is not a page that shows the address, leads to Saltix's web version — a site whole, of an app what it
+  is — and says where Saltix is had. Never write an app as `@my_shop`,
   in a page, a card, a message or a README: it says an account. A `salt:grain/…` link is what one program hands another
   (`slugLink`, a chat's link, an invitation), never text for a person; the SDK's own words say an app by `appWritten(slug)`
   and keep `@name` for whose a name is. Rule 13 of every project's `AGENTS.md`. What is typed is read more widely than

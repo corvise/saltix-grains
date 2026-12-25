@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   BRIDGE_METHODS, BRIDGE_MESSAGE_MAX, BridgeLimiter, DEFAULT_BRIDGE_RATE, BRIDGE_RATES, USER_ACTIVATION_MS, STORAGE_MAX_GRAIN_BYTES,
-  STORAGE_MAX_KEY_BYTES, STORAGE_MAX_VALUE_BYTES, bridgeAnswer, bridgeEvent, devPageUrl, manageRule, permissionRule, sealedCsp, storageRule,
+  STORAGE_MAX_KEY_BYTES, STORAGE_MAX_VALUE_BYTES, bridgeAnswer, bridgeEvent, devPageUrl, manageRule, permissionRule, storageRule,
   tapRule, RULES_BRIDGE, FILE_MAX_BYTES, FILES_UNASKED, FILE_ALLOWANCES, FILE_PIECE_MAX, FILE_WRITE_HEAD, FILES_PATH, CLOUD_PATH, NOTHING_AT_PATH,
   STORAGE_FULL, fileNameRefusal, filePath, filePutRule, fileMoveRule, readWritePiece, writePieceRule, filesUrl, AppFolder, DevFiles, byteRange,
   FILES_PAGE, FILE_WRITE_IDLE_MS, DEV_FILES, DEV_PIECE, DEV_PICKED, DEV_PLACE, filePathRefusal, nameCharRefused,
@@ -91,14 +91,6 @@ test("storage takes keys of 1 to 128 bytes without U+0000, values of at most 60 
   const full = new Map(Array.from({ length: 17 }, (_, i) => [`k${i}`, "v".repeat(STORAGE_MAX_VALUE_BYTES)]));
   assert.deepEqual(storageRule("set", { key: "more", value: "v".repeat(10_000) }, full), { refuse: 4100, message: "the grain's storage holds at most 1 MiB" });
   assert.equal(storageRule("set", { key: "k0", value: "short" }, full), null, "a smaller value under a key it holds");
-});
-
-test("a sealed grain's Content-Security-Policy, as Saltix serves it", () => {
-  const csp = sealedCsp(["https://api.chess.example"]);
-  assert.match(csp, /^default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:;/);
-  assert.match(csp, /connect-src 'self' https:\/\/api\.chess\.example wss:\/\/api\.chess\.example;/);
-  assert.match(csp, /frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'$/);
-  assert.equal(sealedCsp([]).includes("connect-src 'self';"), true);
 });
 
 test("a development wallet opens a sealed grain's start page from the bundle's root, never beside the manifest", () => {

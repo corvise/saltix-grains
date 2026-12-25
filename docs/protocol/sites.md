@@ -1,6 +1,6 @@
 # Sites on the network: `my-shop.salt`
 
-> Reflects Saltix 67-sites (draft 6) as of corvise/saltix `2c1592bd` (2026-12-24), an app's package and keeping as
+> Reflects Saltix 67-sites (draft 10) as of corvise/saltix `680b3178` (2026-12-25), an app's package and keeping as
 > [Apps on the nodes](apps.md) gives them, and the container's policy of [12-grains §8](grains.md). Section numbers are
 > 67-sites' own; what concerns wallets alone is left out, so the numbers have gaps.
 
@@ -13,8 +13,8 @@ no certificate to renew, and nobody can switch it off or point its address elsew
 What holds, whatever a site or a page does:
 
 - **An address under `.salt` never leaves the phone.** It is no zone of the internet's: Saltix answers every request for
-  one itself, and no resolver, search or other browser is given one. An ordinary browser does not open a site: where no
-  Saltix may be, an address goes by the link that carries it (§3.1).
+  one itself, and no resolver, search or other browser is given one. An ordinary browser does not know such an address:
+  where no Saltix may be, it goes by the link that carries it (§3.1), and the web version of Saltix shows the site (§9).
 - **A site learns nothing of who opened it**, and a page of the internet cannot ask which sites a phone holds.
 - **A site's page reaches only the origins its manifest names**, which people can see beside its address.
 - **Nothing of a page leaves its site by an address** before the person was shown the whole of it and said yes.
@@ -70,8 +70,9 @@ the first `page`; the other two are that page as a browser names it once its vis
   an app's page and from the browser's menu —, and the address itself where one is copied. An app does the same: the
   link where its words leave Saltix — a page of the internet, a post, a letter —, with the address as the link's text.
 - **The address reaches no server.** A browser sends nothing that stands after a `#`. The page is one document and one
-  script: it shows the address as text, hands it to Saltix on the same phone — `handed`, offered to Saltix alone — or
-  says where Saltix is had, and leads nowhere else. It asks for nothing more, sends nothing and keeps nothing.
+  script: it shows the address as text, hands it to Saltix on the same phone — `handed`, offered to Saltix alone — or to
+  Saltix's web version in that browser (§9), or says where Saltix is had, and leads nowhere else. It asks for nothing
+  more, sends nothing and keeps nothing.
 - **Inside Saltix the link is the address it carries**, wherever a person types, pastes, scans or taps one, and the page
   is never loaded for it. What opens is what the address typed opens (§3).
 - **It is read to the letter**, by the page and by Saltix alike. A capital in the name, a `_`, a scheme, a dot after the
@@ -155,6 +156,24 @@ npx grain publish --key owner.key    # the name bought, the bytes brought to the
 there is no bridge to play. `grain lint` reads the pages as they are written: a link a script makes is not seen.
 `grain publish` ends with the address people open the site at, and the link that carries it (§3.1).
 
-The vectors every reader is held to ([Golden vectors](../../vectors/README.md)): `sites-v1.json` — the names with
-their hosts, the mark, the paths —, and `address-links-v1.json` — the link of §3.1 with what it carries and what it
-does not.
+What an address, a mark and a path are, and what a file is served as and with, both commands ask of the chain's client,
+by which Saltix opens sites on a phone and in a browser: there is no second reading of them to differ from. The vectors
+that reader is held to ([Golden vectors](../../vectors/README.md)): `sites-v1.json` — the names with their hosts, the
+mark, the paths, the policy, the files' types —, and `address-links-v1.json` — the link of §3.1 with what it carries
+and what it does not.
+
+## 9. In any browser
+
+`https://web.saltix.io/apps/#my-shop.salt/shop` shows the site whole to whoever has a browser and no Saltix: its pages,
+scripts, links and storage, by the paths and the policy of §5. The page proves the bundle as Saltix does and shows it
+in a frame at an origin of the site's own under `saltix.me`, a word of that browser's which names no site. What an
+author meets there and not in Saltix:
+
+- **`location` is that origin's**, never `my-shop.salt`: link from the root (`/shop`), and write the site's address
+  where one is shown or shared, never `location.href`.
+- **Nobody signs in, and no wallet answers.** Say so on the page that needs it, with the link that opens the site in
+  Saltix (§3.1).
+- **`Origin` of a request to your server is that origin**, another in every browser: answer data that is anyone's with
+  `access-control-allow-origin: *`, and tell nobody apart by it.
+- **What a page stores may be let go sooner**: some browsers drop it after days without a visit.
+- **A cookie ends with the visit.** Keep what should stay in `localStorage` or IndexedDB.

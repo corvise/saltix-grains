@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- cli, grain: **a site is read by the reader Saltix opens it by** (Saltix 67-sites §3 to §5; docs/decisions.md,
+  2026-12-25, *One reader of the network's sites*). `grain dev` and `grain lint` ask the chain's client what an address
+  under `.salt`, a site's mark and a path are, and `grain dev` what every file of a sealed app is served as and with.
+  The command had rules of its own, and they had parted from the reader's: fonts, sounds, films, `.webmanifest`, `.txt`
+  and more were served with no type, which a browser told not to guess does not play or show; a site's pages lacked the
+  words that keep them out of other pages' frames and their address from what they ask; and a path with a broken escape
+  (`/%zz`) stopped `grain dev`, where a site answers it with its own page for what is missing — any app's `grain dev`
+  answers it 404 now. A link with such an escape is told by `grain lint` as one that leads to no file. **Removed** from
+  `@saltix/grain/rules`: `sealedCsp` — what a sealed app's files are served with is `siteHeaders(module, connect,
+  null)` of `@salarium/client`. The protocol page of sites says what an author meets when the web version of Saltix
+  shows a site in any browser (67-sites §9), and a new site's `AGENTS.md` and README give its link beside its address.
 - vendor: the chain's client of Saltix `e2a2e7444` — it reads the network's sites: an address under `.salt`, the mark
   that makes an app a site, what a path of one is answered with, and what a file is served with and as (`siteAddress`,
   `siteUnder`, `siteMark`, `sitePages`, `siteTable`, `siteHeaders`, `siteType`, and `bundleEntries` to unpack a bundle
