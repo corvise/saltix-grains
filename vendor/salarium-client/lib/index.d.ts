@@ -15,7 +15,7 @@
  */
 export { Chain } from "./chain.js";
 export type { AppOptions, ChainOptions, PastOptions, WaitOptions } from "./chain.js";
-export { ARCHIVE_PIECE, Light, addressOf, clockDay, dataBegin, dataHead, dataEnvelope, dataEnvelopeOpen, dataEnvelopeTold, dataHandover, dataHandovers, dataLink, dataKeys, dataNext, dataWords, filePiece, filePinMessage, filePinSigned, fileRoot, hexOf, keyOf, ownOf, packageOf, pairCode, pairJoin, pairJudge, pairOpen, pairScan, pairSecret, pairWord, readAddress, readPackage, tokenOf, wayBackOpen, wayBackSeal, wayBackSign, wayBackSigner, wayBackTold, } from "./light.js";
+export { ARCHIVE_PIECE, Light, addressOf, bundleEntries, clockDay, dataBegin, dataHead, dataEnvelope, dataEnvelopeOpen, dataEnvelopeTold, dataHandover, dataHandovers, dataLink, dataKeys, dataNext, dataWords, filePiece, filePinMessage, filePinSigned, fileRoot, hexOf, keyOf, ownOf, packageOf, pairCode, pairJoin, pairJudge, pairOpen, pairScan, pairSecret, pairWord, readAddress, readPackage, siteAddress, siteHeaders, siteMark, sitePages, siteTable, siteType, siteUnder, tokenOf, wayBackOpen, wayBackSeal, wayBackSign, wayBackSigner, wayBackTold, } from "./light.js";
 export { Refused, load, wasmUrl } from "./module.js";
 export type { Answer, Module } from "./module.js";
 export { Node, NodeError, REQUEST_MS } from "./node.js";

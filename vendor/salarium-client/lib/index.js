@@ -14,7 +14,7 @@
  * ```
  */
 export { Chain } from "./chain.js";
-export { ARCHIVE_PIECE, Light, addressOf, clockDay, dataBegin, dataHead, dataEnvelope, dataEnvelopeOpen, dataEnvelopeTold, dataHandover, dataHandovers, dataLink, dataKeys, dataNext, dataWords, filePiece, filePinMessage, filePinSigned, fileRoot, hexOf, keyOf, ownOf, packageOf, pairCode, pairJoin, pairJudge, pairOpen, pairScan, pairSecret, pairWord, readAddress, readPackage, tokenOf, wayBackOpen, wayBackSeal, wayBackSign, wayBackSigner, wayBackTold, } from "./light.js";
+export { ARCHIVE_PIECE, Light, addressOf, bundleEntries, clockDay, dataBegin, dataHead, dataEnvelope, dataEnvelopeOpen, dataEnvelopeTold, dataHandover, dataHandovers, dataLink, dataKeys, dataNext, dataWords, filePiece, filePinMessage, filePinSigned, fileRoot, hexOf, keyOf, ownOf, packageOf, pairCode, pairJoin, pairJudge, pairOpen, pairScan, pairSecret, pairWord, readAddress, readPackage, siteAddress, siteHeaders, siteMark, sitePages, siteTable, siteType, siteUnder, tokenOf, wayBackOpen, wayBackSeal, wayBackSign, wayBackSigner, wayBackTold, } from "./light.js";
 export { Refused, load, wasmUrl } from "./module.js";
 export { Node, NodeError, REQUEST_MS } from "./node.js";
 export { ANSWER_MAX, Relay, base64, fromBase64 } from "./relay.js";

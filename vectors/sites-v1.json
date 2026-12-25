@@ -1,5 +1,5 @@
 {
- "description": "The network's sites (specs/67-sites.md): an address under .salt as a reader takes it and the hosts, as an engine names them, that are under it (section 3), a site's mark (section 4), and what a site's path leads to (section 5).",
+ "description": "The network's sites (specs/67-sites.md): an address under .salt as a reader takes it and the hosts, as an engine names them, that are under it (section 3), a site's mark (section 4), what a site's path leads to, what each file of a sealed app is served with (12-grains section 8) and the type it is served as (section 5).",
  "hosts": [
   {
    "name": "vanya",
@@ -563,6 +563,319 @@
    "path": "//index.html",
    "file": "404.html",
    "status": 404
+  }
+ ],
+ "headers": [
+  {
+   "case": "an app that is no site, asking nobody",
+   "connect": [],
+   "frame": null,
+   "headers": {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'",
+    "Connection-Allowlist": "(response-origin);redirects=allow",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache",
+    "X-DNS-Prefetch-Control": "off"
+   }
+  },
+  {
+   "case": "a site in a view of its own",
+   "connect": [],
+   "frame": "none",
+   "headers": {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
+    "Connection-Allowlist": "(response-origin);redirects=allow",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache",
+    "X-DNS-Prefetch-Control": "off",
+    "Referrer-Policy": "no-referrer"
+   }
+  },
+  {
+   "case": "a site shown by one page: a worker is of its own scripts alone, each folder and each script of its root",
+   "connect": [],
+   "frame": {
+    "by": "https://wallet.example",
+    "at": "https://a2b3.sites.example",
+    "files": [
+     "index.html",
+     "assets/app.js",
+     "assets/deep/one.mjs",
+     "my files/two.js",
+     "style/site.css",
+     "data.json",
+     "worker.js",
+     "old.JS"
+    ]
+   },
+   "headers": {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src blob: https://a2b3.sites.example/assets/ https://a2b3.sites.example/my%20files/ https://a2b3.sites.example/worker.js https://a2b3.sites.example/old.JS; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors https://wallet.example",
+    "Connection-Allowlist": "(response-origin);redirects=allow",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache",
+    "X-DNS-Prefetch-Control": "off",
+    "Referrer-Policy": "no-referrer"
+   }
+  },
+  {
+   "case": "a site shown by one page, with no script of its own",
+   "connect": [],
+   "frame": {
+    "by": "https://wallet.example",
+    "at": "https://a2b3.sites.example",
+    "files": [
+     "index.html"
+    ]
+   },
+   "headers": {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors https://wallet.example",
+    "Connection-Allowlist": "(response-origin);redirects=allow",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache",
+    "X-DNS-Prefetch-Control": "off",
+    "Referrer-Policy": "no-referrer"
+   }
+  },
+  {
+   "case": "a name no bundle holds is no place of a worker's",
+   "connect": [],
+   "frame": {
+    "by": "https://wallet.example",
+    "at": "https://a2b3.sites.example",
+    "files": [
+     "!/worker.js",
+     "a;b.js",
+     "../up.js",
+     "/worker.js",
+     "one.js"
+    ]
+   },
+   "headers": {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src blob: https://a2b3.sites.example/one.js; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors https://wallet.example",
+    "Connection-Allowlist": "(response-origin);redirects=allow",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache",
+    "X-DNS-Prefetch-Control": "off",
+    "Referrer-Policy": "no-referrer"
+   }
+  },
+  {
+   "case": "two servers, each over a socket too",
+   "connect": [
+    "https://api.example",
+    "https://files.example:8443"
+   ],
+   "frame": "none",
+   "headers": {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://api.example https://files.example:8443; media-src 'self' data: blob: https://api.example https://files.example:8443; font-src 'self' data:; connect-src 'self' https://api.example https://files.example:8443 wss://api.example wss://files.example:8443; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
+    "Connection-Allowlist": "(response-origin \"https://api.example/*\" \"https://files.example:8443/*\");redirects=allow",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache",
+    "X-DNS-Prefetch-Control": "off",
+    "Referrer-Policy": "no-referrer"
+   }
+  },
+  {
+   "case": "a server named twice is one",
+   "connect": [
+    "https://api.example",
+    "https://api.example"
+   ],
+   "frame": null,
+   "headers": {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://api.example; media-src 'self' data: blob: https://api.example; font-src 'self' data:; connect-src 'self' https://api.example wss://api.example; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'",
+    "Connection-Allowlist": "(response-origin \"https://api.example/*\");redirects=allow",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache",
+    "X-DNS-Prefetch-Control": "off"
+   }
+  },
+  {
+   "case": "a host under .salt is nobody's server",
+   "connect": [
+    "https://vanya.salt",
+    "https://api.example",
+    "https://shop.vanya.salt"
+   ],
+   "frame": "none",
+   "headers": {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://api.example; media-src 'self' data: blob: https://api.example; font-src 'self' data:; connect-src 'self' https://api.example wss://api.example; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
+    "Connection-Allowlist": "(response-origin \"https://api.example/*\");redirects=allow",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache",
+    "X-DNS-Prefetch-Control": "off",
+    "Referrer-Policy": "no-referrer"
+   }
+  },
+  {
+   "case": "what is no origin adds nothing to the policy",
+   "connect": [
+    "https://a.example; script-src *",
+    "https://a.example/x",
+    "http://a.example",
+    "https://A.example",
+    "*",
+    ""
+   ],
+   "frame": "none",
+   "headers": {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
+    "Connection-Allowlist": "(response-origin);redirects=allow",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache",
+    "X-DNS-Prefetch-Control": "off",
+    "Referrer-Policy": "no-referrer"
+   }
+  },
+  {
+   "case": "a word that is no origin lets nobody show the site",
+   "connect": [],
+   "frame": {
+    "by": "*",
+    "at": "*",
+    "files": [
+     "index.html",
+     "worker.js"
+    ]
+   },
+   "headers": {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
+    "Connection-Allowlist": "(response-origin);redirects=allow",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache",
+    "X-DNS-Prefetch-Control": "off",
+    "Referrer-Policy": "no-referrer"
+   }
+  }
+ ],
+ "types": [
+  {
+   "file": "index.html",
+   "type": "text/html; charset=utf-8"
+  },
+  {
+   "file": "old.HTM",
+   "type": "text/html; charset=utf-8"
+  },
+  {
+   "file": "app.webmanifest",
+   "type": "application/manifest+json; charset=utf-8"
+  },
+  {
+   "file": "app.js",
+   "type": "text/javascript; charset=utf-8"
+  },
+  {
+   "file": "lib.min.mjs",
+   "type": "text/javascript; charset=utf-8"
+  },
+  {
+   "file": "a/style.css",
+   "type": "text/css; charset=utf-8"
+  },
+  {
+   "file": "data.json",
+   "type": "application/json; charset=utf-8"
+  },
+  {
+   "file": "app.js.map",
+   "type": "application/json; charset=utf-8"
+  },
+  {
+   "file": "robots.txt",
+   "type": "text/plain; charset=utf-8"
+  },
+  {
+   "file": "logo.svg",
+   "type": "image/svg+xml; charset=utf-8"
+  },
+  {
+   "file": "feed.xml",
+   "type": "application/xml"
+  },
+  {
+   "file": "a.png",
+   "type": "image/png"
+  },
+  {
+   "file": "a.jpg",
+   "type": "image/jpeg"
+  },
+  {
+   "file": "a.jpeg",
+   "type": "image/jpeg"
+  },
+  {
+   "file": "a.gif",
+   "type": "image/gif"
+  },
+  {
+   "file": "a.webp",
+   "type": "image/webp"
+  },
+  {
+   "file": "favicon.ico",
+   "type": "image/x-icon"
+  },
+  {
+   "file": "app.wasm",
+   "type": "application/wasm"
+  },
+  {
+   "file": "a.pdf",
+   "type": "application/pdf"
+  },
+  {
+   "file": "a.woff",
+   "type": "font/woff"
+  },
+  {
+   "file": "a.woff2",
+   "type": "font/woff2"
+  },
+  {
+   "file": "a.ttf",
+   "type": "font/ttf"
+  },
+  {
+   "file": "a.otf",
+   "type": "font/otf"
+  },
+  {
+   "file": "a.mp3",
+   "type": "audio/mpeg"
+  },
+  {
+   "file": "a.ogg",
+   "type": "audio/ogg"
+  },
+  {
+   "file": "a.wav",
+   "type": "audio/wav"
+  },
+  {
+   "file": "a.mp4",
+   "type": "video/mp4"
+  },
+  {
+   "file": "a.webm",
+   "type": "video/webm"
+  },
+  {
+   "file": "shop",
+   "type": "application/octet-stream"
+  },
+  {
+   "file": "a.exe",
+   "type": "application/octet-stream"
+  },
+  {
+   "file": "html",
+   "type": "application/octet-stream"
+  },
+  {
+   "file": ".well-known/salarium-connect",
+   "type": "application/octet-stream"
   }
  ]
 }

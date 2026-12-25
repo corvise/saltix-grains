@@ -2783,6 +2783,62 @@ export interface PairOwn {
     secret: Hex;
     chip?: Hex;
 }
+/** An address under `.salt` (specs/67-sites.md §3), and what stands there or why nothing can. */
+export type SiteAddress = {
+    host: string;
+    /** The address as a browser's pages have it. */
+    url: string;
+    /** The address as people are shown it: `vanya.salt/shop`. */
+    written: string;
+} & ({
+    name: string;
+    /** What follows the host as it was written: a path, a query, a fragment, or nothing. */
+    tail: string;
+    /** Of an address under a name, `label.name.salt`: the name's zone says where it leads, and no page runs at it. */
+    label?: string;
+    why?: undefined;
+}
+/** Nobody's address: two labels before a name, a label that is no name, or a port, a user or a password in it. */
+ | {
+    why: "zone" | "name" | "authority";
+    name?: undefined;
+});
+/** The mark that makes a bundle a site's (§4): the page for an address that names no file, or null for its reader's
+ * own words. */
+export interface SiteMark {
+    missing: string | null;
+}
+/** A file a site's path may be answered with (§5), and where the address goes on to with it: a folder's page, whose
+ * links count from its `/`. */
+export interface SitePage {
+    file: string;
+    settled: string | null;
+}
+/** What a path of a site is answered with (§5), said ahead of the asking; `folder` where the address goes on to the path
+ * with a `/` after it, before its query. */
+export interface SiteAnswer {
+    file: string;
+    folder: boolean;
+}
+/** Who may show a sealed app's pages in a frame of theirs (specs/67-sites.md §5, §9): null of an app that is no site;
+ * `"none"`, nobody, of a site in a view of its own; or the page of the origin `by`, which shows the site at the origin
+ * `at` of its own, where a worker answers the bundle's `files`. */
+export type SiteFrame = null | "none" | {
+    by: string;
+    at: string;
+    files: readonly string[];
+};
+/** An entry of a bundle's directory (specs/12-grains.md §8): how its bytes are kept — 0 as they are, 8 deflated —, what
+ * they come to with their CRC-32, and where in the bundle they begin. */
+export interface BundleEntry {
+    name: string;
+    folder: boolean;
+    method: 0 | 8;
+    crc: number;
+    packed: number;
+    unpacked: number;
+    at: number;
+}
 /** The phone's code to show, and the one-time key's seed it keeps for the pairing's life alone. */
 export interface PairCoded {
     code: string;

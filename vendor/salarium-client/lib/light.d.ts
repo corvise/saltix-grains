@@ -7,7 +7,7 @@
  * `Chain` carries a task's.
  */
 import type { Module } from "./module.js";
-import type { AddressForms, By, Call, CallData, ComputerAnswerRead, ComputerCode, DataBeginForm, DataHandover, DataHead, DataBegun, DataChange, DataKeys, DataNext, DataPhrase, DataRing, DataSecret, DataSigned, DataWords, DataWordsForm, DeviceKey, FilePinAsked, FilePinForm, FilePinMade, DocumentForm, Envelope, Fields, FoundRelay, Hex, Judge, KeyForm, LightStatus, Made, ManifestView, MemberProofRead, NameMarks, NamesFree, OwnAccounts, Package, PackageBytes, PackageForm, PairCoded, PairMemberForm, PairOwn, PairPhoneForm, PairRefused, PairSlot, PublishOfferForm, PublishCard, PublishOfferMade, PublishOffered, PublishRecord, Step, WayBackThing, Task, ToSign, ZonePut, ZoneRecordForm } from "./types.js";
+import type { AddressForms, By, Call, CallData, ComputerAnswerRead, ComputerCode, DataBeginForm, BundleEntry, DataHandover, DataHead, DataBegun, DataChange, DataKeys, DataNext, DataPhrase, DataRing, DataSecret, DataSigned, DataWords, DataWordsForm, DeviceKey, FilePinAsked, FilePinForm, FilePinMade, DocumentForm, Envelope, Fields, FoundRelay, Hex, Judge, KeyForm, LightStatus, Made, ManifestView, MemberProofRead, NameMarks, NamesFree, OwnAccounts, Package, PackageBytes, PackageForm, PairCoded, PairMemberForm, PairOwn, PairPhoneForm, PairRefused, PairSlot, PublishOfferForm, PublishCard, PublishOfferMade, PublishOffered, PublishRecord, SiteAddress, SiteMark, SiteAnswer, SiteFrame, SitePage, Step, WayBackThing, Task, ToSign, ZonePut, ZoneRecordForm } from "./types.js";
 /** `0x` and the hex of `bytes`. */
 export declare function hexOf(bytes: Uint8Array): Hex;
 /** The account of an Ed25519 key `key`, in both written forms of the network of `prefix` (`salt`, `tsalt`, `dsalt`). */
@@ -229,6 +229,28 @@ export declare function wayBackOpen(module: Module, form: {
 } | {
     refused: string;
 };
+/** What `text` — an address as a person wrote it, or a page's own — names under `.salt` (specs/67-sites.md §3); null
+ * for anything of the internet's. The one reading of an address: no host has a rule of its own for one. */
+export declare function siteAddress(module: Module, text: string): SiteAddress | null;
+/** Whether `host`, as a browser's engine names it, is under `.salt`: no request leaves the computer for it. */
+export declare function siteUnder(module: Module, host: string): boolean;
+/** The mark `bytes`, a bundle's `site.json`, are (specs/67-sites.md §4), of a bundle that holds `files`; null for what
+ * makes the app no site. */
+export declare function siteMark(module: Module, bytes: Uint8Array, files: readonly string[]): SiteMark | null;
+/** What a site's `path` is answered with (specs/67-sites.md §5), `start` its manifest's first page: the files in the
+ * order they are looked for. Where the bundle holds none of them, the page its mark names answers, as missing. */
+export declare function sitePages(module: Module, path: string, start: string): SitePage[];
+/** What every path of a site of these `files` that has a page is answered with, `start` the manifest's first: `sitePages`
+ * asked ahead, for a worker, which runs no reader. A path stands as its escapes say it; one that is not here is what is
+ * missing. */
+export declare function siteTable(module: Module, files: readonly string[], start: string): Record<string, SiteAnswer>;
+/** What a bundle is unpacked by, `bundle` its bytes in base64 as an app's task gives them (specs/12-grains.md §8). */
+export declare function bundleEntries(module: Module, bundle: string): BundleEntry[];
+/** What every file of a sealed app is served with (specs/12-grains.md §8, 67-sites.md §5): the headers by their names, of
+ * the manifest's `connect` origins, and of who may show its pages in a frame of theirs. */
+export declare function siteHeaders(module: Module, connect: readonly string[], frame: SiteFrame): Record<string, string>;
+/** The type a bundle's `file` is served as, by its name: bytes and nothing more where the name says none. */
+export declare function siteType(module: Module, file: string): string;
 /** The new phone's code of a pairing (specs/63-data-protection.md §7.1) and its one-time key. */
 export declare function pairCode(module: Module, form: {
     relay: Hex;

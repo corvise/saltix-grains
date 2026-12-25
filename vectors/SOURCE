@@ -1,4 +1,4 @@
-corvise/saltix 2b9b3a25cb8e67343a49566da06c5c616fcc40e4
+corvise/saltix d8de0677a07c8098052a3a5453c3f0ac2247ac1a
 access-v1.json 1fed646a7a3fbbe845e3295278560404f3cf0106
 accounts-v1.json 8f6aada1798b383e321b2ba03f3d349a8b6a6829
 address-links-v1.json 1c34ab97aaf4bbbfe13bfd9798781771b568d0ae
@@ -20,4 +20,4 @@ relay-tickets-v1.json be8d01ddda78161efbd0c21fce03cea29cadbb4e
 relay-tickets-v2.json e0e6b50647c6224ba68cf4e02918ade2a9879e45
 relay-v1.json c9996fa244d1882eed974225a6e38b5f0ba71e74
 server-pairing-v3.json 9c2f4b874b49363ebf8e7b634e23d82c1715ccc7
-sites-v1.json a25eb207a71fb26cb6ce465aa407df3c25a73cbe
+sites-v1.json c0ed586c984520cd3d119ff54e271f6a121d6b92

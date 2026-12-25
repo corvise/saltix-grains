@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- vendor: the chain's client of Saltix `e2a2e7444` — it reads the network's sites: an address under `.salt`, the mark
+  that makes an app a site, what a path of one is answered with, and what a file is served with and as (`siteAddress`,
+  `siteUnder`, `siteMark`, `sitePages`, `siteTable`, `siteHeaders`, `siteType`, and `bundleEntries` to unpack a bundle
+  by). The three operations of an account's recovery changed form with the keepers' receipts; the SDK calls none of
+  them. `grain` still reads a site's mark by rules of its own: its move onto the client's reader is the change after
+  this one.
 - build: **each package's build starts from an empty `dist`** (`prebuild`; Saltix's docs/decisions.md, 2026-12-25).
   The compiler removes nothing, so a module whose source was gone stayed built — `discovery.js` after the change below
   — and went into every copy made of `dist`, while a test of a removed module could still pass where it had been built

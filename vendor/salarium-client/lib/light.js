@@ -6,6 +6,7 @@
  * receipt's path under the next header. This class only names the module's requests, and holds no order of its own:
  * `Chain` carries a task's.
  */
+import { base64 } from "./relay.js";
 /** `0x` and the hex of `bytes`. */
 export function hexOf(bytes) {
     let text = "0x";
@@ -164,6 +165,44 @@ export function wayBackTold(module, sealed) {
 /** A way back's copy opened at the head of the hold a phone coming back read, by its own phrase. */
 export function wayBackOpen(module, form) {
     return module.call({ op: "way_back_open", ...form });
+}
+/** What `text` — an address as a person wrote it, or a page's own — names under `.salt` (specs/67-sites.md §3); null
+ * for anything of the internet's. The one reading of an address: no host has a rule of its own for one. */
+export function siteAddress(module, text) {
+    return module.call({ op: "site_address", text });
+}
+/** Whether `host`, as a browser's engine names it, is under `.salt`: no request leaves the computer for it. */
+export function siteUnder(module, host) {
+    return module.call({ op: "site_under", host });
+}
+/** The mark `bytes`, a bundle's `site.json`, are (specs/67-sites.md §4), of a bundle that holds `files`; null for what
+ * makes the app no site. */
+export function siteMark(module, bytes, files) {
+    return module.call({ op: "site_mark", mark: base64(bytes), files });
+}
+/** What a site's `path` is answered with (specs/67-sites.md §5), `start` its manifest's first page: the files in the
+ * order they are looked for. Where the bundle holds none of them, the page its mark names answers, as missing. */
+export function sitePages(module, path, start) {
+    return module.call({ op: "site_pages", path, start });
+}
+/** What every path of a site of these `files` that has a page is answered with, `start` the manifest's first: `sitePages`
+ * asked ahead, for a worker, which runs no reader. A path stands as its escapes say it; one that is not here is what is
+ * missing. */
+export function siteTable(module, files, start) {
+    return module.call({ op: "site_table", files, start });
+}
+/** What a bundle is unpacked by, `bundle` its bytes in base64 as an app's task gives them (specs/12-grains.md §8). */
+export function bundleEntries(module, bundle) {
+    return module.call({ op: "bundle_entries", bundle });
+}
+/** What every file of a sealed app is served with (specs/12-grains.md §8, 67-sites.md §5): the headers by their names, of
+ * the manifest's `connect` origins, and of who may show its pages in a frame of theirs. */
+export function siteHeaders(module, connect, frame) {
+    return module.call({ op: "site_headers", connect, frame });
+}
+/** The type a bundle's `file` is served as, by its name: bytes and nothing more where the name says none. */
+export function siteType(module, file) {
+    return module.call({ op: "site_type", file });
 }
 /** The new phone's code of a pairing (specs/63-data-protection.md §7.1) and its one-time key. */
 export function pairCode(module, form) {
