@@ -1,12 +1,12 @@
-// vectors/relay-tickets-v1.json (Saltix 41-transport §18): relay tickets as the node writes them — a relay's own signed
-// record with the network it serves — read and refused here exactly as every reader does, and relay_tickets' answer
-// sealed to the requester's one-time key opened as the node sealed it.
+// vectors/relay-tickets-v1.json (Saltix 41-transport §18): relay tickets of version 1 as a registry's node writes them —
+// a relay's own signed record with the network it serves — read and refused here exactly as every reader does. The
+// vectors' sealed answer of `relay_tickets` is a relay's to a client that looks for relays: the chain's own client
+// reads it now, and the SDK seals and opens none.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { x25519 } from "@noble/curves/ed25519";
 import {
-  MAX_TICKET_BYTES, TICKET_PREFIX, TICKETS, TICKETS_SEAL_DOMAIN, TicketRefused, derive, fromBase32, fromHex, isTicketText, openTicketsAnswer,
-  publicHost, readTicket, sealTicketsAnswer, signRelayTicket, ticketProblem, toBase32, toHex,
+  MAX_TICKET_BYTES, TICKET_PREFIX, TICKETS, TicketRefused, derive, fromBase32, fromHex, isTicketText,
+  publicHost, readTicket, signRelayTicket, ticketProblem, toBase32, toHex,
 } from "../dist/index.js";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
 
@@ -16,7 +16,6 @@ test("the vectors' constants are the SDK's", () => {
   assert.equal(v.prefix, TICKET_PREFIX);
   assert.equal(v.ticket_version, 1);
   assert.equal(v.life_ms, 30 * 86_400_000);
-  assert.equal(v.domains.seal, TICKETS_SEAL_DOMAIN);
   assert.equal(v.choice.tickets, TICKETS, "an answer's tickets, which the SDK takes at most (and the relay's own)");
   assert.equal(v.max_ticket_bytes, MAX_TICKET_BYTES);
 });
@@ -31,8 +30,13 @@ test("the largest ticket the bounds allow reads; a byte past the bound is refuse
 });
 
 test("a public host is the node's: both read the vectors' hosts alike", () => {
-  assert.ok(v.public_hosts.length >= 50);
-  for (const { host, public: expected } of v.public_hosts) assert.equal(publicHost(host), expected, host);
+  // The hosts of the node's rule as it stands, which the tickets of the new chain carry: the first tickets' file keeps
+  // the list as it was when its generator went, every host of it among these and judged alike.
+  const hosts = goldenVectors("relay-tickets-v2.json").public_hosts;
+  assert.ok(hosts.length >= 91);
+  for (const { host, public: expected } of hosts) assert.equal(publicHost(host), expected, host);
+  const now = new Map(hosts.map((h) => [h.host, h.public]));
+  for (const { host, public: expected } of v.public_hosts) assert.equal(now.get(host), expected, `${host}, of the first tickets' list`);
 });
 
 test("every good ticket reads as the node wrote it: the record's endpoints, pins, key and life", () => {
@@ -97,22 +101,6 @@ test("a ticket's checks without the time: what a ticket given at start must pass
   // The words a person reads say what to do.
   assert.match(new TicketRefused("future").message, /check the clock/);
   assert.match(new TicketRefused("expired").message, /a new one/);
-});
-
-test("relay_tickets' sealed answer opens with the requester's secret, for its network only", () => {
-  const s = v.sealed;
-  const secret = fromHex(s.client_secret, 32);
-  assert.equal(toHex(x25519.getPublicKey(secret)), s.client_key);
-  assert.deepEqual(openTicketsAnswer(s.sealed, secret, s.aad), JSON.parse(s.plaintext));
-  assert.equal(openTicketsAnswer(s.sealed, secret, "11".repeat(32)), null, "another network's");
-  assert.equal(openTicketsAnswer(s.sealed, fromHex("44".repeat(32), 32), s.aad), null, "another key");
-  const changed = s.sealed.slice(0, -2) + (s.sealed.endsWith("AA") ? "BA" : "AA");
-  assert.equal(openTicketsAnswer(changed, secret, s.aad), null, "a changed byte");
-  assert.equal(openTicketsAnswer("not base64!", secret, s.aad), null);
-  // Sealed here as the node seals it: the vector's bytes from the same one-time secret.
-  assert.equal(sealTicketsAnswer(JSON.parse(s.plaintext), s.client_key, s.aad, fromHex(s.one_time_secret, 32)), s.sealed);
-  const answer = JSON.parse(s.plaintext);
-  for (const text of [answer.self, ...answer.tickets]) assert.ok(readTicket(text, { genesis: v.network, now: v.at }));
 });
 
 test("a ticket signed here reads back; a changed endpoint, pin or network does not", () => {

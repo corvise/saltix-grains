@@ -1,6 +1,7 @@
-// The command line's words: which flags each command takes, which of them are switches (no value), and the help of one
-// command cut from the whole. A flag a command does not take is refused, so a typo is never a silent default; `--help`
-// never runs the command it asks about.
+// The command line's words: which flags each command takes, which of them are switches (no value), which take an app's
+// name, and the help of one command cut from the whole. A flag a command does not take is refused, so a typo is never a
+// silent default; `--help` never runs the command it asks about.
+import { typedName } from "@saltix/grain-server";
 
 /** A misuse of the command line: the tool says how to use it and exits with 2. */
 export class UsageError extends Error {
@@ -16,8 +17,14 @@ export const SWITCHES: ReadonlySet<string> = new Set([
   "code",
 ]);
 
-/** Where a command reaches the network: the relays it finds (`--network`), relays named (`--relay`), or your node. */
-const NET = ["network", "relay", "node"];
+/** Flags that take an app's name. What a person types is read more widely than what is written (Saltix 67-sites §3):
+ *  such a flag's value is read as the name where it is the name as it is shown — `@name`, or the app's address
+ *  `name.salt` — and is left to the letter otherwise, for its command to judge. */
+export const NAMES: ReadonlySet<string> = new Set(["slug", "app"]);
+
+/** Where a command reaches the network: the chain through relays named (`--relay`) in place of the release's, or a
+ *  registry at a node of your own (`--node`). */
+const NET = ["relay", "node"];
 /** A transaction signed with a key file: where it goes and how it is signed. */
 const SIGNED = [...NET, "key", "genesis", "fee", "valid-for"];
 /** A registry call signed with a key file, and whether the command returns before it landed (`--no-wait`; `--wait`, the
@@ -71,8 +78,8 @@ const HELP_WORDS = new Set(["help", "--help", "-h"]);
 
 /**
  * The words after `grain`: the command, its positional words and its flags, as `--name value`, `--name=value` or a
- * switch. Refuses a flag the command does not take, and a switch given a value with `=`. Asking for help anywhere asks
- * about the command and runs nothing.
+ * switch, an app's name read as it is shown (`NAMES`). Refuses a flag the command does not take, and a switch given a
+ * value with `=`. Asking for help anywhere asks about the command and runs nothing.
  */
 export function parse(argv: string[]): Parsed {
   const [first, ...rest] = argv;
@@ -111,6 +118,7 @@ export function parse(argv: string[]): Parsed {
       value = next !== undefined && !next.startsWith("--") ? next : true;
       if (value !== true) i++;
     }
+    if (value !== true && NAMES.has(name)) value = typedName(value);
     flags.set(name, value);
     if (value !== true) repeated.set(name, [...(repeated.get(name) ?? []), value]);
   }

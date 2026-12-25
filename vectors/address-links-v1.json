@@ -1,0 +1,436 @@
+{
+ "version": 1,
+ "owner": "saltix-wallet",
+ "description": "The link that carries an address of the network to whoever is outside Saltix (specs/67-sites.md section 3.1): the pages it may begin with, the first the one a wallet writes (carrier); what the project's page hands a wallet (handed); the longest address, in characters (longest); addresses with what each is carried as and read back to; spellings that carry nothing, each with why; and whole links read, or refused. Written by hand from the rule.",
+ "carrier": "https://saltix.io/open#",
+ "pages": [
+  "https://saltix.io/open#",
+  "https://saltix.io/en/open/#",
+  "https://saltix.io/ru/open/#"
+ ],
+ "handed": "salt:open?at=",
+ "longest": 2048,
+ "addresses": [
+  {
+   "address": "chess.salt",
+   "host": "chess.salt",
+   "tail": "",
+   "url": "https://chess.salt/",
+   "handed": "salt:open?at=chess.salt"
+  },
+  {
+   "address": "a.salt",
+   "host": "a.salt",
+   "tail": "",
+   "url": "https://a.salt/",
+   "handed": "salt:open?at=a.salt"
+  },
+  {
+   "address": "chess-club.salt",
+   "host": "chess-club.salt",
+   "tail": "",
+   "url": "https://chess-club.salt/",
+   "handed": "salt:open?at=chess-club.salt"
+  },
+  {
+   "address": "a-1.salt",
+   "host": "a-1.salt",
+   "tail": "",
+   "url": "https://a-1.salt/",
+   "handed": "salt:open?at=a-1.salt"
+  },
+  {
+   "address": "abcdefghijklmnopqrstuvwxyz012345.salt",
+   "host": "abcdefghijklmnopqrstuvwxyz012345.salt",
+   "tail": "",
+   "url": "https://abcdefghijklmnopqrstuvwxyz012345.salt/",
+   "handed": "salt:open?at=abcdefghijklmnopqrstuvwxyz012345.salt"
+  },
+  {
+   "address": "chess-club.salt/board?game=7",
+   "host": "chess-club.salt",
+   "tail": "/board?game=7",
+   "url": "https://chess-club.salt/board?game=7",
+   "handed": "salt:open?at=chess-club.salt%2Fboard%3Fgame%3D7"
+  },
+  {
+   "address": "chess.salt?start=a",
+   "host": "chess.salt",
+   "tail": "?start=a",
+   "url": "https://chess.salt/?start=a",
+   "handed": "salt:open?at=chess.salt%3Fstart%3Da"
+  },
+  {
+   "address": "chess.salt#top",
+   "host": "chess.salt",
+   "tail": "#top",
+   "url": "https://chess.salt/#top",
+   "handed": "salt:open?at=chess.salt%23top"
+  },
+  {
+   "address": "chess.salt?",
+   "host": "chess.salt",
+   "tail": "?",
+   "url": "https://chess.salt/?",
+   "handed": "salt:open?at=chess.salt%3F"
+  },
+  {
+   "address": "chess.salt#",
+   "host": "chess.salt",
+   "tail": "#",
+   "url": "https://chess.salt/#",
+   "handed": "salt:open?at=chess.salt%23"
+  },
+  {
+   "address": "chess.salt//a",
+   "host": "chess.salt",
+   "tail": "//a",
+   "url": "https://chess.salt//a",
+   "handed": "salt:open?at=chess.salt%2F%2Fa"
+  },
+  {
+   "address": "shop.salt/a/b.html?x=1&y=2#p-3",
+   "host": "shop.salt",
+   "tail": "/a/b.html?x=1&y=2#p-3",
+   "url": "https://shop.salt/a/b.html?x=1&y=2#p-3",
+   "handed": "salt:open?at=shop.salt%2Fa%2Fb.html%3Fx%3D1%26y%3D2%23p-3"
+  },
+  {
+   "address": "shop.salt/x%20y?q=%D0%B4",
+   "host": "shop.salt",
+   "tail": "/x%20y?q=%D0%B4",
+   "url": "https://shop.salt/x%20y?q=%D0%B4",
+   "handed": "salt:open?at=shop.salt%2Fx%2520y%3Fq%3D%25D0%25B4"
+  },
+  {
+   "address": "shop.salt/~a!$&'()*+,;=:@[]^_{|}",
+   "host": "shop.salt",
+   "tail": "/~a!$&'()*+,;=:@[]^_{|}",
+   "url": "https://shop.salt/~a!$&'()*+,;=:@[]^_{|}",
+   "handed": "salt:open?at=shop.salt%2F~a!%24%26'()*%2B%2C%3B%3D%3A%40%5B%5D%5E_%7B%7C%7D"
+  },
+  {
+   "address": "shop.salt/A/B?C#D",
+   "host": "shop.salt",
+   "tail": "/A/B?C#D",
+   "url": "https://shop.salt/A/B?C#D",
+   "handed": "salt:open?at=shop.salt%2FA%2FB%3FC%23D"
+  }
+ ],
+ "refused": [
+  {
+   "address": "",
+   "why": "nothing"
+  },
+  {
+   "address": "Chess.salt",
+   "why": "a capital: an address is written in lower case"
+  },
+  {
+   "address": "chess.SALT",
+   "why": "a capital"
+  },
+  {
+   "address": "chess_club.salt",
+   "why": "a name's _ is written - in its address"
+  },
+  {
+   "address": "chess--club.salt",
+   "why": "two hyphens: no name holds __"
+  },
+  {
+   "address": "chess-.salt",
+   "why": "a hyphen last: no name ends with _"
+  },
+  {
+   "address": "-chess.salt",
+   "why": "a hyphen first: a name begins with a letter"
+  },
+  {
+   "address": "1chess.salt",
+   "why": "a digit first"
+  },
+  {
+   "address": "abcdefghijklmnopqrstuvwxyz0123456.salt",
+   "why": "a name of thirty-three characters"
+  },
+  {
+   "address": "chess.salt.",
+   "why": "a dot after the zone"
+  },
+  {
+   "address": "chess.salt/",
+   "why": "the / of the first page, which is never written"
+  },
+  {
+   "address": "chess.salt/?a=1",
+   "why": "the / of the first page before a query"
+  },
+  {
+   "address": "chess.salt/#top",
+   "why": "the / of the first page before a fragment"
+  },
+  {
+   "address": "https://chess.salt",
+   "why": "a scheme: an address is written without one"
+  },
+  {
+   "address": "//chess.salt",
+   "why": "slashes before the name"
+  },
+  {
+   "address": "chess.salt:443",
+   "why": "a port"
+  },
+  {
+   "address": "user@chess.salt",
+   "why": "a user"
+  },
+  {
+   "address": "shop.chess.salt",
+   "why": "a zone's address, which is not opened yet"
+  },
+  {
+   "address": "salt",
+   "why": "the zone alone"
+  },
+  {
+   "address": ".salt",
+   "why": "no name"
+  },
+  {
+   "address": "chess.salty",
+   "why": "another ending"
+  },
+  {
+   "address": "chess.example",
+   "why": "an address of the internet"
+  },
+  {
+   "address": "ch%65ss.salt",
+   "why": "an escape in the name"
+  },
+  {
+   "address": "сhess.salt",
+   "why": "a letter of another alphabet that looks like c"
+  },
+  {
+   "address": "chess。salt",
+   "why": "a dot of another width"
+  },
+  {
+   "address": " chess.salt",
+   "why": "a space before"
+  },
+  {
+   "address": "chess.salt ",
+   "why": "a space after"
+  },
+  {
+   "address": "chess.salt/a b",
+   "why": "a space"
+  },
+  {
+   "address": "chess.salt/a\"b",
+   "why": "a quotation mark"
+  },
+  {
+   "address": "chess.salt/<b>",
+   "why": "angle brackets"
+  },
+  {
+   "address": "chess.salt/a`b",
+   "why": "a backtick"
+  },
+  {
+   "address": "chess.salt/a\\b",
+   "why": "a backslash"
+  },
+  {
+   "address": "chess.salt\\a",
+   "why": "a backslash for the slash"
+  },
+  {
+   "address": "chess.salt?a=\\b",
+   "why": "a backslash in a query"
+  },
+  {
+   "address": "chess.salt/100%",
+   "why": "a % that begins no escape"
+  },
+  {
+   "address": "chess.salt/%zz",
+   "why": "a % before what is no hexadecimal number"
+  },
+  {
+   "address": "chess.salt/%2",
+   "why": "an escape cut short"
+  },
+  {
+   "address": "chess.salt/é",
+   "why": "a letter outside ASCII, unescaped"
+  },
+  {
+   "address": "chess.salt/a\u0007b",
+   "why": "a control character"
+  },
+  {
+   "address": "chess.salt/a\nb",
+   "why": "a line break"
+  },
+  {
+   "address": "chess.salt/ab",
+   "why": "the delete character"
+  }
+ ],
+ "links": {
+  "read": [
+   {
+    "link": "salt:open?at=chess.salt%2fboard",
+    "address": "chess.salt/board"
+   },
+   {
+    "link": "salt:open?at=chess.salt/board?game=7",
+    "address": "chess.salt/board?game=7"
+   },
+   {
+    "link": "salt:open?at=%63hess.salt",
+    "address": "chess.salt"
+   }
+  ],
+  "refused": [
+   {
+    "link": "https://saltix.io/open",
+    "why": "no address"
+   },
+   {
+    "link": "https://saltix.io/open#",
+    "why": "no address"
+   },
+   {
+    "link": "http://saltix.io/open#chess.salt",
+    "why": "not https"
+   },
+   {
+    "link": "https://saltix.io/open/#chess.salt",
+    "why": "another path"
+   },
+   {
+    "link": "https://saltix.io/open?a=1#chess.salt",
+    "why": "a query"
+   },
+   {
+    "link": "https://saltix.io/en/open#chess.salt",
+    "why": "a language's page without its /"
+   },
+   {
+    "link": "https://saltix.io/de/open/#chess.salt",
+    "why": "a language the page is not written in"
+   },
+   {
+    "link": "https://saltix.io/connect#chess.salt",
+    "why": "another page"
+   },
+   {
+    "link": "https://www.saltix.io/open#chess.salt",
+    "why": "another host"
+   },
+   {
+    "link": "https://saltix.io./open#chess.salt",
+    "why": "a dot after the host"
+   },
+   {
+    "link": "https://saltix.io:443/open#chess.salt",
+    "why": "a port"
+   },
+   {
+    "link": "https://SALTIX.IO/open#chess.salt",
+    "why": "the host in capitals"
+   },
+   {
+    "link": "https://saltix.io.evil.example/open#chess.salt",
+    "why": "a host that begins as the project's"
+   },
+   {
+    "link": "https://saltix.io@evil.example/open#chess.salt",
+    "why": "the project's host as a user's name"
+   },
+   {
+    "link": "https://evil.example/https://saltix.io/open#chess.salt",
+    "why": "the link inside another's path"
+   },
+   {
+    "link": "https://saltix.io/open#https://saltix.io/open#chess.salt",
+    "why": "a link inside the link"
+   },
+   {
+    "link": "https://saltix.io/open#salt:open?at=chess.salt",
+    "why": "the hand-over inside the link"
+   },
+   {
+    "link": "salt:open?at=",
+    "why": "no address"
+   },
+   {
+    "link": "salt:open",
+    "why": "no address"
+   },
+   {
+    "link": "salt://open?at=chess.salt",
+    "why": "slashes after the scheme"
+   },
+   {
+    "link": "salt:open/?at=chess.salt",
+    "why": "another path"
+   },
+   {
+    "link": "salt:open?to=chess.salt",
+    "why": "another field"
+   },
+   {
+    "link": "salt:open?at=Chess.salt",
+    "why": "a capital in the name"
+   },
+   {
+    "link": "salt:open?at=chess.salt%2F",
+    "why": "the / of the first page"
+   },
+   {
+    "link": "salt:open?at=chess.salt%2",
+    "why": "an escape cut short"
+   },
+   {
+    "link": "salt:open?at=chess.salt%zz",
+    "why": "a % before what is no hexadecimal number"
+   },
+   {
+    "link": "salt:open?at=chess.salt%2Fa%20b",
+    "why": "a space, once the escapes are read"
+   },
+   {
+    "link": "salt:open?at=chess.salt%2Fa%0Ab",
+    "why": "a line break, once the escapes are read"
+   },
+   {
+    "link": "salt:open?at=%D1%81hess.salt",
+    "why": "a byte outside ASCII"
+   },
+   {
+    "link": "salt:open?at=chess.salt&x=1",
+    "why": "what follows is no part of an address"
+   },
+   {
+    "link": "salt:open?at=https%3A%2F%2Fchess.salt",
+    "why": "a scheme"
+   },
+   {
+    "link": "salt:open?at=https%3A%2F%2Fsaltix.io%2Fopen%23chess.salt",
+    "why": "the link inside the hand-over"
+   },
+   {
+    "link": "salt:open?at=salt%3Aopen%3Fat%3Dchess.salt",
+    "why": "a hand-over inside the hand-over"
+   }
+  ]
+ }
+}

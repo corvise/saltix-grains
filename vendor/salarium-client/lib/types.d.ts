@@ -203,12 +203,27 @@ export type KeyForm = {
 /** SALT's supply: shown as `SupplyView`, read of the calendar's days about the newest header's day, which a task
  * `records` checks first — the open day's record among them. It is no one key of the state: `keys` refuses it. */
  | "supply"
-/** How the network sells a name, by its characters: shown as `NameSaleView`, read of the name's record, the record
- * of the name issuer's contract's address, the name's auction's two words there and the chain's clock. It is no
- * one key of the state: `keys` refuses it. */
+/** How the network sells a name, by its characters: shown as `NameSaleView`, read of the name's record, the chain's
+ * clock and, of each form of the name issuer's contract, the record of its address and the name's auction's two words
+ * there. It is no one key of the state: `keys` refuses it. **The node it is read of is told the name**: that a name
+ * of eight characters or more is free is learned at home, by `names_free`, and it is bought by `name_purchase`. */
  | {
     name_sale: string;
-} | {
+}
+/** A name at once as its buyer pays for it (specs/55-issuers.md §5.6): shown as `NamePurchaseView`, read of the
+ * record of the issuer's address, the word of `buyer`'s commitment to `name` under `secret`, and the chain's clock.
+ * The node is asked for the commitment, which says neither the name nor the secret. It is no one key of the state:
+ * `keys` refuses it. */
+ | {
+    name_purchase: {
+        name: string;
+        buyer: string;
+        secret: Hex;
+    };
+}
+/** A name as the chain holds it whichever form its record is of, by its characters: shown as `HeldNameView`, `null`
+ * where nobody holds it by the chain's clock — never issued, released, or lapsed. */
+ | {
     name_held: string;
 }
 /** A license as the chain holds it whichever form its record is of, by its number: its holder, its slot of issue
@@ -614,17 +629,49 @@ export interface NameAuctionView {
  * and `why` not (`held`, `cooling`, `reserved`, `name_form`); `issuer`, the contract a purchase or a bid is sent to —
  * the name issuer's, where the network's name issuer is it and that header's state holds its code, `null` where it
  * does not: no contract sells a name on the network then, and value sent to that address would buy none;
- * `at_once`, the price in wei of a name of eight characters or more, or `start`, the least first bid for a shorter
- * one; its `auction` where it has a leader; and `clock`, the chain's clock the read proved, in seconds. The whole
- * record is `null` under a protocol version the client does not run. */
+ * `at_once`, the price in wei of a name of eight characters or more, and `commits`, whether it is paid for a
+ * commitment first (`commit_name`, §5.6) — as from protocol version 16 — or with the purchase; or `start`, the least
+ * first bid for a shorter one; its `auction` where it has a leader; `left`, an auction that stays at the issuer the
+ * network named before, whose settlement there gives its leader the bid back; and `clock`, the chain's clock the read
+ * proved, in seconds. The whole record is `null` under a protocol version the client does not run. */
 export interface NameSaleView {
     free: boolean;
     why: string | null;
     issuer: Hex | null;
     at_once: string | null;
+    commits: boolean;
     start: string | null;
     auction: NameAuctionView | null;
+    left: {
+        issuer: Hex;
+        auction: NameAuctionView;
+    } | null;
     clock: string;
+}
+/** A purchase by a commitment (specs/55-issuers.md §5.6), under the protocol version of the header the read was proven
+ * under: `commits`, whether the network sells a name at once so under that version — where it does not, one is bought as
+ * `NameSaleView` says —; `issuer`, the contract the price is paid to and the name taken of — `null` where the network
+ * names another or its code does not stand there, and then no name is bought so —, and its `price` in wei; `made`, where
+ * the commitment stands: the clock and the height it was made `at`, those its name may be taken from (`takes`, both of them), the
+ * clock anyone may clear it from (`expires`), and `ripe`, whether a `buy_name` sent now is old enough; and the `clock`
+ * and the `height` the read proved. The whole record is `null` under a protocol version the client does not run. */
+export interface NamePurchaseView {
+    commits: boolean;
+    issuer: Hex | null;
+    price: string;
+    made: {
+        at: ChainMoment;
+        takes: ChainMoment;
+        expires: string;
+        ripe: boolean;
+    } | null;
+    clock: string;
+    height: string;
+}
+/** A moment of the chain: its clock, in seconds, and its height. */
+export interface ChainMoment {
+    clock: string;
+    height: string;
 }
 /** What a call must carry for an app's keeping (specs/49-kernel.md §9.6; specs/54-apps.md §5.1), by the kernel's own
  * rule over the name's record and the chain's clock a read proved: `today`, the chain's day the call's days are
@@ -648,7 +695,7 @@ export interface AppKeepView {
     paid: number;
 }
 /** A record checked: its kind, the record shown field by field — `null` where the key holds none —, and its bytes;
- * a guest's pass, a pass's price, a name's sale, an app's keeping, the funds and the supply, which several records
+ * a guest's pass, a pass's price, a name's sale and its purchase, an app's keeping, the funds and the supply, which several records
  * make, have no bytes of their own; `why`, where an app's keeping is not priced. An address asked by the key `address` is said beside its
  * record: `address`, both forms it is written in, and `own`, what it is the chain's own of — `null` for any other. */
 export interface CheckedRecord {
@@ -771,7 +818,7 @@ export interface ReceiptView {
 /** Which node a run's request is for: the node the client reads from; the member of a license — a home of a sender's
  * (specs/50-ordering.md §11.7) —; a witness of an old start's leg (specs/58-node-interface.md §5.7): the relay of a
  * place among those the client's release pins, or among the others it knew before; or the relay the client reads
- * through, asked a path of an app's (`RelayRequest`). */
+ * through, asked a path of its endpoint's (`RelayRequest`). */
 export type NodeName = "reader" | "relay" | {
     home: number;
 } | {
@@ -780,12 +827,13 @@ export type NodeName = "reader" | "relay" | {
         place: number;
     };
 };
-/** What a task asks of the relay the client reads through (specs/58-node-interface.md §5.7), a path of its endpoint's
- * `/_app/`: `GET` of `get` — an app's task's `manifest`, `piece` or `document`, a package's keepers' `kept` —, or
- * `PUT` at `put` of `body`, base64 — a blob or a document of a package brought. A host gives back its answer as
- * `RelayReply`, `null` where none came, `false` where it holds no relay. */
+/** What a task asks of the relay the client reads through (specs/58-node-interface.md §5.7), a path of its endpoint's:
+ * `GET` of `get` — under `/_app/`, an app's task's `manifest`, `piece` or `document`, a package's keepers' `kept`; at
+ * `/_tickets`, the `tickets` a look for relays asks —, or `PUT` at `put` of `body`, base64 — a blob or a document of a
+ * package brought. A host gives back its answer as `RelayReply`, `null` where none came, `false` where it holds no
+ * relay. */
 export type RelayRequest = {
-    method: "manifest" | "piece" | "document" | "kept";
+    method: "manifest" | "piece" | "document" | "kept" | "tickets";
     get: string;
 } | {
     method: "blob_put" | "document_put";
@@ -820,6 +868,45 @@ export type KeepersCount = {
 } | {
     unknown: true;
 };
+/** A relay a ticket names (specs/41-transport.md §18): its license, its node key — what a host's log names it by, in a
+ * fingerprint, never by an address —, when its record was issued, in milliseconds since 1970, the endpoints a client
+ * may dial, each with its certificate's hash where the record pins one, and the ticket's text, which a host keeps for
+ * the next look. */
+export interface FoundRelay {
+    license: string;
+    node_key: Hex;
+    issued_at: string;
+    endpoints: Array<{
+        url: string;
+        cert_sha256: Hex | null;
+    }>;
+    ticket: string;
+}
+/** A relay's ticket as a host keeps it: whether a look through a pin of its release's brought it. */
+export interface KeptTicket {
+    ticket: string;
+    through_pin: boolean;
+}
+/** What a host gives a look for relays: the tickets it keeps, 16 at the most; the endpoints its release pins, by their
+ * URLs; and whether the relay the client reads through is one of those pins. */
+export interface KnownRelays {
+    kept: KeptTicket[];
+    pins: string[];
+    through_pin: boolean;
+}
+/** What a look for relays came to (specs/58-node-interface.md §5.7, *relays found*): the height of the header the
+ * licenses' records were proven under, `null` where no ticket was left to prove; the relays that stand, one a license,
+ * 16 at the most — what the host keeps from now on, in place of what it kept —; how many stand and found no room; how
+ * many tickets were refused, by the reason's name; and how many the relay handed out past what a client reads. */
+export interface RelaysFound {
+    height: number | null;
+    relays: Array<FoundRelay & {
+        through_pin: boolean;
+    }>;
+    left: number;
+    refused: Record<string, number>;
+    unread: number;
+}
 /** A relay's answer as a host gives it back: its status, the seconds its `Retry-After` names and the height its
  * `Salarium-Height` names where it had them, and its body in base64. */
 export interface RelayReply {
@@ -938,6 +1025,19 @@ export type Task = {
         count: number;
         proven_from?: number;
     };
+} | {
+    names: {
+        owner: string;
+        after?: string;
+        count: number;
+        proven_from?: number;
+    };
+} | {
+    name_marks: {
+        anew?: boolean;
+    };
+} | {
+    relays: KnownRelays;
 } | {
     positions: {
         holder: string;
@@ -1203,9 +1303,36 @@ export interface ZoneAnswer {
     };
     record?: string;
 }
+/** What stands at `label.name` as whoever holds the zone's key says it (`Light.zoneRecordMessage`; specs/59-zones.md
+ * §4): the naming of that key, as a proven read of the name shows it (`name_held`'s `zone`, a reading's `zone`); where
+ * the label leads, in a reading's own words, or `nothing`, which withdraws it; a count above every one the label has had
+ * under that naming; and, in the chain's clock's seconds, when it says nothing any more — none where it names none. */
+export interface ZoneRecordForm {
+    name: string;
+    label: string;
+    zone: {
+        key: Hex;
+        since: Integer;
+    };
+    leads_to: {
+        account: string;
+    } | {
+        key: Hex;
+    } | {
+        name: string;
+    } | "nothing";
+    count: Integer;
+    until?: Integer;
+}
+/** The frame a relay takes a zone's record by (specs/09-relay.md §13.4), at any connection. */
+export interface ZonePut {
+    type: "zone_put";
+    record: string;
+}
 /** What a reader makes of a relay's answer (specs/59-zones.md §6), the name's record and the chain's clock proven
  * under the header of `height` and `hash`: `zone` is the zone that record holds — `null` where the name is nobody's
- * or names none —, which a host keeps its counts by, and `clock` the chain's clock there, in seconds.
+ * or names none —, which a host keeps its counts by, and `clock` the chain's clock there, in seconds. `reserved`: the
+ * label is a word the network lets nobody take as a name, which under a name is its owner's to give: a page marks it.
  *
  * - `another`: the answer is of another naming than the header holds — the relay's node is at another block —, or
  *   of another name or label. Nothing is said: the relay is asked again, or another.
@@ -1223,6 +1350,7 @@ export type ZoneReading = {
         since: number;
     } | null;
     clock: number;
+    reserved: boolean;
 } & ({
     reading: "another";
 } | {
@@ -1503,6 +1631,87 @@ export interface IncomingName {
     sender: string;
     price: string;
     until: number;
+}
+/** The names an account holds, the task `names`'s, a page of them: the header they were proven under — none where the
+ * node listed none — and the chain's clock of that read, in seconds; each name the account's by its own record;
+ * `next`, the last name the node listed, where the list goes on; `unproven`, how many it listed that no read proved
+ * the account's. */
+export interface Names {
+    header: CheckedHeader | null;
+    clock: number;
+    rows: OwnName[];
+    next: string | null;
+    unproven: number;
+}
+/** Which names of eight characters or more are not free, as a client holds them (specs/55-issuers.md §5.6): `height`,
+ * the block their marks are as of, and `count`, how many they are. */
+export interface NameMarks {
+    height: number;
+    count: number;
+}
+/** The marks as the task `name_marks` left them: `whole`, whether it took the whole set, and how many the changes
+ * brought, `held`, and took away, `freed`. */
+export interface NameMarksTaken extends NameMarks {
+    whole: boolean;
+    held: number;
+    freed: number;
+}
+/** Whether names are free, by the marks the client holds, as the block of `height` left them — `null` where it holds
+ * none. `free` is `null` where the marks do not say, and `why` it is not true: `reserved` or `name_form`, a name nobody
+ * is issued; `held`, its mark is there, so that it is another's, or was until a month ago — or, once in some thousands,
+ * is free under another name's mark, which its record alone would say; `auction`, a name of one to seven characters,
+ * which is asked by its name; `no_marks`, the client holds none yet. */
+export interface NamesFree {
+    height: number | null;
+    names: {
+        name: string;
+        free: boolean | null;
+        why: "reserved" | "name_form" | "held" | "auction" | "no_marks" | null;
+    }[];
+}
+/** A name the account holds: its characters, and the name as the key `name_held` shows one. */
+export interface OwnName {
+    name: string;
+    record: HeldNameView;
+}
+/** A name as the chain holds it (specs/49-kernel.md §9), by the kernel's one reading of a held name. Amounts and
+ * clocks are text, the clocks in seconds.
+ *
+ * - `owner`, the account's id, and `operator`, whom a record of the first form lets move it;
+ * - `carries_app`, **the one word of whether a site or an app stands at the name**: `app`, one set under a deposit,
+ *   and `kept`, one paid for by the day, are its two forms today, and a version may append another;
+ * - `offer`, its owner's offer — whether it still stands is said by the chain's clock —, and `zone`, the key that
+ *   speaks for what stands under it;
+ * - `term`, until when it is held, and `lapses`, when it is anyone's: `null` under a version whose names never lapse. */
+export interface HeldNameView {
+    owner: Hex;
+    operator: Hex | null;
+    version: number;
+    issued: string;
+    term: string | null;
+    lapses: string | null;
+    offer: {
+        price: string;
+        to: Hex | null;
+        until: string;
+    } | null;
+    zone: {
+        key: Hex;
+        since: string;
+    } | null;
+    app: {
+        package: Hex;
+        size: number;
+        class: number;
+    } | null;
+    kept: {
+        package: Hex;
+        size: string;
+        paid: number;
+        class: number;
+    } | null;
+    keep: string;
+    carries_app: boolean;
 }
 export interface BankPage {
     height: number;
@@ -1882,11 +2091,29 @@ export type Call = {
     };
 }
 /** A name bought, bid for, settled or lapsed at the name issuer's contract (specs/55-issuers.md §5): `issuer` is
- * `NameSaleView.issuer`; any other address is refused. A purchase's and a bid's transaction carries the price or
- * the bid as its value. */
+ * `NameSaleView.issuer`; any other address is refused. A bid's transaction carries the bid as its value, and a
+ * purchase's the price — but where the issuer sells by a commitment (`NameSaleView.commits`; §5.6): there the price
+ * is the value of `commit_name`, for `buyer`'s commitment to the name under `secret` — 32 bytes its host draws for
+ * this purchase alone and keeps until the name is bought, for without them the price is lost —, and `buy_name` says
+ * the name and the secret, with no value, once `NamePurchaseView.made.ripe`. A commitment is paid for no name the
+ * issuer would not sell so: `name` says why (`auctioned`, `reserved`, `form`). `expire_name` clears a commitment
+ * its buyer did not come for in its thirty days: by anyone, its price passed on. */
  | {
     buy_name: {
         name: string;
+        issuer: string;
+        secret?: Hex;
+    };
+} | {
+    commit_name: {
+        name: string;
+        buyer: string;
+        secret: Hex;
+        issuer: string;
+    };
+} | {
+    expire_name: {
+        commitment: Hex;
         issuer: string;
     };
 } | {
@@ -2597,11 +2824,21 @@ export interface DataHead {
     level: "protected" | "strict" | "ended";
     wait: number;
     ended: boolean;
+    /** `handovers`: the vault keys of the hand-overs made to the member, asked `since`. */
     members: {
         device: DeviceKey;
         word: Hex;
+        handovers?: Hex[];
     }[];
     admitted: DeviceKey[];
+    /** Asked `led_by`: whether that secret is the one in force at the head. */
+    led?: boolean;
+}
+/** A hand-over of a device secret to one member, by its word key: the vault item its host writes. */
+export interface DataHandover {
+    word: Hex;
+    key: Hex;
+    sealed: Hex;
 }
 /** One change of a chain's devices or keys (specs/63-data-protection.md §11), made the next link by `dataNext`. */
 export type DataChange = {
@@ -2643,11 +2880,7 @@ export type DataNext = {
     id: Hex;
     message: Hex;
     secret?: DataSecret;
-    handovers?: {
-        word: Hex;
-        key: Hex;
-        sealed: Hex;
-    }[];
+    handovers?: DataHandover[];
 } | {
     refused: string;
 };
@@ -2681,7 +2914,6 @@ export interface DataKeys {
     contact_key: Hex;
     grain_secret: Hex;
     app_data_secret: Hex;
-    recovery_secret?: Hex | null;
     rings: DataRing[];
 }
 /** A slot of a pairing's (09-relay §10.3): the relay that holds it, by its node key, and the slot — where the other side's

@@ -2,6 +2,7 @@
 // viewport-fit=cover and keeps inside the insets, 12-grains §7): a page that works on its own by default, or, with
 // `--sign-in`, one for some people only that checks first and renders after (its splash until its gate decides, 12-grains
 // §5.1a); and the rules a coding agent follows (AGENTS.md, which CLAUDE.md points to), a page's first.
+import { saltHost } from "@saltix/grain-server";
 
 /** The one line Saltix ends "Copy for an AI agent" with (24-app-studio §4), word for word. */
 export const FULL_SCREEN_RULE =
@@ -121,6 +122,7 @@ ${signIn ? `    /* Check first, render after (AGENTS.md): the splash, the app's 
       box-sizing: border-box; padding: calc(24px + var(--saltix-safe-top)) calc(24px + var(--saltix-safe-right)) calc(24px + var(--saltix-safe-bottom)) calc(24px + var(--saltix-safe-left)); text-align: center; }
     .mark { width: 72px; height: 72px; border-radius: 20px; background: var(--bar); color: #fff; display: grid; place-items: center; font-size: 32px; font-weight: 700; }
     .refused p { max-width: 320px; margin: 0; opacity: .8; }
+    .refused a { color: inherit; word-break: break-all; }
 ` : `    a { color: inherit; word-break: break-all; }
 `}  </style>
 </head>
@@ -145,13 +147,13 @@ ${signIn ? `  <div class="splash" data-grain-splash><div class="mark" aria-hidde
 </html>
 `;
 
-/** `public/app.js` of a page that works on its own: no server, no sign-in; outside Saltix it shows the link that opens
- *  the app there (its slug's, which a sealed page's own address never is). */
+/** `public/app.js` of a page that works on its own: no server, no sign-in; outside Saltix it shows the app's address,
+ *  as the link that opens it there or says where Saltix is had (its name's, which a sealed page's own origin never is). */
 const pageJs = (slug: string) => `// A page that works on its own, with no server: the wallet's bridge (./grain.js is @saltix/grain), storage synced
 // through the user's vault.
-import { grain, inWallet, slugLink } from "./grain.js";
+import { appAddress, appLink, grain, inWallet } from "./grain.js";
 
-/** This app's slug: outside Saltix the page links to the app by it (salt:grain/<slug>). */
+/** This app's slug, its name on the network: outside Saltix the page shows the app's address and links to it by it. */
 const SLUG = ${JSON.stringify(slug)};
 const out = document.getElementById("out");
 const show = (x) => { out.textContent = typeof x === "string" ? x : JSON.stringify(x, null, 2); };
@@ -168,10 +170,10 @@ if (inWallet()) {
   grain.setHeader("#2f6bff").catch(() => {});
   grain.ready().catch(() => {});
 } else {
-  // A plain browser: the link that opens the app in Saltix.
+  // A plain browser: the app's address, as the link that opens it in Saltix or says where Saltix is had.
   const link = document.getElementById("open-in-saltix");
-  link.href = slugLink(SLUG);
-  link.textContent = slugLink(SLUG);
+  link.href = appLink(SLUG);
+  link.textContent = appAddress(SLUG);
   document.getElementById("outside").hidden = false;
 }
 
@@ -193,9 +195,9 @@ export const appJs = (slug: string, signIn = false): string => (signIn ? gatedJs
 /** `public/app.js` of a page for some people only: its splash until the gate decides, then the app or a refusal. */
 const gatedJs = (slug: string) => `// A page for some people only: the wallet's bridge (./grain.js is @saltix/grain), storage synced through the user's
 // vault, and the gate that decides who sees the app (check first, render after).
-import { TEAM, gateOf, grain, inWallet, slugLink } from "./grain.js";
+import { TEAM, appAddress, appLink, gateOf, grain, inWallet } from "./grain.js";
 
-/** This app's slug: outside Saltix the page links to the app by it (salt:grain/<slug>). */
+/** This app's slug, its name on the network: outside Saltix the page shows the app's address and links to it by it. */
 const SLUG = ${JSON.stringify(slug)};
 const out = document.getElementById("out");
 const show = (x) => { out.textContent = typeof x === "string" ? x : JSON.stringify(x, null, 2); };
@@ -216,7 +218,7 @@ const REFUSED = {
   update: ["Update Saltix", "This version of Saltix cannot confirm that you are on the app's team."],
   declined: ["Sign in to continue", "The app signs you in under a key of its own, never your address."],
   failed: ["The app did not open", "Its server did not answer. Try again in a minute."],
-  outside: ["Open it in Saltix", slugLink(SLUG)],
+  outside: ["Open it in Saltix", appAddress(SLUG)],
 };
 
 async function gate() {
@@ -237,7 +239,15 @@ if (outcome === "open") {
   // None of the app's UI: whom it is for, and what to do.
   const [title, body] = REFUSED[outcome];
   document.getElementById("refused-title").textContent = title;
-  document.getElementById("refused-body").textContent = body;
+  const said = document.getElementById("refused-body");
+  if (outcome === "outside") {
+    // A plain browser: the app's address, as the link that opens it in Saltix or says where Saltix is had.
+    const link = said.appendChild(document.createElement("a"));
+    link.href = appLink(SLUG);
+    link.textContent = body;
+  } else {
+    said.textContent = body;
+  }
   document.getElementById("refused").hidden = false;
 }
 if (inWallet()) grain.ready().catch(() => {});
@@ -330,8 +340,8 @@ const PAGE_COMMANDS = `- \`npm install\` once: it links the \`grain\` command (a
   \`npx grain icon --monogram <letter>\`, a letter on a colour (\`--background #rrggbb\`) to the same standard. Look at
   the preview it writes (\`.grain/icon-preview.png\`); never draw rounded corners or transparency yourself.
 - \`npx grain publish\`: **a page needs no server and no hosting.** It seals \`public/\`, has the chain's own code make
-  the package and check it, buys the app's name where it is free (the slug: people open the app as \`@<slug>\`; 10 SALT
-  for 8 characters or more), sets the name's record to the package with its keeping paid (30 days; \`--days N\` for
+  the package and check it, buys the app's name where it is free (the slug: people open the app at its address,
+  \`my-shop.salt\` for \`my_shop\`; 10 SALT for 8 characters or more), sets the name's record to the package with its keeping paid (30 days; \`--days N\` for
   more), brings the bytes to the nodes that keep them and opens the app back as a phone opens it. It says which account
   owns, or will own, the name before anything is signed, and nothing is paid for what would fail. Run again with nothing
   changed, it says "nothing to publish" and sends nothing; a change makes the next version; a run cut short is finished
@@ -382,8 +392,8 @@ const CHAT_COMMANDS = `- \`npx grain status\` first, every session: whether the 
 - \`npx grain lint\`: what stops \`grain.json\` and \`connect.json\`; \`npx grain chat-spec\` lints \`chat.json\` against
   \`grain.json\` (the server signs the spec with its own key at start). Rewrite \`connect.json\` for this app: \`grain
   init\`'s describes its hello chat, and \`grain lint\` warns while it does (\`connect-template\`).
-- \`npx grain publish --key owner.key\` takes the app's name (the slug: people find the app as \`@<slug>\`; 10 SALT for
-  8 characters or more) and sets its record on the chain, its keeping paid by the day; \`npx grain faucet --wait\` gives
+- \`npx grain publish --key owner.key\` takes the app's name (the slug: people find the app at its address,
+  \`my-shop.salt\` for \`my_shop\`; 10 SALT for 8 characters or more) and sets its record on the chain, its keeping paid by the day; \`npx grain faucet --wait\` gives
   the key file's account test SALT first, and \`npx grain show\` says what the chain holds of the app, each fact
   proven. The app's chat answers once an app's program is on the network.
 - **An app its owner made in Saltix is published by its owner's confirmation**: \`npx grain publish\` in the
@@ -487,7 +497,15 @@ export const appRules = `1. **The server's key is made where it runs and never l
    sealed under their keys, never on the app's server, and its owner holds none of it. What people share is no one's
    database: what all must agree on (a draw, a prize) is the chain's, live play goes by \`grain.relay\`, and what only
    the app's owner must hold is its server's, holding only what a person chose to send. An app holds 100 MiB of the
-   person's storage with nothing asked; past it \`grain.files.allow\`, from a tap, asks them for more.`;
+   person's storage with nothing asked; past it \`grain.files.allow\`, from a tap, asks them for more.
+13. **An app is written by its address, an account by its name.** What people read, type and copy of the app is its
+   address: \`my-shop.salt\` for the slug \`my_shop\` — \`appAddress(slug)\`, the page's (\`@saltix/grain\`) and the
+   server's alike —, in the page, a card, a message, a README. Where no Saltix may be — a page of the internet, a post,
+   a letter — give the link that carries it, \`https://saltix.io/open#my-shop.salt\` (\`appLink(slug)\`): the app where
+   Saltix is, and where it is not a page that shows the address and says where Saltix is had; the link's text is the
+   address. Never write the app as \`@my_shop\`: \`@name\` says an account, whoever holds the name, and one name is
+   both. A \`salt:grain/…\` link is what one program hands another — \`slugLink\`, a chat's link, an invitation —,
+   never text for a person.`;
 
 /** The first steps of a page's project: no server, so nothing to pair; the simulator, its headless check, publishing. */
 const PAGE_START = `1. \`npx grain status\`: a page alone needs no server. Where a key file of this computer's own publishes it, it says
@@ -512,13 +530,14 @@ const PAGE_START = `1. \`npx grain status\`: a page alone needs no server. Where
 const CHAT_START = `1. \`npx grain status\`. \`paired\`: go on to step 3. Anything else: step 2, never a key pasted by the user.
 2. \`npx grain pair\` with the command from the app's page in Saltix (\`--app <slug> --owner <address> --genesis <16 hex>\`:
    the user pastes it, or the brief holds its facts; a project paired once keeps them): it prints a QR code (and writes
-   \`.grain/pair.html\`). Show it to the user and say: scan it with Saltix (the phone's camera, or My apps → Pair a
-   server), check that Saltix shows the same 6-digit code, confirm. It watches the app's documents and, once they
-   name the key, writes \`app.key\` and \`app.json\`; the offer renews itself while nobody scans. Run it in the
-   background, or \`npx grain pair --no-wait\` to show the code and then \`npx grain pair\` to wait. **Never ask the
-   user for a key, a token or an address they did not give you**: when a field is missing, say which (the app's page
-   in Saltix shows the whole command). An app is paired once it exists: while its name carries none, \`grain pair\`
-   says so — the user creates it in Saltix (My apps → New app), or \`npx grain publish\` does from here.
+   \`.grain/pair.html\`). Show it to the user and say: scan it with Saltix (the phone's camera, or the app's page
+   there: Servers → Scan), check that Saltix shows the same 6-digit code, confirm. It watches the app's documents
+   and, once they name the key, writes \`app.key\` and \`app.json\`; the offer renews itself while nobody scans. Run
+   it in the background, or \`npx grain pair --no-wait\` to show the code and then \`npx grain pair\` to wait.
+   **Never ask the user for a key, a token or an address they did not give you**: when a field is missing, say which
+   (the app's page in Saltix shows the whole command). An app is paired once it exists: while its name carries none,
+   \`grain pair\` says so — the user creates it in Saltix (Apps → Create → Mini-app), or \`npx grain publish\` does
+   from here.
 3. \`npm test\`: the chat's commands end to end on this computer (\`testChat\`), with nothing of the network asked.
    Then \`npm start\`: \`server.mjs\` reaches the network by itself with the paired key and logs \`ready\`; the app's
    chat in Saltix is answered while it runs — tell the user to try it there. \`npx grain doctor\`: where the project
@@ -557,7 +576,7 @@ ${chat ? `- \`grain.json\`: the manifest of a chat-only app (\`entry: chat\`): n
 - \`chat.mjs\`: the handlers, one for each command, which \`server.mjs\` and the tests (\`test/\`, \`npm test\`) both run.
 - If the app gets a page of its own later (a hosted or sealed \`entry\`, its files in \`public/\`), the frame's rules
   below apply to it.` : `- \`public/\`: the page. \`public/grain.js\` is \`@saltix/grain\`, the wallet's bridge: do not edit it (\`grain init\` copies it).
-- \`grain.json\`: the manifest. Its \`slug\` is the app's name on the network (people open it as \`@<slug>\`), and its
+- \`grain.json\`: the manifest. Its \`slug\` is the app's name on the network (people open the app at its address, \`${saltHost(slug)}\`), and its
   page is sealed: \`grain publish\` seals \`public/\` as it stands into the bundle it publishes, the same bytes from the
   same files on any computer (files stored, at most 16 MiB for the network to keep it), and writes what was
   published into the file — the \`version\` the chain counts, the bundle's hash and size (\`entry.sealed\`): commit it,
@@ -589,7 +608,7 @@ ${agentSection}${chat ? "" : `
 ${fullScreenRules}`}
 ## The rules every app follows
 ${chat ? "" : `
-A page alone keeps rules 9 to 12 and the frame's rules above; rules 1 to 8 are for the app's server, once it has one.
+A page alone keeps rules 9 to 13 and the frame's rules above; rules 1 to 8 are for the app's server, once it has one.
 `}
 ${appRules}
 
@@ -640,8 +659,8 @@ ${signIn ? `- Check first, render after: \`public/index.html\` shows only a spla
   icon.png\` (or \`grain icon --monogram <letter>\`, with no picture) makes the icon to Saltix's standard and names it.
 - ${PERMISSIONS_LINE}
 - \`grain publish --key owner.key\` puts the page into the Saltix network itself, with no server and no hosting: it
-  seals \`public/\`, buys the app's name where it is free (the slug: people open the app as \`@${slug}\`; 10 SALT for 8
-  characters or more, a shorter name by auction), sets the name's record to the package with its keeping paid (30
+  seals \`public/\`, buys the app's name where it is free (the slug: people open the app at its address, \`${saltHost(slug)}\`; 10 SALT
+  for 8 characters or more, a shorter name by auction), sets the name's record to the package with its keeping paid (30
   days; \`--days N\` for more), brings the bytes to the nodes that keep them and opens the app back as a phone opens
   it. The key file's account owns the name: \`grain faucet --wait\` gives it test SALT first, and \`grain doctor\` says
   what a first publish takes ([No phone, test network](${HOW_IT_WORKS}#no-phone-test-network)). Run again with
@@ -744,9 +763,9 @@ A chat-only grain: an app users talk to in Saltix, with no page and nothing to h
 - **Build it and test it here.** \`npm install\` (it links the SDK and the \`grain\` command from the checkout),
   then \`npm test\`: the chat's commands run end to end on this computer, with nothing of the network asked.
 - **The app's name and record:** \`grain faucet --wait\` gives \`owner.key\`'s account test SALT, then \`grain publish
-  --key owner.key\` buys the name (the slug: people find the app as \`@${slug}\`; 10 SALT for 8 characters or more) and
-  sets its record on the chain, its keeping paid by the day — \`grain doctor\` says what that takes, \`grain show\` what
-  the chain holds. An app made in Saltix (My apps → New app) has both already.
+  --key owner.key\` buys the name (the slug: people find the app at its address, \`${saltHost(slug)}\`; 10 SALT for 8
+  characters or more) and sets its record on the chain, its keeping paid by the day — \`grain doctor\` says what that
+  takes, \`grain show\` what the chain holds. An app made in Saltix (Apps → Create → Mini-app) has both already.
 - **Pair its server, once the app exists:** \`grain pair\` here with the command from the app's page in Saltix
   (\`--app ${slug} --owner <your address> --genesis <16 hex>\`): scan its QR code with your Saltix, which pairs this
   server with ${slug}; the key is made here and never leaves this computer, and \`grain pair\` writes \`app.key\`

@@ -5,7 +5,7 @@ import { type LookupFunction, isIP } from "node:net";
 import type { TLSSocket } from "node:tls";
 import WebSocket from "ws";
 import { ed25519 } from "@noble/curves/ed25519";
-import { ACCOUNT_PROFILE_RENEW_MS, type AccountName, accountProfileIssuedAt, signAccountProfile } from "./account-profile.js";
+import { ACCOUNT_PROFILE_RENEW_MS, type AccountName, accountProfileIssuedAt, sameAccountName, signAccountProfile } from "./account-profile.js";
 import { type NetworkName, accountId, encodeAddress } from "./address.js";
 import { toHex } from "./bytes.js";
 import type { LogRules } from "./keylog.js";
@@ -13,6 +13,7 @@ import { logRulesOf, managedMessagingKey } from "./managed.js";
 import { rpc } from "./node.js";
 import { type People, messagingKeyFor } from "./person-keys.js";
 import {
+  FUTURE_SKEW_MS,
   type KeyBinding, encodeAddressRecord, fromBase64Url, messagingKeyOf, signAddressRecord, signKeyBinding, signMailboxAck, toBase64Url,
 } from "./records.js";
 import { messagingPublic, openFrame, sealFrame, serverMessagingSecret } from "./seal.js";
@@ -29,6 +30,10 @@ export interface RelayEndpoint {
   /** The address a name was found at and checked public (a ticket handed out): where a connection goes, the name its
    *  TLS server name, so that the name is never found again elsewhere. */
   address?: string | null;
+  /** The relay that carries this computer's own connection to this one (pipe.ts): set where this one is out of the
+   *  computer's reach, and only for a request — what is asked is still this relay's word, under `cert_sha256`, and
+   *  the relay between is named `key` to carry it by. Never part of what tells relays apart. */
+  through?: RelayEndpoint | null;
 }
 
 /** An endpoint's identity, by which relays are told apart: its URL and its pin. One URL under two pins is two relays to
@@ -59,8 +64,8 @@ export function withoutAddresses(text: string): string {
 }
 
 /** Whether a request failed because the relay showed another certificate than the one its record names: the cause as
- *  code reads it (a finder's `RelayTry.cause`), where `relayFailure` gives its words. */
-export function pinMismatch(e: unknown): boolean {
+ *  code reads it, where `relayFailure` gives its words. */
+function pinMismatch(e: unknown): boolean {
   return /certificate does not match/.test(e instanceof Error ? e.message : String(e));
 }
 
@@ -89,9 +94,12 @@ export interface RelayOptions {
   /** Or the endpoints to use, tried in random order. */
   endpoints?: RelayEndpoint[];
   /** Endpoints tried first in each round, in this order, before the others — a server beside its own node prefers the
-   *  computer's relay (Saltix 48-agents §4) and goes to the network's when that one does not take it. */
-  preferred?: RelayEndpoint[];
-  /** More endpoints, asked before each round of relays (`ChatServer` asks the relays its finder found). */
+   *  computer's relay (Saltix 48-agents §4) and goes to the network's when that one does not take it. A function is
+   *  asked before each round: a host whose order follows the relays that answer — an app's server of the chain, by
+   *  its reach (`Reached.round`) — says it anew each time. */
+  preferred?: RelayEndpoint[] | (() => RelayEndpoint[]);
+  /** More endpoints, asked before each round of relays (`ChatServer` asks a wallet of relays' gateways for its relays
+   *  as they are then). */
   discover?: () => Promise<RelayEndpoint[]>;
   /** The Ed25519 secret of the address you write from — your grain's server key. It never leaves the process. */
   secret: Uint8Array;
@@ -253,8 +261,15 @@ export function usableEndpoint(endpoint: RelayEndpoint): boolean {
   return url.protocol === "wss:" || (url.protocol === "ws:" && LOOPBACK.has(url.hostname));
 }
 
+/** Whether the connection `socket` shows the certificate `pinned` names (its SHA-256, lower-case hex): the one check
+ *  a relay is held to its pin by, whatever is asked of it — a request, a client's connection, a pipe. */
+export function showsPin(socket: TLSSocket, pinned: string): boolean {
+  const raw = socket.getPeerCertificate?.()?.raw;
+  return !!raw && createHash("sha256").update(raw).digest("hex") === pinned;
+}
+
 /** How a connection reaches a name found at a checked address: that address, whatever the name resolves to now. */
-function dialedAt(address: string | null | undefined): { lookup?: LookupFunction } {
+export function dialedAt(address: string | null | undefined): { lookup?: LookupFunction } {
   if (!address) return {};
   const family = isIP(address);
   const lookup = ((_host: string, options: { all?: boolean }, callback: (...args: unknown[]) => void) => {
@@ -263,6 +278,68 @@ function dialedAt(address: string | null | undefined): { lookup?: LookupFunction
   }) as unknown as LookupFunction;
   return { lookup };
 }
+
+/**
+ * A connection to the relay at `endpoint`: `frame` hears each frame it writes, and none before its certificate showed the
+ * pin the endpoint names; `wrong` is told where it shows another, the connection ended. The socket's own events — its
+ * errors, its end — are its caller's to hear.
+ */
+export function relaySocket(endpoint: RelayEndpoint, on: { frame(frame: Record<string, unknown>): void; wrong(error: Error): void }): WebSocket {
+  const pinned = endpoint.cert_sha256?.toLowerCase() ?? null;
+  const ws = new WebSocket(endpoint.url, {
+    rejectUnauthorized: pinned === null, handshakeTimeout: HANDSHAKE_MS, maxPayload: 512 * 1024, ...dialedAt(endpoint.address),
+  });
+  let trusted = !endpoint.url.startsWith("wss:") || pinned === null;
+  ws.on("upgrade", (response: IncomingMessage) => {
+    if (pinned === null) return;
+    trusted = showsPin(response.socket as TLSSocket, pinned);
+    if (!trusted) {
+      ws.terminate();
+      on.wrong(new Error("certificate does not match the relay record"));
+    }
+  });
+  ws.on("message", (data) => {
+    if (!trusted) return;
+    let frame: unknown;
+    try {
+      frame = JSON.parse(data.toString());
+    } catch {
+      return;
+    }
+    // JSON that is no object is no frame, and nothing that reads one is handed it.
+    if (typeof frame === "object" && frame !== null) on.frame(frame as Record<string, unknown>);
+  });
+  return ws;
+}
+
+/** What a relay's `hello` says of it: its key and its network; null where it is no hello's form. */
+export function helloOf(frame: Record<string, unknown>): { relay: Uint8Array; nonce: Uint8Array; sts: number; network: string } | null {
+  const sts = momentOf(frame.sts);
+  try {
+    const [nonce, relay] = [fromBase64Url(String(frame.nonce)), fromBase64Url(String(frame.relay))];
+    return sts === null || nonce.length !== 16 || relay.length !== 32 ? null : { relay, nonce, sts, network: String(frame.network) };
+  } catch {
+    return null;
+  }
+}
+
+/** A moment a relay says, in milliseconds since 1970; null where it is none. */
+const momentOf = (said: unknown): number | null => (typeof said === "number" && Number.isSafeInteger(said) && said >= 0 ? said : null);
+
+/** Whether a relay whose clock says `now` takes a record dated `at`: one dated further ahead it refuses. */
+const takes = (now: number, at: number): boolean => at <= now + FUTURE_SKEW_MS;
+
+/**
+ * What to date a record by for a relay whose clock says `now`: past `after`, the latest this key signed or was told of,
+ * where that relay takes such a date, else that relay's own time. A date it would refuse was some other relay's word —
+ * its clock wrong, or a lie —, and held to it the address would be registered nowhere else again.
+ */
+const datedPast = (now: number, after: number): number => (after >= now && takes(now, after + 1) ? after + 1 : now);
+
+/** The binding to register by at a relay whose clock says `now`: `held` where that relay takes its date, else one signed
+ *  anew. */
+const bindingFor = (now: number, held: KeyBinding | null, after: number, secret: Uint8Array, messagingSecret: Uint8Array): KeyBinding =>
+  held !== null && takes(now, held.issuedAt) ? held : signKeyBinding(secret, messagingPublic(messagingSecret), datedPast(now, after));
 
 /**
  * The relays your own node names (`relay_tickets` on its own interface, Saltix 41-transport §18.4: its choice of the
@@ -559,7 +636,7 @@ export class RelayClient extends EventEmitter {
     if (!entry || !c) return;
     entry.held = false;
     entry.refused = null;
-    entry.binding ??= signKeyBinding(entry.alias.secret, messagingPublic(entry.alias.messagingSecret), c.sts);
+    entry.binding = bindingFor(c.sts, entry.binding, 0, entry.alias.secret, entry.alias.messagingSecret);
     const record = signAddressRecord(entry.alias.secret, entry.binding, c.relay, c.nonce, Math.max(c.sts, entry.binding.issuedAt));
     ws.send(JSON.stringify({ type: "register_alias", record: toBase64Url(encodeAddressRecord(record)), grain: true, app: entry.alias.app }));
   }
@@ -705,26 +782,30 @@ export class RelayClient extends EventEmitter {
    * Say what this address is called (Saltix 09-relay §1.5): a program that writes to people from an address of its own
    * is shown by this name in their chats, where they gave it none, and by its bare address without it. Signed by the
    * address's key, put at the relay now and at each registration, signed again before it lapses; public, and no
-   * identity. An app's server needs none: its app's name is the chain's. Throws a `TypeError` for a name no relay takes
-   * (`accountNameOk`).
+   * identity. An app's server needs none: its app's name is the chain's. With `shown` it asks to be shown by a name of
+   * the chain's or an address under one, which each app proves for itself. Throws a `TypeError` for a name no relay takes
+   * (`accountNameOk`, `shownByOk`).
    */
   present(name: AccountName): void {
-    const said = { firstName: name.firstName, lastName: name.lastName ?? "" };
-    if (this.name && this.name.firstName === said.firstName && this.name.lastName === said.lastName) return;
+    const said: AccountName = { ...name, ...(name.shown ? { shown: { ...name.shown } } : {}) };
+    if (this.name && sameAccountName(this.name, said)) return;
     this.profile = this.signProfile(said);
     this.name = said;
     if (this.ws) this.putProfile(this.ws);
   }
 
   private signProfile(name: AccountName): { bytes: Uint8Array; issuedAt: number } {
-    const issuedAt = Math.max(Date.now() + this.ahead, this.profileAfter + 1);
+    const issuedAt = datedPast(Date.now() + this.ahead, this.profileAfter);
     const bytes = signAccountProfile(this.secret, name, issuedAt);
     this.profileAfter = issuedAt;
     return { bytes, issuedAt };
   }
 
+  /** Whether the profile is signed anew before it is put: its week is over by the relay's clock, or that relay would
+   *  take none of its date. */
   private get profileDue(): boolean {
-    return this.profile !== null && Date.now() + this.ahead - this.profile.issuedAt >= ACCOUNT_PROFILE_RENEW_MS;
+    const now = Date.now() + this.ahead;
+    return this.profile !== null && (now - this.profile.issuedAt >= ACCOUNT_PROFILE_RENEW_MS || !takes(now, this.profile.issuedAt));
   }
 
   private putProfile(ws: WebSocket): void {
@@ -862,7 +943,8 @@ export class RelayClient extends EventEmitter {
     // two pins is tried under both, and only the certificate it shows passes).
     const byId = new Map<string, RelayEndpoint>();
     for (const e of list.filter(usableEndpoint)) if (!byId.has(relayId(e))) byId.set(relayId(e), e);
-    const preferred = (this.options.preferred ?? []).filter(usableEndpoint);
+    const given = this.options.preferred ?? [];
+    const preferred = (typeof given === "function" ? given() : given).filter(usableEndpoint);
     const first = new Set(preferred.map(relayId));
     return [...preferred, ...[...byId.values()].filter((e) => !first.has(relayId(e))).sort(() => Math.random() - 0.5)];
   }
@@ -894,35 +976,13 @@ export class RelayClient extends EventEmitter {
   /** One connection: resolves when it ends, with whether it came to what it was made for. */
   private session(endpoint: RelayEndpoint): Promise<boolean> {
     return new Promise((resolve, reject) => {
-      const pinned = endpoint.cert_sha256?.toLowerCase() ?? null;
-      const ws = new WebSocket(endpoint.url, {
-        rejectUnauthorized: pinned === null, handshakeTimeout: HANDSHAKE_MS, maxPayload: 512 * 1024, ...dialedAt(endpoint.address),
-      });
-      this.dialing = ws;
-      let trusted = !endpoint.url.startsWith("wss:") || pinned === null;
       let registered = false;
       // Whether the connection came to what it was made for: registered, and — an app's server — serving. One that
       // never did counts with the relays that failed, so that a key no relay takes for the app's is not offered to
       // each of them every other second.
       let useful = false;
       let ping: NodeJS.Timeout | undefined;
-      ws.on("upgrade", (response: IncomingMessage) => {
-        if (pinned === null) return;
-        const raw = (response.socket as TLSSocket).getPeerCertificate?.()?.raw;
-        trusted = !!raw && createHash("sha256").update(raw).digest("hex") === pinned;
-        if (!trusted) {
-          ws.terminate();
-          reject(new Error("certificate does not match the relay record"));
-        }
-      });
-      ws.on("message", (data) => {
-        if (!trusted) return;
-        let frame: Record<string, unknown>;
-        try {
-          frame = JSON.parse(data.toString());
-        } catch {
-          return;
-        }
+      const ws = relaySocket(endpoint, { wrong: reject, frame: (frame) => {
         const r = this.onFrame(ws, frame, endpoint);
         if (r === "registered") {
           registered = true;
@@ -957,7 +1017,8 @@ export class RelayClient extends EventEmitter {
           ws.close();
           reject(r);
         }
-      });
+      } });
+      this.dialing = ws;
       ws.on("error", (e) => {
         if (!registered) reject(e);
       });
@@ -1011,11 +1072,9 @@ export class RelayClient extends EventEmitter {
     switch (f.type) {
       case "hello": {
         if (f.network !== this.options.network) return new Error(`the relay is on ${String(f.network)}, not ${this.options.network}`);
-        const nonce = fromBase64Url(String(f.nonce));
-        const relay = fromBase64Url(String(f.relay));
-        const sts = Number(f.sts);
-        if (nonce.length !== 16 || relay.length !== 32 || !Number.isSafeInteger(sts)) return new Error("malformed hello");
-        this.register(ws, relay, nonce, sts);
+        const hello = helloOf(f);
+        if (hello === null) return new Error("malformed hello");
+        this.register(ws, hello.relay, hello.nonce, hello.sts);
         return;
       }
       case "registered":
@@ -1080,7 +1139,7 @@ export class RelayClient extends EventEmitter {
         }
         if (f.message === "auth_failed" && f.detail === "stale" && this.binding) {
           // The relays know a later binding of ours (another relay's clock was ahead): sign one after it.
-          this.bindingAfter = Math.max(Number(f.keyIssuedAt ?? 0), Number(f.issuedAt ?? 0), this.binding.issuedAt) + 1;
+          this.bindingAfter = Math.max(momentOf(f.keyIssuedAt) ?? 0, momentOf(f.issuedAt) ?? 0, this.binding.issuedAt);
           this.binding = null;
           this.log("info", "relay_stale", { relay: relayName(endpoint) });
           return new Error("stale registration: signing a later binding");
@@ -1195,7 +1254,7 @@ export class RelayClient extends EventEmitter {
   private register(ws: WebSocket, relay: Uint8Array, nonce: Uint8Array, sts: number): void {
     this.ahead = sts - Date.now();
     this.challenge = { relay, nonce, sts };
-    if (!this.binding) this.binding = signKeyBinding(this.secret, messagingPublic(this.messagingSecret), Math.max(sts, this.bindingAfter));
+    this.binding = bindingFor(sts, this.binding, this.bindingAfter, this.secret, this.messagingSecret);
     const issuedAt = Math.max(sts, this.binding.issuedAt);
     const record = signAddressRecord(this.secret, this.binding, relay, nonce, issuedAt);
     ws.send(JSON.stringify({ type: "register", record: toBase64Url(encodeAddressRecord(record)) }));

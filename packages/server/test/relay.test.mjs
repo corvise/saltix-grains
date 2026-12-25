@@ -119,8 +119,9 @@ test("frames open only for their recipient, from their sender", () => {
 });
 
 /** A relay that checks registrations like the node does and records what clients send; `answers` are a test's own
- *  answers to a type of frame, each handed the connection and the frame. */
-async function fakeRelay({ network = "devnet", https, answers = {} } = {}) {
+ *  answers to a type of frame, each handed the connection and the frame — a registration's true where it answered —;
+ *  `clock` is how far its clock is from this computer's, `hello` what it says of itself in its true words' place. */
+async function fakeRelay({ network = "devnet", https, answers = {}, clock = 0, hello = {} } = {}) {
   const relayKey = new Uint8Array(32).fill(9);
   const records = new Map();
   /** Managed addresses' records and logs, base64url, by address. */
@@ -132,8 +133,8 @@ async function fakeRelay({ network = "devnet", https, answers = {} } = {}) {
   if (!https) await new Promise((r) => wss.once("listening", r));
   wss.on("connection", (ws) => {
     const nonce = new Uint8Array(16).fill(Math.floor(Math.random() * 255));
-    const sts = Date.now();
-    ws.send(JSON.stringify({ type: "hello", nonce: toBase64Url(nonce), sts, relay: toBase64Url(relayKey), network, prices: { frame: "1", file_mib: "1", turn_kib: "1" } }));
+    const sts = Date.now() + clock;
+    ws.send(JSON.stringify({ type: "hello", nonce: toBase64Url(nonce), sts, relay: toBase64Url(relayKey), network, prices: { frame: "1", file_mib: "1", turn_kib: "1" }, ...hello }));
     ws.on("message", (data) => {
       const f = JSON.parse(data.toString());
       sent.push(f);
@@ -142,8 +143,9 @@ async function fakeRelay({ network = "devnet", https, answers = {} } = {}) {
         w.resolve(f);
       }
       if (f.type === "register") {
+        if (answers.register?.(ws, f)) return;
         const r = decodeAddressRecord(fromBase64Url(f.record));
-        const ok = recordProblem(r, Date.now()) === null && toHex(r.relay) === toHex(relayKey) && toHex(r.nonce) === toHex(nonce) &&
+        const ok = recordProblem(r, Date.now() + clock) === null && toHex(r.relay) === toHex(relayKey) && toHex(r.nonce) === toHex(nonce) &&
           Math.abs(r.issuedAt - sts) <= 600_000 && r.device === null;
         if (!ok) return ws.send(JSON.stringify({ type: "error", message: "auth_failed", detail: "invalid" }));
         const address = encodeAddress(network, accountId(r.key.accountKey));
@@ -177,6 +179,10 @@ async function fakeRelay({ network = "devnet", https, answers = {} } = {}) {
     },
     deliver(frame) {
       for (const ws of clients) if (ws.address === frame.to) ws.send(JSON.stringify(frame));
+    },
+    /** `text` to every client as it is, whether it is a frame or not. */
+    say(text) {
+      for (const ws of clients) ws.send(text);
     },
     /** End every connection of `address`, as a relay that restarts does. */
     kick(address) {
@@ -795,6 +801,135 @@ test("a relay that always shows a later profile, or takes no more for now, is no
   await settled(() => count("relay_profile_stored") === 1, "taken a minute on");
   assert.equal(puts().length, 4);
   assert.equal(puts()[3].profile, puts()[2].profile, "the one that was not taken");
+});
+
+// A relay is one of many, found by a ticket anyone licensed may hand out: what it says ends no program that reads it, and
+// dates nothing another relay would refuse.
+const YEAR = 365 * 86_400_000;
+
+test("what is no hello and what is no frame end no program: the next relay is taken, and the next frame read", { timeout: 60_000 }, async (t) => {
+  const secret = new Uint8Array(32).fill(0x75);
+  const honest = await fakeRelay();
+  t.after(() => honest.close());
+  for (const hello of [{ nonce: undefined }, { nonce: "!!!" }, { nonce: "aaaaaaaaaaaaaaaaaaaaaa" }, { nonce: "AAAA" }, { relay: {} }, { relay: "a" }, { sts: undefined }, { sts: -5 }, { sts: 1.5 }, { sts: "soon" }]) {
+    const said = journal();
+    const broken = await fakeRelay({ hello });
+    const client = await RelayClient.connect({ preferred: [{ url: broken.url(), cert_sha256: null }], endpoints: [{ url: honest.url(), cert_sha256: null }], secret, network: "devnet", log: said.log });
+    try {
+      assert.equal(broken.sent.length, 0, `nothing is signed for ${JSON.stringify(hello)}`);
+      assert.equal(said.of("relay_registered").length, 1);
+      for (const text of ["null", "5", "[]", "\"message\"", "true", "{", "{}", "{\"type\":null}"]) honest.say(text);
+      const user = honest.user(0x51);
+      const heard = new Promise((resolve) => client.once("frame", resolve));
+      const payload = toBase64Url(sealFrame(new TextEncoder().encode("hi"), messagingPublic(serverMessagingSecret(secret)), user.messaging));
+      honest.deliver({ type: "message", to: client.address, from: user.address, msgId: "m1", payload });
+      assert.equal(new TextDecoder().decode((await within(heard, "the frame after what is none")).payload), "hi");
+    } finally {
+      client.close();
+      await broken.close();
+    }
+  }
+});
+
+test("a relay whose clock is a year ahead dates nothing the next relay refuses: the address, its aliases and its profile", { timeout: 60_000 }, async (t) => {
+  const secret = new Uint8Array(32).fill(0x76);
+  const held = (relay) => relay.sent.filter((f) => f.type === "register_alias").map((f) => decodeAddressRecord(fromBase64Url(f.record)));
+  const answers = {
+    register_alias: (ws, f) => ws.send(JSON.stringify({ type: "alias_registered", aliasPubkey: encodeAddress("devnet", accountId(decodeAddressRecord(fromBase64Url(f.record)).key.accountKey)) })),
+  };
+  const [ahead, honest] = [await fakeRelay({ clock: YEAR, answers }), await fakeRelay({ answers })];
+  const client = await RelayClient.connect({ preferred: [{ url: ahead.url(), cert_sha256: null }], endpoints: [{ url: honest.url(), cert_sha256: null }], secret, network: "devnet", ...quiet });
+  t.after(async () => {
+    client.close();
+    await honest.close();
+  });
+  client.present({ firstName: "Max" });
+  client.alias({ secret: new Uint8Array(32).fill(0x77), messagingSecret: new Uint8Array(32).fill(0x78), app: "bakery" });
+  await until(() => held(ahead).length === 1 && ahead.sent.some((f) => f.type === "profile_put"), "all three at the first relay");
+  // By a clock that is wrong the first relay is served as it asks: a computer whose own clock is wrong needs that.
+  assert.ok(held(ahead)[0].key.issuedAt > Date.now() + YEAR / 2);
+
+  await ahead.close();
+  await until(() => honest.records.has(client.address), "the honest relay to take the address", 20_000);
+  await until(() => held(honest).length === 1 && honest.sent.some((f) => f.type === "profile_put"), "its alias and its profile there");
+  assert.equal(recordProblem(held(honest)[0], Date.now()), null);
+  assert.ok(Math.abs(accountProfileIssuedAt(fromBase64Url(honest.sent.find((f) => f.type === "profile_put").profile)) - Date.now()) < 60_000);
+});
+
+test("one binding is shown at every relay, and one refused as older with no date said is followed by a later one", { timeout: 60_000 }, async (t) => {
+  const datesOf = (into, refused) => (ws, f) => {
+    into.push(decodeAddressRecord(fromBase64Url(f.record)).key.issuedAt);
+    if (into.length > refused) return false;
+    ws.send(JSON.stringify({ type: "error", message: "auth_failed", detail: "stale" }));
+    return true;
+  };
+  const [first, then] = [[], []];
+  const ahead = await fakeRelay({ clock: 60_000, answers: { register: datesOf(first, 0) } });
+  const other = await fakeRelay({ answers: { register: datesOf(then, 1) } });
+  const client = await RelayClient.connect({ preferred: [{ url: ahead.url(), cert_sha256: null }], endpoints: [{ url: other.url(), cert_sha256: null }], secret: new Uint8Array(32).fill(0x79), network: "devnet", ...quiet });
+  t.after(async () => {
+    client.close();
+    await other.close();
+  });
+  await ahead.close();
+  await until(() => other.records.has(client.address), "the other relay to take the address", 20_000);
+  assert.equal(first.length, 1);
+  assert.deepEqual(then, [first[0], first[0] + 1]);
+});
+
+test("the later binding a relay tells of is signed past, unless no relay would take what is dated after it", { timeout: 120_000 }, async () => {
+  const minute = 60_000;
+  await Promise.all([
+    ...[YEAR + Date.now(), 1e300, "!!!", {}, "9".repeat(40), -5, null].map((said) => [said, false]),
+    [Date.now() + minute, true],
+  ].map(async ([keyIssuedAt, past], i) => {
+    let first = true;
+    const dates = [];
+    const relay = await fakeRelay({ answers: { register: (ws, f) => {
+      dates.push(decodeAddressRecord(fromBase64Url(f.record)).key.issuedAt);
+      if (!first) return false;
+      first = false;
+      ws.send(JSON.stringify({ type: "error", message: "auth_failed", detail: "stale", keyIssuedAt }));
+      return true;
+    } } });
+    const client = await RelayClient.connect({ endpoints: [{ url: relay.url(), cert_sha256: null }], secret: new Uint8Array(32).fill(0x80 + i), network: "devnet", ...quiet });
+    client.close();
+    await relay.close();
+    assert.equal(dates.length, 2, `registered at the second go, told ${JSON.stringify(keyIssuedAt)}`);
+    if (past) assert.equal(dates[1], keyIssuedAt + 1);
+    else assert.ok(dates[1] > dates[0] && dates[1] < Date.now() + minute, "past its own, by the relay's clock");
+  }));
+});
+
+test("a host that says its first endpoints by a function is asked before each round, and its order is the round's", { timeout: 60_000 }, async () => {
+  const first = await fakeRelay();
+  const second = await fakeRelay();
+  // Nothing listens there: a relay a network blocks, refused at once.
+  const silent = { url: "ws://127.0.0.1:1/", cert_sha256: null };
+  const at = (relay) => ({ url: relay.url(), cert_sha256: null });
+  const said = journal();
+  let rounds = 0;
+  // The first round names the silent relay alone; the host learns it gave no answer, and says another order.
+  const client = await within(
+    RelayClient.connect({
+      preferred: () => {
+        rounds += 1;
+        return rounds === 1 ? [silent] : [at(second), silent, at(first)];
+      },
+      secret: new Uint8Array(32).fill(0x6c), network: "devnet", timeoutMs: 20_000, log: said.log,
+    }),
+    "the second round's registration",
+  );
+  try {
+    assert.equal(rounds, 2, "asked once before each round");
+    assert.equal(said.of("relay_failed").length, 1, "the silent relay was tried once, in the round that named it first");
+    assert.ok(second.records.has(client.address), "the round goes in the order the host said");
+    assert.ok(!first.records.has(client.address));
+  } finally {
+    client.close();
+    await first.close();
+    await second.close();
+  }
 });
 
 test("a server beside its node prefers its own relay, says typing and read, and hears its activation and account", async () => {

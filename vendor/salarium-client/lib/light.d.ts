@@ -7,7 +7,7 @@
  * `Chain` carries a task's.
  */
 import type { Module } from "./module.js";
-import type { AddressForms, By, Call, CallData, ComputerAnswerRead, ComputerCode, DataBeginForm, DataHead, DataBegun, DataChange, DataKeys, DataNext, DataPhrase, DataRing, DataSecret, DataSigned, DataWords, DataWordsForm, DeviceKey, FilePinAsked, FilePinForm, FilePinMade, DocumentForm, Envelope, Fields, Hex, Judge, KeyForm, LightStatus, Made, ManifestView, MemberProofRead, OwnAccounts, Package, PackageBytes, PackageForm, PairCoded, PairMemberForm, PairOwn, PairPhoneForm, PairRefused, PairSlot, PublishOfferForm, PublishCard, PublishOfferMade, PublishOffered, PublishRecord, Step, WayBackThing, Task, ToSign } from "./types.js";
+import type { AddressForms, By, Call, CallData, ComputerAnswerRead, ComputerCode, DataBeginForm, DataHandover, DataHead, DataBegun, DataChange, DataKeys, DataNext, DataPhrase, DataRing, DataSecret, DataSigned, DataWords, DataWordsForm, DeviceKey, FilePinAsked, FilePinForm, FilePinMade, DocumentForm, Envelope, Fields, FoundRelay, Hex, Judge, KeyForm, LightStatus, Made, ManifestView, MemberProofRead, NameMarks, NamesFree, OwnAccounts, Package, PackageBytes, PackageForm, PairCoded, PairMemberForm, PairOwn, PairPhoneForm, PairRefused, PairSlot, PublishOfferForm, PublishCard, PublishOfferMade, PublishOffered, PublishRecord, Step, WayBackThing, Task, ToSign, ZonePut, ZoneRecordForm } from "./types.js";
 /** `0x` and the hex of `bytes`. */
 export declare function hexOf(bytes: Uint8Array): Hex;
 /** The account of an Ed25519 key `key`, in both written forms of the network of `prefix` (`salt`, `tsalt`, `dsalt`). */
@@ -75,20 +75,31 @@ export declare function dataNext(module: Module, form: {
     held: Hex;
     secret: DataSecret;
     word: Hex;
-    version?: number;
     change: DataChange;
 }): DataNext;
-/** A hand-over of a new secret opened by the member it is for, once `link` is of the hold it gives. */
+/** The hand-overs made to a member since `before`, the newest secret it holds — `run`, each item's sealed bytes in
+ * the order `dataHead` names their keys —, opened in turn: every secret of the run, each its member's to keep, the last
+ * the one in force, held to the hold's head. */
 export declare function dataHandover(module: Module, form: {
     held: Hex;
-    link: Hex;
     word: Hex;
     member: Hex;
     before: DataSecret;
-    version: number;
-    sealed: Hex;
+    run: Hex[];
 }): {
+    secrets: DataSecret[];
+} | {
+    refused: string;
+};
+/** The secret in force at the hold's head handed over again to every other member, by the member of `word` that holds
+ * it and the one before (specs/63-data-protection.md §11.2): what finishes a generation its maker left. */
+export declare function dataHandovers(module: Module, form: {
+    held: Hex;
+    word: Hex;
+    before: DataSecret;
     secret: DataSecret;
+}): {
+    handovers: DataHandover[];
 } | {
     refused: string;
 };
@@ -144,8 +155,13 @@ export declare function dataEnvelopeOpen(module: Module, form: {
     refused: string;
 };
 /** The head of a hold as it stands (specs/63-data-protection.md §6.6): its number and generation, its level and wait,
- * whether it ended the chain, its members by their device and their chip's word key, and the devices it admits. */
-export declare function dataHead(module: Module, held: Hex): DataHead;
+ * whether it ended the chain, its members by their device and their chip's word key, and the devices it admits. Asked
+ * `since`, the generation of the newest secret a member holds, each member's row names the keys of the hand-overs made
+ * to it since; asked `led_by`, a device secret, whether it is the one in force. */
+export declare function dataHead(module: Module, held: Hex, asked?: {
+    since?: number;
+    led_by?: DataSecret;
+}): DataHead;
 /** A way back's signer for an account — the device of kind 4 a quorum adds — and, of a new sheet, its words, once;
  * with `held`, the key its copy of the hold's head's generation is kept under, what a phone coming back reads it by. */
 export declare function wayBackSigner(module: Module, form: {
@@ -279,6 +295,14 @@ export declare class Light {
     static restore(module: Module, genesis: Uint8Array, saved: Hex): Light;
     /** What it keeps across a start: its list, its records, its newest checked headers. */
     save(): Hex;
+    /** Whether each of `names` is free, by the marks it holds and with no request to any node (specs/55-issuers.md §5.6):
+     * what `Chain.namesFree` answers once it brought the marks to where the chain is. */
+    namesFree(names: readonly string[]): NamesFree;
+    /** Its marks of the names that are not free, as its host keeps them for its next start; `null` where it holds none. */
+    saveMarks(): string | null;
+    /** What `saveMarks` gave, taken back by a client of the same network. Another network's, or a text that is no set's, is
+     * `Refused`, `saved`, and its own stay. */
+    restoreMarks(saved: string): NameMarks;
     /** Its place in the module freed. */
     close(): void;
     /** What it holds, as of its last request here or its last run's end. */
@@ -321,6 +345,12 @@ export declare class Light {
     /** What a new phrase's first root — its key `publicKey` — signs to take `account` over. */
     newRoot(account: string, publicKey: Hex, nextDigest: Hex): Hex;
     /**
+     * The relay `ticket` names — a text a person handed over (specs/41-transport.md §18.6) —, read with nothing asked and
+     * its time judged by no clock: the next look for relays proves it. {@link Refused} by the reason where it is no
+     * ticket of a relay this client may use.
+     */
+    relayTicket(ticket: string): FoundRelay;
+    /**
      * What a signing device signs to be a way back of `account` (specs/63-data-protection.md §8.1): the digest of the
      * typed data under this network's domain, its type, and the notice the device shows.
      */
@@ -352,6 +382,16 @@ export declare class Light {
         count: string;
         signed: Hex;
     };
+    /**
+     * What stands at a label under a name, said by whoever holds the zone's key (specs/59-zones.md §4): what that key
+     * signs, as it is. {@link Refused} `name`, `label` or `leads_to` where one has no name's form.
+     */
+    zoneRecordMessage(record: ZoneRecordForm): Hex;
+    /**
+     * The record `record` signed: the `zone_put` frame a relay takes it by. {@link Refused} `signature` where that is
+     * not the zone's key's over this record.
+     */
+    zoneRecordSigned(record: ZoneRecordForm, signature: Hex): ZonePut;
     /**
      * An app's next package proposed to its owner's wallet by a server paired with the app (specs/12-grains.md §10),
      * for this network: what the server's key signs, as it is, and when the offer ends (Unix ms). {@link Refused}

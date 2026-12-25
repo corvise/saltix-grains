@@ -5,6 +5,11 @@ Who answers an app's users, and how they reach them. An app's Connect profile na
 app's Connect sheet and its card, and opens it when a user taps it. It may be a person, or a program that answers and
 hands over to a person when it cannot: this SDK's **support agent**.
 
+> **What is on the network today.** An app's Connect profile, and with it the support contact, is being moved onto the
+> release's network ([the network today](how-it-works.md#the-network-today)): `grain profile`, `grain support` and
+> `grain bind` say so there, and sign nothing. An app's program answers its users in the app's chat today
+> ([chats.md](chats.md)); this guide says how the contact works.
+
 ## The four forms
 
 | `support` | What a user's Saltix does | Who reaches it | Networks |

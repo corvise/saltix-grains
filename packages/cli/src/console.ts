@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  type AppHoldsStore, type AppKey, type ChatSent, ChatServer, type KeyOffered, type Reached, RelayClient, fileChatStore, reachedNetwork,
+  type AppHoldsStore, type AppKey, type ChatSent, ChatServer, type KeyOffered, type Reached, RelayClient, appWritten, fileChatStore, reachedNetwork,
 } from "@saltix/grain-server";
 import { type DevLog, GRAIN_DIR, grainDir } from "./devlog.js";
 
@@ -110,7 +110,7 @@ export interface Desk {
  *  the person's tap — asked in the app's chat, and on the screen where they confirmed the pairing. The words a coding
  *  agent passes on (the owner, 2026-12-04: his agent could only say that the app saw nobody of its team). */
 export const ownerIntroduces = (slug: string): string =>
-  `its owner opens @${slug}'s chat in Saltix and taps «Introduce this phone» there («Представить телефон»: Saltix asks for it ` +
+  `its owner opens ${appWritten(slug)}'s chat in Saltix and taps «Introduce this phone» there («Представить телефон»: Saltix asks for it ` +
   "where the owner's account signs with a PIN or a signing device)";
 
 /** How a version reached its owner: by the card in the app's console, by a code to scan, or by neither — an offer no
@@ -192,7 +192,9 @@ export async function openConsole(dir: string, reached: Reached, key: AppKey, ho
   let server: ChatServer;
   try {
     relay = await RelayClient.connect({
-      endpoints: [...reached.relays], secret: key.secret(), network, app: key.slug, ackKept: "by_handler", timeoutMs: CONSOLE_READY_MS, log: said,
+      // In the order the reach gives before each round: where a found relay reads the chain, the console is served
+      // through the found ones first (`Reached.round`).
+      preferred: () => reached.round(), secret: key.secret(), network, app: key.slug, ackKept: "by_handler", timeoutMs: CONSOLE_READY_MS, log: said,
     });
     server = await ChatServer.start({
       reached, appKey: key, relay, store: fileChatStore(join(grainDir(dir), "console.json")), holds, log: said,

@@ -19,8 +19,9 @@ A node's JSON-RPC interface: what wallets, the SDK and the `grain` command line 
   WebSocket subscriptions (`GET /ws`: `subscribe {topic}` with `heads`, `account` or `transaction`), which no relay
   serves.
 - **At any relay**: `POST /rpc` on the relay's client port, over its TLS, pinned by its record's `cert_sha256`
-  ([relays](relays.md#relay-records-and-certificate-pinning)). That is how the SDK reaches the network with no node of
-  its own (`publicGateways`, `--relay`): a call goes on to the next relay when one fails. A relay answers the methods
+  ([relays](relays.md#relay-records-and-certificate-pinning)). That is how a program reaches a registry through relays
+  it is given (`RelayGateways` over their endpoints): a call goes on to the next relay when one fails. A relay answers
+  the methods
   below (and the explorer's reads) from its own node; any other method is `-32601` ("not served here"). Per client (an
   IPv4 address or an IPv6 /64): 4 requests at once, 20 a second with a burst of 60, HTTP `429` past them. Heavy reads
   (`account_history`, `grain_list`, `grain_history`, `grain_stats_list`, `handle_search`, `license_list`, a

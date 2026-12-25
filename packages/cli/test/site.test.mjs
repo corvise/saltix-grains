@@ -7,17 +7,21 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import * as server from "@saltix/grain-server";
+import * as page from "@saltix/grain";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
 import { HANG_MS } from "../../../scripts/hang.mjs";
 import { scratch } from "../../../scripts/scratch.mjs";
 import { makeBundle } from "../dist/bundle.js";
 import { serve } from "../dist/dev.js";
 import { connectJson } from "../dist/template.js";
-import { SITE_PROFILE, lintSite, servedAt, siteHost, siteMark } from "../dist/site.js";
+import { SITE_PROFILE, lintSite, servedAt, siteMark } from "../dist/site.js";
 
 const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 const grain = (args, cwd) => spawnSync("node", [main, ...args], { cwd, encoding: "utf8", timeout: HANG_MS });
 const vectors = goldenVectors("sites-v1.json");
+/** The link that carries an address to whoever is outside Saltix: one of the apps' own formats, which `appLink` writes. */
+const links = goldenVectors("address-links-v1.json");
 
 /** A new site's project. */
 function made(...words) {
@@ -28,8 +32,51 @@ function made(...words) {
 }
 const manifestOf = (dir) => JSON.parse(readFileSync(join(dir, "grain.json"), "utf8"));
 
-test("a name's address is every reader's", () => {
-  for (const { name, host } of vectors.hosts) assert.equal(siteHost(name), host);
+test("a name is read as it is shown where a command asks for one: @name and its address, in any case", () => {
+  for (const { name, host } of vectors.hosts) {
+    assert.equal(server.typedName(`@${name}`), name);
+    assert.equal(server.typedName(host), name);
+    assert.equal(server.typedName(` @${name.toUpperCase()}\n`), name);
+    assert.equal(server.typedName(host.toUpperCase()), name);
+    assert.equal(server.typedName(name), name, "the name itself comes back as it is");
+  }
+  // A `_` a person wrote in an address is the `-` it stands under.
+  assert.equal(server.typedName("my_shop.salt"), "my_shop");
+  // What is none of them comes back as it was typed, for its reader's own refusal: a name with a capital, a slug of the
+  // registry's form, a label no name can be, a zone's address, an address with a scheme or a path, another zone's.
+  for (const no of ["Notes", "my-shop", "@my-shop", "a--b.salt", "shop-.salt", "9lives.salt", "@", ".salt", "a.b.salt", "https://chess.salt", "chess.salt/board", "chess.com", "x".repeat(33) + ".salt", ""]) {
+    assert.equal(server.typedName(no), no, no);
+  }
+});
+
+test("a name's address is every reader's, and so is the link that carries it", () => {
+  const { carrier, addresses } = links;
+  for (const { name, host } of vectors.hosts) {
+    assert.equal(server.saltHost(name), host);
+    assert.equal(server.appWritten(name), host, "what the SDK's own words say an app by");
+    // An app's address and its link: the server's and the page's own, which imports nothing, write the same.
+    for (const of of [server, page]) {
+      assert.equal(of.appAddress(name), host);
+      assert.equal(of.appLink(name), carrier + host);
+      assert.equal(of.appAddress(name, "room-7"), `${host}?start=room-7`);
+      assert.equal(of.appLink(name, "room-7"), `${carrier}${host}?start=room-7`);
+    }
+  }
+  // What the functions write is what the link's readers take: each of the vectors' carried addresses that is a name's
+  // alone, or a name's with what an app's link passes on, is written again from its name.
+  const written = addresses.filter(({ tail }) => tail === "" || /^\?start=[A-Za-z0-9_-]{1,64}$/.test(tail));
+  assert.ok(written.some(({ tail }) => tail !== "") && written.length >= 5, "an address with a start among them");
+  for (const { address, host, tail } of written) {
+    const name = host.slice(0, -".salt".length).replaceAll("-", "_");
+    const start = tail === "" ? undefined : tail.slice("?start=".length);
+    for (const of of [server, page]) {
+      assert.equal(of.appAddress(name, start), address);
+      assert.equal(of.appLink(name, start), carrier + address);
+    }
+  }
+  // A slug of the registry's form before stands at no address: the SDK's words say it by its link, and it has no other.
+  assert.equal(server.appWritten("chess-bot"), "salt:grain/chess-bot");
+  for (const of of [server, page]) assert.throws(() => of.appAddress("chess-bot"));
 });
 
 test("a mark is one only in its form", () => {

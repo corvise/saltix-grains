@@ -83,6 +83,9 @@ function chainOf(world = {}) {
     // The documents the keepers of each package hold, each a played one: `0x`, its kind, its count and the key that
     // signed it, a byte each. `appKey` is the key the app's packages name.
     documents: new Map(), appKey: "aa", readFails: null, bringFails: 0, lapsed: new Set(),
+    // Whether the network sells names for a commitment, and the prices it holds by each purchase's secret, with the
+    // second each may take its name from.
+    commits: false, paidFor: new Map(), clock: 0,
     ...world,
   };
   const asked = { standing: 0, sent: [], fees: [], puts: [], kept: 0, opened: 0, rests: [], days: [], read: [], brought: [], order: [] };
@@ -116,9 +119,16 @@ function chainOf(world = {}) {
         height: w.height, version: w.version, slot: w.slot, baseFee: 1_000_000_000n,
         account: w.account === null ? null : { nonce: String(w.account.nonce), spendable: w.account.spendable },
         held: held === null ? null : { owner: held.owner, version: held.version, kept: held.kept },
-        sale: held === null ? w.free : { ...w.free, free: false, why: "held" },
+        free: w.commits && held === null ? { price: w.free.at_once, issuer: ISSUER, height: w.height } : null,
+        sale: w.commits && held === null ? null : held === null ? w.free : { ...w.free, free: false, why: "held" },
         ...priced(name, set, days),
       };
+    },
+    async purchase({ name, buyer, secret }) {
+      const paid = w.unseen > 0 ? undefined : w.paidFor.get(secret);
+      w.unseen = Math.max((w.unseen ?? 0) - 1, 0);
+      if (paid === undefined || paid.name !== name || paid.buyer !== buyer) return null;
+      return { at: { clock: "0", height: "0" }, takes: { clock: String(paid.takes), height: "0" }, expires: "0", ripe: w.clock >= paid.takes, clock: String(w.clock) };
     },
     async fee(call) {
       asked.fees.push(Object.keys(call)[0]);
@@ -131,7 +141,20 @@ function chainOf(world = {}) {
       if (w.failing === kind) return { applied: false, reason: w.failingReason ?? "keep_days" };
       if (w.account.spendable < value + FEE) return { applied: false, reason: "balance" };
       w.account = { nonce: w.account.nonce + 1, spendable: w.account.spendable - value - FEE };
-      if (kind === "buy_name") w.names.set(call.buy_name.name, { owner: ME.hex, version: 0, kept: null });
+      // The contract takes a commitment once: another call of it brings what it carried back.
+      if (kind === "commit_name" && w.paidFor.has(call.commit_name.secret)) {
+        w.account.spendable += value;
+        return { applied: false, reason: "reverted" };
+      }
+      if (kind === "commit_name") w.paidFor.set(call.commit_name.secret, { name: call.commit_name.name, buyer: call.commit_name.buyer, value, takes: w.clock + 90 });
+      if (kind === "buy_name" && w.commits) {
+        const paid = w.paidFor.get(call.buy_name.secret);
+        if (paid === undefined || w.clock < paid.takes) return { applied: false, reason: "reverted" };
+        w.paidFor.delete(call.buy_name.secret);
+        // Taken by another meanwhile: the price comes back in the same call.
+        if (w.names.has(call.buy_name.name)) w.account.spendable += paid.value;
+        else w.names.set(call.buy_name.name, { owner: ME.hex, version: 0, kept: null });
+      } else if (kind === "buy_name") w.names.set(call.buy_name.name, { owner: ME.hex, version: 0, kept: null });
       if (kind === "set_app_paid") {
         const held = w.names.get(call.set_app_paid.name);
         const quote = priced(call.set_app_paid.name, { package: call.set_app_paid.package, size: call.set_app_paid.size }, 0).keep;
@@ -205,6 +228,8 @@ function chainOf(world = {}) {
     async rest(ms) {
       asked.rests.push(ms);
       w.now = (w.now ?? 0) + ms;
+      if (!w.stands) w.clock += ms / 1000;
+      w.meanwhile?.();
     },
   };
   return { chain, asked, world: w };
@@ -237,6 +262,123 @@ test("a first publish buys the name, sets the package with what its keeping cost
   assert.deepEqual(stepsOf(told), ["name:bought", "keeping:paid", "put:taken", "put:taken", "put:taken", "kept:0/4", "kept:4/4", "opened"]);
   assert.deepEqual(done, { name: "notes2026", package: app.made.package, version: 1, paid: 429, today: 400, keepers: 4, of: 4, changed: true });
   assert.equal(world.account.spendable, 100n * SALT - 10n * SALT - 30n * RATE - 2n * FEE);
+});
+
+test("where the network sells names for a commitment, the name is paid for before it is said and taken once the payment is old enough", async () => {
+  const app = packaged();
+  const { chain, asked, world } = chainOf({ version: 16, commits: true });
+  const [told, kept] = [[], []];
+  const keep = (purchase) => { kept.push(purchase); asked.order.push(purchase === null ? "let go" : "kept"); };
+  let had = null;
+  const tell = (step) => {
+    told.push(step);
+    if (step.state === "bought") had = world.clock;
+  };
+  const done = await publishApp(chain, "notes2026", app, { tell, now: () => world.now ?? 0, purchase: { held: null, keep } });
+  assert.deepEqual(asked.sent.map(({ kind, value, nonce }) => [kind, value, nonce]),
+    [["commit_name", 10n * SALT, "3"], ["buy_name", 0n, "4"], ["set_app_paid", 30n * RATE, "5"]]);
+  // One purchase from its payment to its end: its secret kept before anything is paid, let go of once the name is had.
+  assert.deepEqual(asked.order.slice(0, 5), ["kept", "sent:commit_name", "sent:buy_name", "let go", "sent:set_app_paid"]);
+  const [purchase] = kept;
+  assert.deepEqual([purchase.name, purchase.buyer, purchase.issuer], ["notes2026", ME.address, ISSUER]);
+  assert.match(purchase.secret, /^0x[0-9a-f]{64}$/);
+  assert.equal(kept[1], null);
+  const { kind: _paid, value: _value, nonce: _nonce, ...paid } = asked.sent[0];
+  assert.deepEqual(paid, purchase);
+  assert.deepEqual([asked.sent[1].secret, asked.sent[1].issuer], [purchase.secret, ISSUER]);
+  // All three were counted before the first was sent, and the wait is the chain's clock's.
+  assert.deepEqual(asked.fees.slice(0, 3), ["commit_name", "buy_name", "set_app_paid"]);
+  assert.equal(had, 90);
+  assert.deepEqual(told[0], { step: "name", state: "paid", price: (10n * SALT).toString(), waits: 90 });
+  assert.deepEqual(stepsOf(told).slice(0, 3), ["name:paid", "name:bought", "keeping:paid"]);
+  assert.equal(done.version, 1);
+  assert.equal(world.account.spendable, 100n * SALT - 10n * SALT - 30n * RATE - 3n * FEE);
+});
+
+test("a purchase cut short is finished by the next run, and pays nothing twice", async () => {
+  const app = packaged();
+  const { chain, asked, world } = chainOf({ version: 16, commits: true, stands: true });
+  let held = null;
+  const purchase = () => ({ held, keep: (now) => { held = now; } });
+  // The chain's clock stands: the run ends by its own wait, its purchase kept.
+  await assert.rejects(publishApp(chain, "notes2026", app, { now: () => world.now ?? 0, purchase: purchase() }), refusedAs("name_waits"));
+  assert.notEqual(held, null);
+  const spent = world.account.spendable;
+  world.stands = false;
+  const told = [];
+  await publishApp(chain, "notes2026", app, { now: () => world.now ?? 0, purchase: purchase(), tell: (step) => told.push(step) });
+  assert.deepEqual(asked.sent.map((call) => call.kind), ["commit_name", "buy_name", "set_app_paid"]);
+  assert.equal(told[0].price, undefined, "nothing was paid by this run for the name");
+  assert.equal(world.account.spendable, spent - 30n * RATE - 2n * FEE);
+  assert.equal(held, null);
+  // What was paid for is finished also where the network keeps no app any more: its name, or its price, is the account's.
+  const none = chainOf({ version: 4, commits: true, stands: true });
+  await assert.rejects(publishApp(none.chain, "notes2026", app, { now: () => none.world.now ?? 0 }), refusedAs("no_keeping"));
+  held = { name: "notes2026", buyer: ME.address, issuer: ISSUER, secret: `0x${"08".repeat(32)}` };
+  none.world.paidFor.set(held.secret, { name: held.name, buyer: held.buyer, value: 10n * SALT, takes: 0 });
+  await assert.rejects(publishApp(none.chain, "notes2026", app, { purchase: purchase() }), refusedAs("no_keeping"));
+  assert.deepEqual([held, none.world.names.get("notes2026").owner], [null, ME.hex]);
+  // One whose name an earlier run took, cut short before it let go of it, is let go of; another name's says nothing.
+  held = { name: "notes2026", buyer: ME.address, issuer: ISSUER, secret: `0x${"07".repeat(32)}` };
+  await publishApp(chain, "notes2026", app, { purchase: purchase() });
+  assert.equal(held, null);
+  assert.equal(asked.sent.length, 3);
+  // Another name's is its host's mistake: nothing is sent, and it stays held.
+  held = { name: "other2026", buyer: ME.address, issuer: ISSUER, secret: `0x${"07".repeat(32)}` };
+  await assert.rejects(publishApp(chain, "notes2026", app, { purchase: purchase() }), /is of "other2026"/);
+  assert.notEqual(held, null);
+  assert.equal(asked.sent.length, 3);
+});
+
+test("a purchase whose payment nobody saw is paid for as it was begun, so that one price takes the name whichever call lands", async () => {
+  const begun = { name: "notes2026", buyer: ME.address, issuer: ISSUER, secret: `0x${"09".repeat(32)}` };
+  const run = async (world, held = begun) => {
+    const made = chainOf({ version: 16, commits: true, ...world });
+    const kept = [];
+    await publishApp(made.chain, "notes2026", packaged(), { now: () => made.world.now ?? 0, purchase: { held, keep: (now) => { kept.push(now); } } });
+    return { ...made, kept };
+  };
+  // It never landed: this run's call is the same commitment.
+  const lost = await run({});
+  assert.equal(lost.asked.sent[0].secret, begun.secret);
+  assert.deepEqual(lost.kept, [begun, null]);
+  // It lands before this run's call does, which the contract refuses: the name is taken by the one price paid.
+  const landed = await run({ unseen: 1, paidFor: new Map([[begun.secret, { name: begun.name, buyer: begun.buyer, value: 10n * SALT, takes: 0 }]]) });
+  assert.deepEqual(landed.asked.sent.map((call) => call.kind), ["commit_name", "buy_name", "set_app_paid"]);
+  assert.equal(landed.world.account.spendable, 100n * SALT - 30n * RATE - 3n * FEE);
+  // One begun with the contract the network no longer sells by is begun anew.
+  const moved = await run({}, { ...begun, issuer: `0x${"dd".repeat(20)}` });
+  assert.notEqual(moved.asked.sent[0].secret, begun.secret);
+  assert.equal(moved.asked.sent[0].issuer, ISSUER);
+});
+
+test("a name another account took meanwhile gives its price back, and nothing more is sent", async () => {
+  const { chain, asked, world } = chainOf({ version: 16, commits: true });
+  world.meanwhile = () => world.names.set("notes2026", { owner: OTHER, version: 0, kept: null });
+  let held = null;
+  await assert.rejects(publishApp(chain, "notes2026", packaged(), { now: () => world.now ?? 0, purchase: { held, keep: (now) => { held = now; } } }),
+    (error) => refusedAs("name_taken")(error) && error.detail.returned === "true");
+  assert.deepEqual(asked.sent.map((call) => call.kind), ["commit_name", "buy_name"]);
+  assert.equal(world.account.spendable, 100n * SALT - 2n * FEE);
+  assert.equal(held, null);
+});
+
+test("nothing is paid for a name that cannot be kept in hand, is not to be bought, or whose app the account cannot pay for", async () => {
+  const app = packaged();
+  const none = async (world, options, why) => {
+    const { chain, asked } = chainOf({ version: 16, commits: true, ...world });
+    await assert.rejects(publishApp(chain, "notes2026", app, options), why);
+    assert.deepEqual(asked.sent, []);
+  };
+  const full = { held: null, keep: () => { throw new Error("no room on the disk"); } };
+  await none({}, { purchase: full }, /no room/);
+  await none({ version: 4 }, {}, refusedAs("no_keeping"));
+  await none({}, { buyName: false }, (error) => refusedAs("name_taken")(error) && error.detail.free === "true");
+  await none({ account: { nonce: 0, spendable: 10n * SALT + 30n * RATE + 2n * FEE } }, {}, refusedAs("funds"));
+  // Another account's purchase of the name stands paid for: that account alone can take it, and its secret is not lost.
+  const theirs = { name: "notes2026", buyer: "tsalt1qother", issuer: ISSUER, secret: `0x${"09".repeat(32)}` };
+  const paidFor = new Map([[theirs.secret, { name: theirs.name, buyer: theirs.buyer, value: 10n * SALT, takes: 0 }]]);
+  await none({ paidFor }, { purchase: { held: theirs, keep: () => assert.fail("let go of") } }, (error) => refusedAs("name_paid")(error) && error.detail.buyer === theirs.buyer);
 });
 
 test("the same package again is nothing to publish: nothing is sent and nothing brought", async () => {
@@ -952,8 +1094,11 @@ test("what publishing reads of the chain is one proven read: the name, its sale,
     address: { record: { account: { nonce: "7", balance: "1000", locked: "250" } }, bytes: "0xa1" },
   };
   const reached = {
+    // Version 5 sells no name for a commitment: how names are sold is asked first, naming none.
+    light: { namesFree: (names) => ({ height: null, names: names.map((name) => ({ name, free: null, why: "no_marks" })) }) },
     run: (task) => task({
       records: async (keys) => {
+        if ("name_purchase" in keys[0]) return { height: 90, records: [{ record: { commits: false, issuer: null, price: "1", made: null } }] };
         asked.push(keys);
         return {
           height: 90, header: { height: 90, version: 5, slot: 777, base_fee: "1000000000" },

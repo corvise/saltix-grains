@@ -31,7 +31,8 @@ npx grain faucet --wait          # the test network: test SALT for owner.key's a
 npx grain publish --key owner.key    # into the network: the name bought, the record set and paid, the bytes brought
 ```
 
-The slug is the app's name on the network — people open it as `@my_game_2026` —: `a-z`, `0-9` and `_`, a letter
+The slug is the app's name on the network — people open the app at its address, `my-game-2026.salt` for
+`my_game_2026` —: `a-z`, `0-9` and `_`, a letter
 first, 8 characters or more to be bought at once (10 SALT). Every next version is `npx grain publish`. **What is on the
 network today is this path**, and an app's own word on who serves it and who may use it — its server keys and its
 access, documents the app's key signs (`grain configure`, `grain access`) —, a server paired by a scan (`grain
@@ -72,7 +73,7 @@ Saltix sets. Test at the Galaxy Z Fold's sizes in `grain dev` ([AGENTS.md](AGENT
 
 | Package | What it is |
 |---|---|
-| [`@saltix/grain`](packages/grain) | the page's side of the bridge: typed `grain_*` methods, events, `inWallet()`, `slugLink()`, `walletLink()`, `grain.chat.open()`, `grain.layout()` (the page's safe area and the wallet's controls, as CSS variables below the wallet's own), `viewportFitCover()`, `frameFor()`, `pageColorOf()` and `frameColors()` (the frame and its colours as Saltix makes them, for tools that play the wallet), `shortAddress()` (an address as Saltix shortens it, `dsalt1qabcd…uvwxyz`), `grain.manage.open()` |
+| [`@saltix/grain`](packages/grain) | the page's side of the bridge: typed `grain_*` methods, events, `inWallet()`, `appAddress()` and `appLink()` (the app's address, `chess.salt`, and the link that carries it to whoever has no Saltix), `slugLink()`, `walletLink()`, `grain.chat.open()`, `grain.layout()` (the page's safe area and the wallet's controls, as CSS variables below the wallet's own), `viewportFitCover()`, `frameFor()`, `pageColorOf()` and `frameColors()` (the frame and its colours as Saltix makes them, for tools that play the wallet), `shortAddress()` (an address as Saltix shortens it, `dsalt1qabcd…uvwxyz`), `grain.manage.open()` |
 | [`@saltix/grain-server`](packages/server) | the server's side: check sign-ins, make and sign invoices, certify an invoice key, find payments on chain, sign the manifest and the Connect profile, the registry's calls, Address v1, key event logs checked offline, and the grain's chat (`ChatServer`, from a developer key alone); `@saltix/grain-server/web` is what runs in a page |
 | [`@saltix/connect`](packages/connect) | "Sign in with Saltix" for websites and DApps: the page's side of Saltix Connect (`createConnect`: the session, the offer as a QR code and a link, the grant checked, the connection kept), the button standard (`signInButton`, `connect.css`), the dialog (`openConnectDialog`), a site's profile read as a wallet reads it, and the server's side for a site with a session of its own (`@saltix/connect/server`: `createServerConnect` makes the offer's keys, takes the login after every check and spends the offer once; the page is its courier, `createConnect({server})`; [`packages/connect/example`](packages/connect/example) is a whole site to copy, `npm run example:connect`) ([docs/connect.md](docs/connect.md)) |
 | [`@saltix/grain-cli`](packages/cli) | the `grain` command line: `init`, `pair`, `status`, `doctor`, `dev`, `lint`, `draft`, `icon`, `sign`, `bundle`, `publish`, `retire`, `show`, `profile`, `support`, `connect-profile`, `chat-spec`, `cert`, `configure`, `access`, `rate`, `bind`, `app-key`, `sponsor`, `faucet`; every command run in a project logs its steps to `.grain/log.jsonl` (codes and timings, nothing secret) |
@@ -138,10 +139,22 @@ and `git pull && npm install && npm run build` in its checkout brings it up.
   a header to the committee's certificate, a record to its proof under a header, a transaction's result to its
   receipt —, so no relay's word is taken. The release's entry points, each pinned by its certificate, are in the
   package only obfuscated; they are tried in an order drawn anew each run, the first reads, the others witness, and a
-  relay that gives no answer that checks is passed over for the next. What the client holds between runs is kept in
-  the project's `.grain/chain.json`: the chain's public facts, nothing of an account. Nothing to configure.
+  relay that gives no answer that checks is passed over for the next. Where none of them answers — a network that
+  blocks them — the chain is read through relays the client found beyond them at an earlier run: other members'
+  relays, each proven by its license's record on the chain, asked only then, and every answer of theirs checked like
+  any. A start too old to go by one relay's answers — a project opened again after days away — is witnessed there by
+  the entry points all the same: they are asked through the found relay, which carries the connection and reads none
+  of it. An app's server and the console `grain publish` opens connect the same way: at the entry points first, and at
+  the found relays first while one of those is what reads the chain. What the client holds between runs is kept in the
+  project's `.grain/chain.json`, the relays found with it: the chain's public facts and relays' own signed words,
+  nothing of an account. Nothing to configure.
 - **`--relay wss://host:30335/#<sha256>`** names a relay of your own choosing, pinned by its certificate's SHA-256,
   repeatable; one that cannot be a relay is refused at once (exit 78). Never write a relay's address into an app.
+- **Where the release's relays are blocked and none was found yet**: `--relay SALARIUM-RELAY:…` takes an access code
+  — a relay's ticket — from somebody who reaches the network (Saltix shows one in its network settings). Give it
+  once: its relay is kept in `.grain/chain.json`, the project's next commands begin by it, and the others are found
+  from there. A code is refused with the reason (exit 78) where it is cut short, another network's, or names no
+  address this computer may dial. Whoever reads a code learns that one relay: pass it as you would an address.
 - **Test SALT**: `grain faucet` asks the test network's faucet for owner.key's account (or `--address`): 100 SALT an
   address in an hour, and ten grants an hour for one computer's network; `--wait` until a block took the grant.
 - **The bytes go through the same relays**: `grain publish` gives the manifest, the icon and the bundle to the relay it
@@ -159,9 +172,8 @@ and `git pull && npm install && npm run build` in its checkout brings it up.
   up too. A test's app is taken off once the test is done: what a test leaves public, people see.
 - **The commands of the registry** — `profile`, `bind`, `rate`, `sponsor` and `app-key` — ask the registry
   of the network before, whose part is being moved onto the chain: on the release's network they say so, ask nobody,
-  and make or sign nothing. `--relay` and `--node` still take them
-  to a node of that kind of your own, with relays found by tickets as before
-  ([41-transport §18](docs/protocol/relays.md#finding-relays-relay-tickets)).
+  and make or sign nothing — whatever relays are named: `--relay` is the chain's. `--node URL` still takes them to
+  a node of that kind of your own, a development registry's, as `grain dev` serves one.
 
 ## The command line
 
@@ -236,7 +248,8 @@ npx grain access --slug dice --public --node http://127.0.0.1:30334   # a regist
   switch (`--chat`, `--wallet`, `--wait`, `--no-wait`, `--public`, `--private`, `--clear`, `--offline`, `--revoke-all`, `--new`,
   `--json`, `--fix`, `--check`, `--tap`, `--no-buy`)
   takes none, so `grain init --chat coach` makes `coach`. A flag a command does not take is refused (exit 2), never
-  ignored.
+  ignored. Where a command takes an app's name (`--slug`, `--app`), the name may be written as it is shown: `@my_shop`,
+  or the app's address `my-shop.salt`.
 - **`grain configure` and `grain access` say a document of the app's, whole** ([apps §5](docs/protocol/apps.md#5-documents)):
   its server keys with its category, or who may use it with its members. Each is signed by the key the app's package
   names for its documents — `grain.json`'s `app_key`: the key file that published the app, unless it names another
@@ -515,9 +528,11 @@ program gets a line that says what starts it and what of it waits.
 ## The page
 
 ```ts
-import { TEAM, gateOf, grain, inWallet, slugLink } from "@saltix/grain";
+import { TEAM, appAddress, appLink, gateOf, grain, inWallet } from "@saltix/grain";
 
-if (!inWallet()) showLink(slugLink("chess"));     // salt:grain/chess, for a sealed page and a hosted one alike
+// Outside Saltix: the app's address, chess.salt, as the link https://saltix.io/open#chess.salt — the app where Saltix
+// is, a page that says where Saltix is had where it is not. An app is never written @chess, which says an account.
+if (!inWallet()) showLink(appLink("chess"), appAddress("chess"));
 
 const info = await grain.info();               // slug, version, form, listing, host, bridge, language, theme, safe_area…
 const layout = await grain.layout();           // the frame: { safeArea, controls }, kept current, and CSS variables
@@ -681,8 +696,9 @@ grain sponsor open --exchange <pool> --amount 10
 
 ```ts
 // At login: a grant for the user's grain key (what grain.login returned), for the page's grain.relay.open({ grant }).
-// A node's URL, or the network's relays: publicGateways("devnet").
-const grant = await grantFor(publicGateways("devnet"), sponsorSecret, answer.key, { perDay: 500_000n, days: 7 });
+// The registry's wallet interface: your node's URL (grain sponsor says the same of the release's network as the
+// other commands of the registry: that part has not moved to the chain yet).
+const grant = await grantFor(process.env.NODE_RPC, sponsorSecret, answer.key, { perDay: 500_000n, days: 7 });
 ```
 
 The wallet checks the grant against the manifest's sponsor and network; the exchange holds each user to `perDay` µWORK.
@@ -710,11 +726,12 @@ command line does: `RegisterGrain` (with the deposit `grainDeposit(slug)` or a n
 npm test               # builds, then runs every package's tests (node --test)
 ```
 
-The tests hold the SDK to the protocol's golden vectors byte for byte, each reading a file by its name
-(`goldenVectors("<name>.json")`, `scripts/vectors.mjs`). In this repository the vectors are copies in `vectors/` of the
-ones Saltix's own repository keeps: `node scripts/sync-vectors.mjs <checkout of corvise/saltix>` takes the files the
-tests read from that checkout's commit and records the commit and each file's git blob id in `vectors/SOURCE`; CI
-checks the copies against it (`node scripts/check-vectors.mjs`), so a vector edited here by hand fails
+The tests hold the SDK to the protocol's golden vectors byte for byte — and to those of the link that carries an
+address, a format Saltix's apps share —, each reading a file by its name (`goldenVectors("<name>.json")`,
+`scripts/vectors.mjs`). In this repository the vectors are copies in `vectors/` of the ones Saltix's own repository
+keeps: `node scripts/sync-vectors.mjs <checkout of corvise/saltix>` takes the files the tests read from that
+checkout's commit and records the commit and each file's git blob id in `vectors/SOURCE`; CI checks the copies
+against it (`node scripts/check-vectors.mjs`), so a vector edited here by hand fails
 ([vectors/README.md](vectors/README.md)). This repository is published from Saltix's, one commit for each sync, and
 holds the SDK as that commit has it: `vectors/SOURCE` names the commit.
 

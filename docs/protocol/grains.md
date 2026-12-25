@@ -9,8 +9,9 @@
 > app's console there as of corvise/saltix `e1a1806bb` and the change that builds it (2026-12-03); §7's grain that
 > keeps running until it is closed (2026-12-19) and its capsule `⌄ | ⋯` (2026-12-20) as of corvise/saltix `8f73b01ef`;
 > §5's bridge version 5 and §5.3's three depths — the app's folder of the person's cloud and the person's own database
-> of an app (Saltix 65-cloud §7, 2026-12-21) — as of corvise/saltix `2617628bb` and the change that builds it.
-> Section numbers are the specification's.
+> of an app (Saltix 65-cloud §7, 2026-12-21) — as of corvise/saltix `2617628bb` and the change that builds it; §4's
+> app written for people by its address, and by the link that carries it (Saltix 67-sites §3, §3.1, 2026-12-24), as of
+> corvise/saltix `2c1592bd`. Section numbers are the specification's.
 
 A **grain** is an app that opens inside a Saltix wallet, from the Apps section, a chat or a link, with the wallet's
 identity, payments, storage and relays at hand and never its keys. Saltix calls grains *mini-apps* in what users read;
@@ -151,8 +152,13 @@ opens it from there, not from the grain's origin.
 
 ## 4. Opening
 
-- `salt:grain/<slug>` and `salt:grain/<slug>?start=<param>`; the same as `https://saltix.io/g/<slug>` for people
-  without the app; a QR code of either; a link card in a chat; the Apps section (§9).
+- `salt:grain/<slug>` and `salt:grain/<slug>?start=<param>`. **An app of the chain is written for people by its
+  address**, `<name>.salt` with the same `start` ([sites §3](sites.md#3-the-address); `appAddress()`), and where no
+  Saltix may be by the link that carries it, `https://saltix.io/open#<name>.salt`
+  ([sites §3.1](sites.md#31-the-link-that-carries-an-address); `appLink()`). This link is what one program hands
+  another (`slugLink()`), read by every Saltix and no text for a person. `https://saltix.io/g/<slug>`, given here before
+  for people without the app, was never a page of the site: Saltix reads it still, and nothing writes it.
+- A QR code with that link; a link card in a chat; the Apps section (§9).
 - `salt:grain/<slug>?chat` adds the grain's chat ([grain chats §6](grain-chats.md#6-adding-an-app)), and
   `salt:grain/<slug>?invite=<…>` is an invite to join the app ([app studio §2a.1](app-studio.md#2a1-invites)), not an
   opening.
@@ -659,7 +665,7 @@ The protocol defines grains; each wallet decides how it lists them. Saltix:
 
 | Tool | What it does |
 |---|---|
-| `@saltix/grain` | the bridge with types and events; `inWallet()`; outside a wallet, `walletLink()`, the link that opens the grain in one; `grain.layout()` |
+| `@saltix/grain` | the bridge with types and events; `inWallet()`; outside a wallet, `appLink()`, the link that carries the app's address, with `appAddress()` its text (§4), and `walletLink()` for a grain a manifest's URL names; `grain.layout()` |
 | `@saltix/grain-server` | checks sign-ins and invoices, finds payments on chain through a node, issues sponsor certificates, signs manifests, notifications and the registry's calls, writes to users through the relays, serves a chat |
 | `grain` command line | `init`, `dev`, `lint`, `icon` (an icon to the standard from any picture, [icons](../icons.md)), `sign`, `bundle`, `publish` (straight into the network), `retire`, `show`, `profile`, … ([README](../../README.md#the-command-line)) |
 | Simulator | the wallet's side of the bridge in a desktop browser, framed as a wallet frames a page (§7) |

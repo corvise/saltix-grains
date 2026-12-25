@@ -13,7 +13,7 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
 
 | | On the network now | Being moved onto it |
 |---|---|---|
-| A page that works on its own | made, tried, published and kept, with no server: `grain init`, `grain dev`, `grain lint`, `grain icon`, `grain publish`, `grain show`, `grain doctor`, its keeping paid for by anyone with `grain fund`, taken off by its owner with `grain retire`, and test SALT from `grain faucet`; **a version of an app made in Saltix, confirmed there**: `grain publish` in the paired project proposes it to the owner — in the app's chat in their Saltix (0.4.19 or later), or by a QR code their Saltix (0.4.18 or later) scans —, the owner's Saltix sets the name's record, and the command brings the bytes ([below](#publish-from-a-computer-confirm-in-saltix)) | opening the app in Saltix's Apps tab, which arrives with the Saltix release that follows |
+| A page that works on its own | made, tried, published and kept, with no server: `grain init`, `grain dev`, `grain lint`, `grain icon`, `grain publish`, `grain show`, `grain doctor`, its keeping paid for by anyone with `grain fund`, taken off by its owner with `grain retire`, and test SALT from `grain faucet`; **a version of an app made in Saltix, confirmed there**: `grain publish` in the paired project proposes it to the owner — in the app's chat in their Saltix (0.4.19 or later), or by a QR code their Saltix (0.4.18 or later) scans —, the owner's Saltix sets the name's record, and the command brings the bytes ([below](#publish-from-a-computer-confirm-in-saltix)); **opened in Saltix at its address**, `my-shop.salt`: in the field of Apps or of the browser, from the Marketplace where it is public, in any chat, and from outside Saltix by the link `https://saltix.io/open#my-shop.salt` | its ratings and reviews in the Marketplace |
 | An app's program | who serves it and who may use it, as documents the app's key signs: its **server keys**, each named by its own word (`grain configure`), and its **access** — anyone, or its owner and members with their roles (`grain access`); a server reads both, proven, and checks a team's sign-in by them (`NamedView`, `Members`); **its server, paired by a scan**: `grain pair` shows a QR code, the owner's Saltix (0.4.18 or later) scans it and names the server's key in the app's documents, `grain status` says where that stands; **its console** — the app's chat with its own team: a paired key serves the app at the network's relays, the team's Saltix (0.4.19 or later) says hello to it, and what it says reaches them there, a version to approve first (`grain publish`); **its chat with its users** (Saltix 0.4.22 or later): the program, started with the paired key and nothing else, reaches the chain by itself, hands each user its chat spec and answers their commands — anyone's in a public app, its members' in a private one | payments it delivers on, an app's numbers, and what a page asks of its program: opening the chat (`grain.chat.open`), live frames between users (`grain.relay`), notifications, a team's sign-in from Saltix — Saltix answers a page's with 4200 until then; the sections below say how they work, and their commands say plainly when their part has not moved |
 | What the network keeps of an app | its manifest, icon and bundle (a page of up to 16 MiB) at 8 nodes, and with them its documents — its server keys, its access — as its key signed them | files of any size beside the bundle, kept as fragments at 30 nodes; the Connect profile as a document the app signs |
 
@@ -30,11 +30,15 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
 ```
 
 - **Saltix** is the wallet and messenger, on Android (and in a browser linked to the phone, web.saltix.io). It holds
-  the user's keys; an app never gets them. Its **Apps** tab has the marketplace and **My apps**, where anyone makes an
-  app in a few taps (**New app**: Saltix 24-app-studio, [app-studio.md](protocol/app-studio.md)).
+  the user's keys; an app never gets them. Its **Apps** tab has the marketplace and **My apps**, and anyone makes an
+  app there in a few taps (**Create → Mini-app**: Saltix 24-app-studio, [app-studio.md](protocol/app-studio.md)).
 - **The app's name** is a name of the network, which the chain holds: the project's **slug**, 1 to 32 of `a-z`, `0-9`
-  and `_` with a letter first, and people open the app as `@<slug>` — in Saltix 0.4.15 and later: **Apps**, the
-  field at the top, `@<slug>`; or a link, `salt:grain/<slug>`. Whoever holds the name owns the app. A name of 8
+  and `_` with a letter first. **People open the app at the name's address**: `my-shop.salt` for `my_shop` — in the
+  field of Saltix's browser or of its **Apps** section, and in any chat —, which opens whatever stands at the name, an
+  app or a site ([sites §3](protocol/sites.md#3-the-address)). Where no Saltix may be, the address goes by a link,
+  `https://saltix.io/open#my-shop.salt`: the app where Saltix is, and where it is not a page that shows the address and
+  says where Saltix is had ([sites §3.1](protocol/sites.md#31-the-link-that-carries-an-address)). One name is both an
+  address and a username: `@my_shop` says whoever holds it, never the app. Whoever holds the name owns the app. A name of 8
   characters or more is bought at once for 10 SALT (the first `grain publish` buys it); a shorter one is sold by
   auction, in Saltix ([apps §1](protocol/apps.md#1-an-app-is-a-package-and-a-record)).
 - **The record** is the name's, on the chain: which **package** is the app — the hash of its manifest, which names its
@@ -149,7 +153,7 @@ part of the network is [The network today](#the-network-today)'s to say.
      description, and `icon.png` —, as its owner gave them in Saltix: a version changes them only where you do.
      `npx grain doctor` names what is left, and what the next version would change of those words.
    - **An app is paired once it exists**: while its name carries none, `grain pair` says so and makes no key. The app
-     is created in Saltix (My apps → New app), or by `npx grain publish` from its project.
+     is created in Saltix (Apps → Create → Mini-app), or by `npx grain publish` from its project.
    - **The paired key is all the app's chat needs**: the program started with it (`npm start`) reaches the network by
      itself and answers the app's users, and the app's own team, where `grain publish` proposes each version.
    - **A developer key made in Saltix** is retired: Saltix makes no new ones; one made before keeps working until the
@@ -227,8 +231,13 @@ What `grain publish` does, in its order — each line it prints is one of these:
    that will keep it checks it. A package the nodes would refuse is refused here, by the rule it breaks, before
    anything is paid.
 2. **The name.** The app's name is `grain.json`'s slug. Yours already: nothing to do. Free: it is bought (10 SALT for
-   8 characters or more), unless `--no-buy` says not to. Another account's, reserved, or shorter than 8 characters (an
-   auction, in Saltix): it says so, and nothing is sent.
+   8 characters or more), unless `--no-buy` says not to. Where the network sells names by protocol version 16, nobody
+   can buy it first: whether it is free is looked up on this computer, its price is paid without saying which name it is
+   for, and the name is taken a minute and a half later — by the same command, or by the next where this one was cut
+   short: `.grain/purchases.json` holds what takes it until then, so do not delete it meanwhile. A purchase not finished
+   within thirty days is over, and its price is the network's; one begun under another slug stays there, and each run
+   names it. Another account's, reserved, or shorter than 8 characters (an auction, in Saltix): it says so, and nothing
+   is sent.
 3. **The record, and its keeping.** The name's record is set to the package, and the call carries what pays for its
    keeping: 30 days at the least, more with `--days N`. The price is the chain's own, read with a proof — 0.1 SALT a
    gibibyte in 30 days, a part of a mebibyte counted as a whole one —, and what the record already holds counts: an
@@ -258,7 +267,7 @@ What `grain publish` does, in its order — each line it prints is one of these:
   the keeping, for its next app (`grain publish` puts one under it again). `--release` gives the name up too: anyone may
   buy it once its cooldown is past, and what its record holds goes to the network. An app published to test something
   is taken off once the test is done — the Marketplace lists every public app. An app its owner made in Saltix is taken
-  off there (My apps → the app → Retire).
+  off there (the app's page: Danger zone → Delete for good).
 - **Who signs, said first.** `grain publish` reads whose the name is and says who sets its record before anything is
   signed: its owner's Saltix, for an app made there ([Publish from a computer, confirm in
   Saltix](#publish-from-a-computer-confirm-in-saltix)); else a key file, which signs a first publish only when
@@ -295,8 +304,8 @@ This is the one account of it; the other pages link here ([apps](protocol/apps.m
 ### Publish from a computer, confirm in Saltix
 
 This is the one account of it; the other pages link here ([grains §10](protocol/grains.md#10-for-developers)). An app
-its owner made in Saltix (My apps → New app) is that account's, and the account's key never leaves the phone: the
-computer its page is built on **proposes** each version, and the owner's Saltix sets it.
+its owner made in Saltix (Apps → Create → Mini-app) is that account's, and the account's key never leaves the phone:
+the computer its page is built on **proposes** each version, and the owner's Saltix sets it.
 
 1. **Pair the project with the app, once**: `npx grain pair` with the command from the app's page in Saltix
    ([pairing](protocol/app-studio.md#3a-pairing-a-server-by-qr-code)). It writes `app.key`, a server key of this

@@ -2,10 +2,12 @@
 // holds them when the call is built: a second call built while the first is still in the pool takes the same ones, and
 // the pool refuses it (or the registry, its revision). So a command waits until its transaction left the pool and the
 // registry holds what it makes, and a call the pool refuses because an earlier one of the account is pending (another
-// command at the same time) is built again from what the node holds once that one landed. A wait says where it stands
-// (`onWait`): in the pool, or in a shard block on its way to the registry, which the beacon chain keeps.
+// command at the same time) is built again from what the node holds once that one landed. The nonce is read before
+// the registry (`accountNow`), so that a call which lands between the two reads is met by the pool's refusal too. A
+// wait says where it stands (`onWait`): in the pool, or in a shard block on its way to the registry, which the beacon
+// chain keeps.
 import { type GrainCall, type NodeLike, RpcError, nodeCall } from "@saltix/grain-server";
-import { type Sent, type Signing, submit } from "./registry.js";
+import { type Sent, type Signing, accountNow, submit } from "./registry.js";
 import { holds } from "./studio.js";
 
 /** How long a command waits for its call to land, or for an earlier one to: 6 minutes, about three times what one takes
@@ -90,10 +92,12 @@ export async function sendSettled(build: () => Promise<GrainCall>, secret: Uint8
   const every = o.every ?? SETTLE_EVERY_MS;
   const end = o.end ?? Date.now() + (o.ms ?? SETTLE_MS);
   for (;;) {
+    // The account first, what the call is built from second (`accountNow` says why).
+    const account = await accountNow(s.node, secret);
     const call = await build();
     let sent: Sent;
     try {
-      sent = await submit(call, secret, s, { reserve: o.reserve });
+      sent = await submit(call, secret, s, { reserve: o.reserve, account });
     } catch (e) {
       if (!earlierPending(e) || Date.now() >= end) throw e;
       o.onWait?.(STAGES.earlier);

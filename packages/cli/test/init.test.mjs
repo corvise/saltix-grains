@@ -52,7 +52,7 @@ test("a slug that is no name of the network stops init before anything is made",
   assert.equal(made.status, 0, made.stderr);
   assert.equal(JSON.parse(readFileSync(join(named, "grain.json"), "utf8")).slug, "my_chess_club");
   assert.doesNotMatch(made.stdout, /shorter than 8/);
-  assert.match(made.stdout, /people will open it as @my_chess_club/);
+  assert.match(made.stdout, /people will open it at my-chess-club\.salt in Saltix/);
 });
 
 test("an app's names by language: --name the English one, --name-ru the Russian one, and a Cyrillic --name alone the Russian one, said", () => {
@@ -74,7 +74,7 @@ test("an app's names by language: --name the English one, --name-ru the Russian 
   assert.equal(chatSpecFromJson(spec).intro.ru, "Муха: приложение-чат в Saltix.", "a spec every reader takes");
   assert.match(read("fly", "connect.json").texts.en.about, /^muha lives in your Saltix messenger/);
   assert.match(read("fly", "connect.json").texts.ru.about, /^Муха живёт в мессенджере Saltix/);
-  assert.match(lintOf("fly").stdout, /^@muha: no errors/m, "the manifest and the profile pass as written");
+  assert.match(lintOf("fly").stdout, /^muha\.salt: no errors/m, "the manifest and the profile pass as written");
 
   // Both names: each under its language, nothing to say.
   const both = grain(["init", "both", "--slug", "flying_app", "--name", "Fly", "--name-ru", "Муха"], root);
@@ -84,7 +84,7 @@ test("an app's names by language: --name the English one, --name-ru the Russian 
   assert.match(readFileSync(join(root, "both", "public", "index.html"), "utf8"), /<title>Fly<\/title>/);
   assert.match(read("both", "connect.json").texts.en.about, / Fly keeps the count /);
   assert.match(read("both", "connect.json").texts.ru.about, / Муха хранит счёт /);
-  assert.match(lintOf("both").stdout, /^@flying_app: no errors/m);
+  assert.match(lintOf("both").stdout, /^flying-app\.salt: no errors/m);
 
   // The Russian name by its own flag: the slug is the English one, as with no name at all; the page shows the name typed.
   const ru = grain(["init", "ru", "--slug", "flying_ru", "--name-ru", "Муха"], root);

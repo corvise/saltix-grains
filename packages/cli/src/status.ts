@@ -15,10 +15,9 @@ import { join } from "node:path";
 import { ed25519 } from "@noble/curves/ed25519";
 import { NodeError, Refused } from "@salarium/client";
 import {
-  AppKey, APP_KEY_FILE, type ChatStopReason, type Manifest, type NodeLike, type Reached, type RegisteredGrain, type RelayReport, NO_ICON, NoRelayAnswered,
-  RelayGateways, TICKET_ADVICE, TICKET_PREFIX, UNOWNED,
-  blobHeld, chainWords, decodeOffer, encodeManifest, fromHex, grainGet, grainQuote, handleProblem, iconHash, judgeSlug, keyFingerprint, keyPairedHere, minimumFee, nodeCall,
-  reachedNetwork, registeredKeyStatus, releaseBehind, targetOwner, toHex, updateAdvice,
+  AppKey, APP_KEY_FILE, type ChatStopReason, type Manifest, type NodeLike, type Reached, type RegisteredGrain, NO_ICON, UNOWNED,
+  appWritten, blobHeld, chainWords, decodeOffer, encodeManifest, fromHex, grainGet, grainQuote, handleProblem, iconHash, judgeSlug, keyFingerprint, keyPairedHere, minimumFee, nodeCall,
+  reachedNetwork, registeredKeyStatus, targetOwner, toHex,
 } from "@saltix/grain-server";
 import { noKeyWords, signingOf } from "./app-publish.js";
 import { type Bundle, makeBundle } from "./bundle.js";
@@ -109,7 +108,7 @@ async function pageOnChain(dir: string, reached: Reached, alone: KeyState, flags
   if (signing.named.record?.carries !== true) {
     return {
       status: "unpaired", slug, owner: signing.owner,
-      detail: `@${slug} is ${signing.owner}'s and carries no app yet: its owner makes it in Saltix first (My apps → New app), and this computer is paired then`,
+      detail: `@${slug} is ${signing.owner}'s and carries no app yet: its owner makes it in Saltix first (Apps → Create → Mini-app), and this computer is paired then`,
       next: `${signing.server.next}, once the app is made`,
     };
   }
@@ -165,7 +164,7 @@ export async function chainKeyState(dir: string, reach: () => Promise<Reached>, 
       const first = servers!.servers[0] === key.publicKey;
       return {
         ...base, status: "paired",
-        detail: `paired with @${key.slug} on ${key.network} (key ${base.fingerprint}${first ? ", the first the app names" : ", not the first key the app names"})`,
+        detail: `paired with ${appWritten(key.slug)} on ${key.network} (key ${base.fingerprint}${first ? ", the first the app names" : ", not the first key the app names"})`,
         next: null, ...warning,
       };
     }
@@ -195,7 +194,7 @@ export async function chainKeyState(dir: string, reach: () => Promise<Reached>, 
       const verdict = judgeSlug({ key, owner }, (await named(target.slug)).record);
       const offered = { ...base, slug: target.slug, owner: target.owner };
       if (verdict === "paired_already") {
-        return { ...offered, detail: `the app's documents name the pending key ${base.fingerprint} for @${target.slug}: grain pair writes app.key`, next: `grain pair${flags}` };
+        return { ...offered, detail: `the app's documents name the pending key ${base.fingerprint} for ${appWritten(target.slug)}: grain pair writes app.key`, next: `grain pair${flags}` };
       }
       if (verdict === "another_account") {
         return {
@@ -206,11 +205,11 @@ export async function chainKeyState(dir: string, reach: () => Promise<Reached>, 
       if (verdict === "no_app") {
         return {
           ...offered, detail: `@${target.slug} carries no app: the offer shown pairs nothing until it does`,
-          next: `create the app — in Saltix (My apps → New app), or grain publish —, then grain pair${flags}`,
+          next: `create the app — in Saltix (Apps → Create → Mini-app), or grain publish —, then grain pair${flags}`,
         };
       }
       return {
-        ...offered, detail: `a key made by grain pair (${base.fingerprint}) is not paired yet: ${offer} for @${target.slug} (owner ${target.owner})`,
+        ...offered, detail: `a key made by grain pair (${base.fingerprint}) is not paired yet: ${offer} for ${appWritten(target.slug)} (owner ${target.owner})`,
         next: `grain pair${flags} (it shows the offer again and waits for the app's documents)`,
       };
     }
@@ -221,7 +220,7 @@ export async function chainKeyState(dir: string, reach: () => Promise<Reached>, 
     const held = slug === null || handleProblem({ name: slug }) !== null ? null : (await named(slug)).record;
     const next = held?.carries
       ? `grain pair${flags} (the app's owner is read from the chain)`
-      : `grain pair --app ${slug ?? "<name>"} --owner <the owner's address> --genesis ${genesis16}${flags} (the app is created first — in Saltix, My apps → New app, ` +
+      : `grain pair --app ${slug ?? "<name>"} --owner <the owner's address> --genesis ${genesis16}${flags} (the app is created first — in Saltix, Apps → Create → Mini-app, ` +
         "or by grain publish —, and its page in Saltix shows the command)";
     return { status: "unpaired", detail: `no app.key and no key waiting in ${GRAIN_DIR}/${env}`, next };
   } catch (e) {
@@ -240,15 +239,9 @@ export async function keyState(dir: string, node: NodeLike, flags = ""): Promise
   try {
     status = await nodeCall(node, "node_status");
   } catch (e) {
-    // No relay to ask through is said as doctor says it — what was tried, why not, and the way out —, never as a network
-    // that did not answer: a release behind the network is answered, by relays it does not know.
-    if (e instanceof NoRelayAnswered) {
-      const relays = relaysFinding(e.report, flags, "status");
-      return { status: "unknown", detail: `no relay to ask the network through: ${relays.detail}`, next: relays.next ?? null };
-    }
     return {
-      status: "unknown", detail: `the network did not answer (${(e as Error).message})`,
-      next: `grain status${flags} again once the network answers (or pass --relay or --node)`,
+      status: "unknown", detail: `the node did not answer (${(e as Error).message})`,
+      next: `grain status${flags} again once it answers`,
     };
   }
   const genesis16 = status.genesis.slice(0, 16);
@@ -309,64 +302,6 @@ export interface Finding {
   warning?: string;
   /** Not done yet, with nothing to do about it but wait: a transaction on its way to the registry. */
   waiting?: boolean;
-}
-
-const SOURCE_LABEL = { given: "given", cache: "cache", entry: "entry points" } as const;
-
-/**
- * Where a command's relays came from and which answered, how fast (Saltix 41-transport §18.5), in doctor's words: the
- * sources (given, the project's cache, the release's entry points), the tickets taken and those refused by reason, and
- * the times; when none answered, each relay tried — by its key's or its certificate's fingerprint, never its address —
- * and why, and the way out: an update, when every entry point of the release showed another certificate than its pin
- * (`releaseBehind`), else a relay ticket and where one comes from; a ticket given and left out (past its life) as a
- * warning. `command` is the one the way out ends with: the command that asked.
- */
-export function relaysFinding(r: RelayReport, flags = "", command: "doctor" | "status" = "doctor"): Finding {
-  const answered = r.tried.filter((t) => t.ok).map((t) => t.ms!).sort((a, b) => a - b);
-  const from = (Object.keys(SOURCE_LABEL) as Array<keyof typeof SOURCE_LABEL>)
-    .filter((s) => r.sources[s] > 0).map((s) => `${SOURCE_LABEL[s]} ${r.sources[s]}`).join(", ") || "nothing to start from";
-  const refused = Object.entries(r.tickets.refused).map(([reason, n]) => `${n} ${reason}`).join(", ");
-  const found = (r.discovery === "tickets" ? `; tickets: ${r.tickets.taken} taken, ${r.sources.discovered} new relays` : "") +
-    (refused ? `; tickets refused: ${refused}` : "");
-  const kept = r.cache === null ? "" : `; kept ${r.kept} in ${r.cache}${r.kept === 0 ? " (entry points never are)" : ""}`;
-  const warning = r.warnings.length > 0 ? { warning: r.warnings.join("; ") } : {};
-  if (answered.length === 0) {
-    if (releaseBehind(r)) {
-      return {
-        ok: false, what: "relays",
-        detail: `this release of the SDK is most likely behind the ${r.network} network: every entry point it carries showed another certificate ` +
-          `than its pin (none of ${r.tried.length} answered; ${from}${found})`,
-        next: `${updateAdvice()}; then grain ${command}${flags} again`,
-        ...warning,
-      };
-    }
-    const tried = r.tried.slice(0, 4).map((t) => `relay ${t.relay} ${t.error}`).join("; ") + (r.tried.length > 4 ? `; … ${r.tried.length - 4} more` : "");
-    return {
-      ok: false, what: "relays", detail: `none of ${r.tried.length} answered (${from}${found}): ${tried || "nothing to try"}`,
-      next: `${TICKET_ADVICE}: grain ${command}${flags} --relay ${TICKET_PREFIX}… (or --node URL, a node of your own)`,
-      ...warning,
-    };
-  }
-  const span = answered.length > 1 ? `, ${answered[0]} to ${answered.at(-1)} ms` : `, ${answered[0]} ms`;
-  // Commands work through one relay; a chat server signs only under the genesis two relays agree on.
-  const alone = answered.length === 1
-    ? ["only one relay answered: enough for these commands, not for a server, which signs only under the genesis two relays agree on — give a second relay (another ticket) or NODE_RPC before npm start"]
-    : [];
-  const warnings = [...r.warnings, ...alone];
-  return { ok: true, what: "relays", detail: `${answered.length} of ${r.tried.length} answered${span} (${from}${found})${kept}`, ...(warnings.length > 0 ? { warning: warnings.join("; ") } : {}) };
-}
-
-/** The relays a command reaches the network through, looked for now when no call has yet: their finding and report, or
- *  null for a node of one's own. */
-export async function relaysOfReach(node: NodeLike, flags = ""): Promise<{ finding: Finding; report: RelayReport } | null> {
-  if (!(node instanceof RelayGateways)) return null;
-  try {
-    await node.ready();
-  } catch (e) {
-    if (!(e instanceof NoRelayAnswered)) throw e;
-  }
-  const report = node.report;
-  return report === null ? null : { finding: relaysFinding(report, flags), report };
 }
 
 /** Where the project stands as a whole: nothing left to do, only waiting for the network, or something to do. */
@@ -613,12 +548,9 @@ function sameAsRegistry(registered: Manifest, ours: unknown): boolean {
 /** Every check of `grain doctor`, in the order of the path to an app that runs; the next step, or what to say when
  *  there is none; and the outcome its exit status tells (`DOCTOR_EXIT`). */
 export async function doctor(dir: string, node: NodeLike, flags = "", now = Date.now()): Promise<{
-  state: KeyState; findings: Finding[]; publish: PublishStatus | null; next: string; outcome: DoctorOutcome; relays: RelayReport | null;
+  state: KeyState; findings: Finding[]; publish: PublishStatus | null; next: string; outcome: DoctorOutcome;
 }> {
   const findings: Finding[] = [];
-  // Every other check reads the network: first, whether its relays answer, from where they came, and how fast.
-  const relays = await relaysOfReach(node, flags);
-  if (relays !== null) findings.push(relays.finding);
   const manifestPath = join(dir, "grain.json");
   const chatPath = join(dir, "chat.json");
   let manifest: { slug?: string; version?: number; icon?: string; entry?: Record<string, { bundle?: string; origins?: string[] }> } | null = null;
@@ -644,9 +576,6 @@ export async function doctor(dir: string, node: NodeLike, flags = "", now = Date
   const kind = projectKind(dir);
   if (state.status === "not_needed") {
     findings.push({ ok: true, what: "key", detail: `not needed: a page alone has no server (grain pair${flags} would let grain publish put its bundle into the network before the owner signs)` });
-  } else if (state.status === "unknown" && relays !== null && !relays.finding.ok) {
-    // No relay answered: the relays' finding above says it once, with each relay and the way out.
-    findings.push({ ok: false, what: "key", detail: "not checked: no relay to ask the network through (relays, above)" });
   } else {
     findings.push({ ok: state.status === "paired", what: "key", detail: state.detail, ...(state.next ? { next: state.next } : {}), ...(state.warning ? { warning: state.warning } : {}) });
   }
@@ -878,5 +807,5 @@ export async function doctor(dir: string, node: NodeLike, flags = "", now = Date
       ? "nothing: the page is published and the project is in order (a change to public/ or grain.json: grain publish makes the next version)"
       : "nothing: the project is in order"
     : "nothing: the server is paired and the project is in order (npm start runs it)";
-  return { state, findings, publish, next: first?.next ?? done, outcome, relays: relays?.report ?? null };
+  return { state, findings, publish, next: first?.next ?? done, outcome };
 }

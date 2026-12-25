@@ -85,8 +85,10 @@ export const chatServer = (slug: string) => `// The chat of ${slug}, run by its 
 //                         and .grain/ for the chain's part): chat.store.json, the requests answered and the spec served,
 //                         so that chat.json changed without raising "version" is refused (78); chain.json and holds.json,
 //                         the chain's public facts and the app's record as this server last read them
-//   SALTIX_RELAYS         relays to reach the chain through in place of the release's own, space-separated, each
-//                         wss://host:port/#<the SHA-256 of its certificate>: only where those do not answer from here.
+//   SALTIX_RELAYS         only where the release's relays do not answer from here, space-separated: an access code
+//                         somebody who reaches the network handed over (SALARIUM-RELAY:…; Saltix shows one in its
+//                         network settings), whose relay is kept and begun by; or relays of your own in the
+//                         release's place, each wss://host:port/#<the SHA-256 of its certificate>.
 //                         One that cannot be a relay refuses to start (78)
 //   NODE_RPC              a development registry's node, in place of the chain
 //

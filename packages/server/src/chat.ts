@@ -23,7 +23,7 @@ import { type SignedMemberProof, readSignedMemberProof, writeSignedMemberProof }
 import { parseOfferText } from "./pairing.js";
 import { readPublishText } from "./publish.js";
 import { type SignedGrainStats, readSignedGrainStats, writeSignedGrainStats } from "./stats.js";
-import { slugOk } from "./handle.js";
+import { slugOk, startOk } from "./handle.js";
 
 export const CHAT_SPEC_DOMAIN = "Salarium grain chat spec v1";
 export const CHAT_REQUEST_DOMAIN = "Salarium grain chat request v1";
@@ -1039,7 +1039,7 @@ function actionOk(a: Action): boolean {
   if (!textOk(a.label, 1, 32)) return false;
   const k = a.kind;
   if ("run" in k) return nameOk(k.run.command, true) && ascending(k.run.args);
-  if ("open" in k) return /^[A-Za-z0-9_-]{1,64}$/.test(k.open.start);
+  if ("open" in k) return startOk(k.open.start);
   if ("reply" in k) return textOk(k.reply.text, 1, 200);
   // Read whole, with the message's slug, by `chatMessageBoundsProblem`.
   if ("publish" in k) return typeof k.publish.manifest === "string";

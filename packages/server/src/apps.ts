@@ -7,7 +7,8 @@
 // (`packageOf`), the price of its keeping is the kernel's (`app_keep`), and every read a decision rests on is proven.
 // This module holds the order of the steps and nothing of the rules:
 //
-//   1. the name — the account's own already, or bought of the network's name issuer where it is free and sold at once;
+//   1. the name — the account's own already, or bought of the network's name issuer where it is free and sold at once:
+//      from protocol version 16 paid for before it is said, and taken a minute and a half later (`names.ts`);
 //   2. the record — `set_app_paid` with what pays for the days asked, what the record already holds counted; the same
 //      package set again is nothing to send, and one whose days ran out is paid for longer (`fund_app`);
 //   3. the bytes — the core brought through a relay, the manifest first, each blob whole;
@@ -36,6 +37,7 @@ import { toHex } from "./bytes.js";
 import { type AccountCalls, type AccountKey, type AccountStanding, accountCalls, accountStandingOf } from "./account-calls.js";
 import type { Reached } from "./chain.js";
 import { DOCUMENT_KINDS, DocumentRefused, bringDocument, standingOf, type NamedApp } from "./documents.js";
+import { type FreeName, type NamePurchase, freeName, purchaseOf, purchaseStands, unsaidName } from "./names.js";
 
 /** A name as the chain holds it, of what an app's publisher reads of it (`name_held`). */
 export interface HeldName {
@@ -49,7 +51,10 @@ export interface HeldName {
 /** Where a name and its publisher stand, proven under one header. */
 export interface Standing extends AccountStanding {
   held: HeldName | null;
+  /** How the name is sold, where the network was asked by it. */
   sale: NameSaleView | null;
+  /** The name is anyone's to buy, learned with no node told which: it is bought so too (`names.ts`). */
+  free: FreeName | null;
   /** What the call that sets or funds the app must carry — of a name nobody holds, a first app's —, or why nothing
    *  is priced. */
   keep: AppKeepView | null;
@@ -67,7 +72,8 @@ export interface AppChain {
    *  owner signs elsewhere — in their Saltix (`PublishOptions.propose`) —, and nothing is signed or paid from here. */
   readonly signer: { address: string; hex: string } | null;
   /** `name` and the signer's account under one header, with the price of `days` of keeping — of the package named,
-   *  or with none of the app the name carries. */
+   *  or with none of the app the name carries. A name that is anyone's to buy is said to no node where the network sells
+   *  names for a commitment (`free`), until a call that names it was sent from here. */
   standing(name: string, set: { package: string; size: string } | null, days: KeepDays): Promise<Standing>;
   /** What a call of the signer's account carrying `value` wei costs beside its value at the most, in wei: the gas
    *  the chain's client counts for it at its fee cap. */
@@ -75,6 +81,8 @@ export interface AppChain {
   /** That call judged by the network's own rule over the account as `standing` read it, then signed, sent and
    *  waited for until a block applied it: whether it was carried out, and the name of what refused or failed it. */
   send(call: Call, value: bigint, standing: Standing): Promise<{ applied: boolean; reason: string | null }>;
+  /** Where a name's `purchase` stands, its name told to nobody (`purchaseStands`). */
+  purchase(purchase: NamePurchase): ReturnType<typeof purchaseStands>;
   /** A core's blob put through the relay that reads (54-apps §10.5): the answer's status and its `Retry-After`. */
   put(name: string, pack: string, blob: string, bytes: Uint8Array): Promise<{ status: number; retryAfter: number | null }>;
   /** How many of the core's keepers hold it, of those the network gives it; nothing where the relay does not say. */
@@ -99,6 +107,9 @@ export class NotPublished extends Error {
   constructor(
     readonly why:
       | "name_form" | "name_reserved" | "name_cooling" | "name_taken" | "name_auction" | "no_issuer" | "no_keeping"
+      /** The name is paid for and may not be taken yet: the chain was waited for as long as this waits. Or it is paid for
+       *  by another account than signs here (`buyer`), which alone can take it. */
+      | "name_waits" | "name_paid"
       | "funds" | "call_failed" | "put_refused" | "no_room" | "not_brought" | "not_served" | "another_package"
       /** The app's documents are not at its package's keepers yet: none took them within the wait. */
       | "documents"
@@ -135,7 +146,8 @@ export const coreOf = (made: Package): PackageCore => ({
 
 /** What a tool says as publishing goes: a step's name with its figures, never a key. */
 export type PublishStep =
-  | { step: "name"; state: "held" | "bought"; price?: string }
+  /** `paid`: the price is with the network, which gives the name in `waits` seconds of its clock. */
+  | { step: "name"; state: "held" | "paid" | "bought"; price?: string; waits?: number }
   | { step: "keeping"; state: "paid" | "funded" | "unchanged"; value: string; rate: string; days: number; paid: number }
   | { step: "put"; kind: string; bytes: number; state: "taken" | "held" }
   | { step: "kept"; keepers: number; of: number }
@@ -152,6 +164,11 @@ export interface PublishOptions {
   bringMs?: number;
   /** Whether a name that is free is bought (its price is the network's, said in `name`'s step). */
   buyName?: boolean;
+  /** The purchase of **this** name that an earlier run began, and where it is kept: told before its price is sent, and
+   *  null once it ended. A host keeps one for each name and each network, and lets go of none for another's: what it lets
+   *  go of may be paid for. `keep` throws where it cannot keep it, and nothing is paid then; with none given a purchase
+   *  is held by this run alone, and one cut short leaves its price with the network's contract. */
+  purchase?: { held: NamePurchase | null; keep: (purchase: NamePurchase | null) => void };
   /** The app's documents its publisher holds from before, each as its key signed it, and the package they were last
    *  brought to (64 hex with `0x`; null: carried, and at no package yet) — the project's own copy, so that a run cut
    *  short between a record set and its documents brought loses none. `core` is the package the publisher last
@@ -176,6 +193,10 @@ export interface PublishOptions {
 /** How often a name's record is read while its owner is waited for, in milliseconds: a proven read, a request or
  *  two of the relay that reads. */
 const PROPOSED_EVERY_MS = 3_000;
+
+/** How long a name paid for is waited for at the most, in milliseconds: it is ripe ninety seconds and sixteen heights
+ *  on, so a wait past this is the chain's own standing still. */
+const NAME_WAIT_MS = 600_000;
 
 /** What publishing came to. */
 export interface Published {
@@ -214,6 +235,13 @@ export async function publishApp(
   const clock = options.now ?? Date.now;
 
   // 1. The name. Whoever signs elsewhere made the app there: nothing is bought from here in their name.
+  const begun = options.purchase?.held ?? null;
+  if (begun !== null && begun.name !== name) throw new Error(`the purchase held is of "${begun.name}", not of "${name}"`);
+  if (propose === undefined && (standing.free !== null || begun !== null)) {
+    const bought = await boughtUnsaid(chain, standing, { name, begun, set, days, setCall, unkept }, options, tell, clock);
+    changed ||= bought.changed;
+    standing = bought.standing;
+  }
   if (standing.held === null && propose === undefined) {
     const sale = standing.sale;
     if (sale === null || sale.issuer === null) throw new NotPublished("no_issuer", { version: String(standing.version) });
@@ -365,6 +393,68 @@ export async function publishApp(
     keepers: before.keepers, of: before.of, changed,
   };
 }
+
+/**
+ * The name bought with nobody told it before it is its buyer's (55-issuers §5.6): its price paid for the commitment, the
+ * wait until the name may be taken, and the name taken — or, another's meanwhile, its price back in the same call. A
+ * purchase `begun` by an earlier run goes on where it stands, whoever holds the name now; one that ended is let go of.
+ */
+async function boughtUnsaid(
+  chain: AppChain, standing: Standing,
+  of: { name: string; begun: NamePurchase | null; set: { package: string; size: string }; days: number; setCall: Call; unkept: (now: Standing) => NotPublished },
+  options: PublishOptions, tell: (step: PublishStep) => void, clock: () => number,
+): Promise<{ standing: Standing; changed: boolean }> {
+  const { name, begun, set, days, setCall, unkept } = of;
+  const mine = begun !== null && begun.buyer === chain.signer?.address;
+  // Another account's purchase is let go of only once nothing stands paid for it.
+  if (begun !== null && !mine && await chain.purchase(begun) !== null) throw new NotPublished("name_paid", { buyer: begun.buyer });
+  let purchase = mine ? begun : null;
+  let stands = purchase === null ? null : await chain.purchase(purchase);
+  if (stands === null) {
+    const { free } = standing;
+    if (free === null) {
+      // Nothing stands paid for it: an earlier run took it, or it was never paid. The name says the rest.
+      if (mine) options.purchase?.keep(null);
+      return { standing, changed: false };
+    }
+    if (options.buyName === false) throw new NotPublished("name_taken", { price: free.price, free: "true" });
+    // One begun here whose payment is not seen may be on its way to a block yet: it is paid for as it was begun, since the
+    // contract takes a commitment once, and a second one would leave the first's price where nothing takes it.
+    if (purchase?.issuer !== free.issuer) purchase = purchaseOf(name, chain.signer!.address, free);
+    const { issuer, buyer, secret } = purchase;
+    const pay: Call = { commit_name: { name, buyer, secret, issuer } };
+    // Nothing is paid for an app the network would not keep, or whose rest the account cannot pay for.
+    if (standing.keep === null) throw unkept(standing);
+    await funded(chain, standing, [[pay, BigInt(free.price)], [{ buy_name: { name, issuer, secret } }, 0n], [setCall, BigInt(standing.keep.value)]]);
+    options.purchase?.keep(purchase);
+    const paid = await chain.send(pay, BigInt(free.price), standing);
+    // What stands paid for it says it: a call refused because the earlier one landed first is paid for all the same.
+    stands = await chain.purchase(purchase);
+    if (stands === null) throw new NotPublished("call_failed", { call: "commit_name", reason: paid.applied ? "the record does not show the call" : paid.reason ?? "" });
+    tell({ step: "name", state: "paid", price: free.price, waits: waitOf(stands) });
+  } else {
+    tell({ step: "name", state: "paid", waits: waitOf(stands) });
+  }
+  const ends = clock() + NAME_WAIT_MS;
+  while (!stands.ripe) {
+    if (clock() >= ends) throw new NotPublished("name_waits");
+    await chain.rest(Math.min(Math.max(waitOf(stands), 1), 15) * 1000);
+    stands = await chain.purchase(purchase!);
+    if (stands === null) throw new NotPublished("call_failed", { call: "commit_name", reason: "the record does not show the call" });
+  }
+  // The name is said now, by the call that takes it.
+  const { issuer, secret } = purchase!;
+  const taken = await chain.send({ buy_name: { name, issuer, secret } }, 0n, await chain.standing(name, set, days));
+  if (!taken.applied) throw new NotPublished("call_failed", { call: "buy_name", reason: taken.reason ?? "" });
+  const after = await shown(chain, name, set, days, (now) => now.held !== null);
+  options.purchase?.keep(null);
+  if (after.held!.owner.toLowerCase() !== chain.signer!.hex.toLowerCase()) throw new NotPublished("name_taken", { returned: "true" });
+  tell({ step: "name", state: "bought" });
+  return { standing: after, changed: true };
+}
+
+/** The seconds of the chain's clock until a name paid for may be taken. */
+const waitOf = (stands: { takes: { clock: string }; clock: string }): number => Math.max(Number(BigInt(stands.takes.clock) - BigInt(stands.clock)), 0);
 
 /** The days an app's keeping is paid for from the chain's day `today` on, that day counted: none past its last paid
  *  day. */
@@ -580,21 +670,31 @@ export function appChain(reached: Reached, signer: AccountKey | null, opening: (
     if (signer === null) throw new TypeError("no account signs here: the name's owner signs in their Saltix");
     return accountCalls(reached, signer);
   };
+  /** The names a node was told from here: such a name is asked by its name again, as there is nothing left to keep. */
+  const told = new Set<string>();
   return {
     signer: signer === null ? null : { address: signer.address, hex: signer.hex },
     async standing(name, set, days) {
-      const read = await reached.run((chain) => records(chain, name, set, days));
+      const free = told.has(name) ? null : await freeName(reached, name);
+      if (free === null) told.add(name);
+      // What the keeping takes is the same under every name that carries no app.
+      const read = await reached.run((chain) => records(chain, free === null ? name : unsaidName(), set, days));
       const [held, sale, keep, account] = read.records;
       return {
         ...accountStandingOf(read, account?.record),
+        free,
         held: (held?.record ?? null) as HeldName | null,
-        sale: (sale?.record ?? null) as NameSaleView | null,
+        sale: free === null ? (sale?.record ?? null) as NameSaleView | null : null,
         keep: (keep?.record ?? null) as AppKeepView | null,
         keepWhy: keep?.why ?? null,
       };
     },
     fee: async (call, value, standing) => signing().fee(call, value, standing),
-    send: async (call, value, standing) => signing().send(call, value, standing),
+    send: async (call, value, standing) => {
+      if (typeof call === "object" && "buy_name" in call) told.add(call.buy_name.name);
+      return signing().send(call, value, standing);
+    },
+    purchase: (purchase) => purchaseStands(reached, purchase),
     async put(name, pack, blob, bytes) {
       const answer = await reached.ask("PUT", `/_app/${name}/${pack}/${blob}`, bytes);
       const retry = answer.headers["retry-after"];

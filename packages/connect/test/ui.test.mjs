@@ -179,8 +179,12 @@ test("the dialog: Saltix Connect, the QR code, its words; on a phone Open Saltix
   assert.equal(clock.running, 1, "one ticker, however many codes");
   const status = dialog.find(DIALOG_CLASSES.status);
   assert.equal(status.hidden, true);
+  // The wallet read the code that had just left the screen (a replaced code listens on): that one is drawn again, and
+  // Open Saltix leads to it — the code shown in its place is dead.
   connect.fire("seen", OFFER);
   assert.equal(status.textContent, WORDS.en.seen);
+  assert.equal(dialog.find(DIALOG_CLASSES.qrDark).getAttribute("d"), OFFER.qr.path, "the code the wallet holds");
+  assert.equal(open.getAttribute("href"), OFFER.app);
   assert.equal(countdown.hidden, true, "a code the wallet read stays: nothing to count down");
   assert.equal(clock.running, 0);
   connect.fire("refused", { reason: "time" });

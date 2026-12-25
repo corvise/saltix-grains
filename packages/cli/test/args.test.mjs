@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { FLAGS, SWITCHES, UsageError, entriesOf, flagsNamed, helpFor, notesOf, parse } from "../dist/args.js";
+import { FLAGS, NAMES, SWITCHES, UsageError, entriesOf, flagsNamed, helpFor, notesOf, parse } from "../dist/args.js";
 import { HANG_MS } from "../../../scripts/hang.mjs";
 import { scratch } from "../../../scripts/scratch.mjs";
 
@@ -43,6 +43,31 @@ test("a switch never takes the next word, and a value comes either way", () => {
   assert.deepEqual(c.all("server"), ["a.key", "b.key"]);
   assert.deepEqual(c.all("node"), []);
   for (const s of SWITCHES) assert.ok(Object.values(FLAGS).some((takes) => takes.includes(s)), `${s} is some command's`);
+});
+
+test("a flag that takes an app's name reads it as it is shown, @name and the app's address; the name itself and every other flag stay to the letter", () => {
+  // What a person types is read more widely than what is written (Saltix 67-sites §3): each such flag, either way a
+  // value comes, and each value of one repeated.
+  assert.equal(parse(["show", "--slug", "My-Shop.salt"]).flags.get("slug"), "my_shop");
+  assert.equal(parse(["show", "--slug=@My_Shop"]).flags.get("slug"), "my_shop");
+  assert.equal(parse(["pair", "--app", "my-shop.salt"]).flags.get("app"), "my_shop");
+  assert.equal(parse(["pair", "--app=@my_shop", "--new"]).flags.get("app"), "my_shop");
+  assert.deepEqual(parse(["pair", "--app", "@chess", "--app", "My-Shop.salt"]).all("app"), ["chess", "my_shop"]);
+  // The name itself is its command's to judge, to the letter: a capital or a hyphen in it is never guessed away.
+  for (const typed of ["chess", "My-App", "my-shop", "my-shop.com", "@my-shop", "a--b.salt"]) {
+    assert.equal(parse(["show", "--slug", typed]).flags.get("slug"), typed, typed);
+  }
+  assert.equal(parse(["show", "--slug="]).flags.get("slug"), "", "an empty value stays one");
+  assert.equal(parse(["show", "--slug"]).flags.get("slug"), true, "no value is no name");
+  // No other flag is read so: a server's name, a handle of the registry's, a file.
+  assert.equal(parse(["pair", "--app", "chess", "--name", "@My_Shop"]).flags.get("name"), "@My_Shop");
+  assert.equal(parse(["bind", "--handle", "@Chess", "--slug", "chess"]).flags.get("handle"), "@Chess");
+  assert.equal(parse(["lint", "--manifest", "My-Shop.salt"]).flags.get("manifest"), "My-Shop.salt");
+  assert.deepEqual([...NAMES].sort(), ["app", "slug"]);
+  for (const n of NAMES) {
+    assert.ok(Object.values(FLAGS).some((takes) => takes.includes(n)), `${n} is some command's`);
+    assert.ok(!SWITCHES.has(n), `${n} takes a value`);
+  }
 });
 
 test("a flag a command does not take, a switch given a value and an unknown command are refused", () => {

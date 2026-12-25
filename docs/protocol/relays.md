@@ -4,11 +4,12 @@
 > changes of 2026-10-15 to 2026-10-19), 10-storage §4 and 11-access §2–§5 (approved 2026-10-05), as of corvise/saltix
 > `7d3744c5` (2026-10-19); the pool vocabulary (a channel with a pool's exchange) as of corvise/saltix `e6448704`
 > (2026-10-22); finding relays without a public list from 41-transport §18 (the owner's rule of 2026-11-04, as two
-> reviews of the same day revised it; its vectors `vectors/relay-tickets-v1.json`); an app's chat at the relays of
-> the Salarium chain from 09-relay §13.4 (*An app's chat*, 2026-12-03; its vectors `vectors/app-chat-gate-v1.json`), as
-> of corvise/saltix `e1a1806bb`; a file kept past its relay's days by its uploader's own pin from 26-archive §5 and
+> reviews of the same day revised it; its vectors `vectors/relay-tickets-v1.json`); an app's chat at the relays of the
+> Salarium chain from 09-relay §13.4 (*An app's chat*, 2026-12-03; its vectors `vectors/app-chat-gate-v1.json`), as of
+> corvise/saltix `e1a1806bb`; a file kept past its relay's days by its uploader's own pin from 26-archive §5 and
 > 58-node-interface §10.4 (`file_keep`, `pin_put`; its vectors `vectors/relay-pins-v1.json`), as of corvise/saltix
-> `b820f8f32`. Only the client side an app's server, a Connect page or a program with an account of its own uses.
+> `b820f8f32`; what an account is shown by (a profile's version 3) from 09-relay §1.5, as of corvise/saltix `b95d12845`
+> (2026-12-24). Only the client side an app's server, a Connect page or a program with an account of its own uses.
 
 Relays carry messages between clients: Saltix wallets, grains' servers, Connect pages. Clients encrypt the content themselves; a relay cannot read it. Any relay is an entry point: a client connects to one,
 and relays pass frames to each other and keep mailboxes for addresses that are offline.
@@ -20,17 +21,33 @@ link slots. The vectors: `vectors/relay-v1.json` (records, bindings, acks, the l
 
 ## Finding relays: relay tickets
 
-The SDK carries no list of relays — none in its code, docs or templates — and finds the relays it can use when it runs,
-by relay tickets (41-transport §18): a list anyone can read lets a censor block every relay. Saltix's public list
-(`relay_list`) is being retired: it stays at the relays' gateways while Saltix for Android reads it, and the SDK never
-calls it. A client:
+The SDK carries no list of relays — none in its code, docs or templates —, and relays are found when it runs
+(41-transport §18): a list anyone can read lets a censor block every relay.
 
-1. **Starts from what it has**, each endpoint once by its URL and pin (one URL under two pins is two relays, neither pin
-   replacing the other): tickets or endpoints given by a person (`--relay`, `SALTIX_RELAYS`, checked when given — one
-   that cannot be a relay stops the start, exit 78; a ticket past its life is left out with a warning), its cache of
-   relays that answered (`.grain/relays.json`, at most 16, fastest first), then the release's entry points (the SDK
-   carries a few, obfuscated: the last resort, never a list in the clear, always tried). The command line's `--relay`
-   with a ticket keeps the cache and the entry points; `--relay wss://…#<pin>` alone names relays of one's own.
+**On the Salarium chain**, the release's network, what finds them is the chain's own client, which the SDK hosts
+(`reachChain`), and nothing else. It starts from the relays a person gave — a pinned line (`--relay
+wss://host:port/#<pin>`, `SALTIX_RELAYS`), or an access code, a relay's ticket handed over by somebody who reaches the
+network (`--relay SALARIUM-RELAY:…`; Saltix shows one in its network settings) —, else from the release's entry
+points: a few relays, obfuscated beside its other pins, never a list in the clear, in an order drawn anew at each
+start. Beyond the entry points it looks for more: relays' own signed words, each checked by the client and never taken
+on the word of the relay that handed it out, kept with what the client holds between runs (a project's
+`.grain/chain.json`) at the endpoints that name a public address. Where no entry point answers it reads through a
+found relay, the entry points its witnesses through that relay's pipes. Which relays are asked, how one relay under
+several names counts once and how often a look is made are the client's rules (41-transport §18.5), the same code
+every app of the chain runs. One given that cannot be a relay stops the command or the server at once (exit 78, with
+the reason; a ticket is never told back). When no relay answers, the error says so in words, each relay by its
+fingerprint and never by its address; where the relays answer for another network, it says to update the SDK.
+
+**The steps below are the network's before** — a registry's, whose relays handed out tickets of version 1 through
+`relay_tickets`. The SDK walked them itself until 2026-12-25 (`RelayFinder`, retired:
+[agents/sdk.md](../agents/sdk.md)); no relay of the chain writes such a ticket, and the SDK finds nothing this way
+now. It still reads a ticket of version 1 where a registry's own node names its relays by them (`relaysOfNode`, a
+development registry's among them). A client of that network:
+
+1. **Starts from what it has**, each endpoint once by its URL and pin (one URL under two pins is two relays, neither
+   pin replacing the other): tickets or endpoints given by a person (checked when given; a ticket past its life is
+   left out with a warning), its cache of relays that answered (at most 16, fastest first), then its release's entry
+   points (a few, obfuscated: the last resort, never a list in the clear, always tried).
 2. **Probes them**, 16 at a time: `node_status` through each one's `POST /rpc` under its pin (or a public CA's
    certificate), each request given up — its socket destroyed — at 5 seconds; keeps those that answer for the client's
    network with a genesis of 64 lower-case hex digits that begins as the app key's does, fastest first; goes on once three
@@ -68,18 +85,12 @@ peer id of 1–64 bytes, at most 4 endpoints each `wss://` and at most 200 bytes
 `signature`, `future` (more than 10 minutes ahead: check the computer's clock), `expired`, `unreachable` (no endpoint).
 The relay that hands a ticket out chooses which, and cannot forge or change another relay's; but it can sign records of
 keys it holds without a license, which is why a second relay confirms each ticket's license. The SDK: `readTicket`,
-`ticketProblem`, `openTicketsAnswer`, `RelayFinder` (`@saltix/grain-server`).
+`ticketProblem` (`@saltix/grain-server`).
 
-**When none answers**, the SDK's error names every relay tried — by its key's or its certificate's fingerprint, never by
-its address — and why (no answer within 5 s, refused, another certificate, another network), what was left out (a given
-ticket past its life), and the way out: a relay ticket from a computer whose SDK reaches the network (`grain doctor
---json` prints the answering relays' as `relays.answered`; `--relay SALARIUM-RELAY:…`), or a relay or node of one's own.
-When every entry point of the release showed another certificate than its pin, the error says that first: the release
-is most likely behind the network — a test network's relays are set up anew when it begins again —, and the way out is
-a newer release of the SDK. A release also carries the genesis hash of the network its entry points serve
-(`releaseGenesis`), and `grain pair` holds the `--genesis` of the command from the app's page to it before a relay is
-asked: when they differ it says so first — the release, or the Saltix the command came from, is behind the network —
-and goes on, since the network that answers decides. Never put a relay's address in an app.
+**The genesis a command is held to.** `grain pair` holds the `--genesis` of the command from the app's page to the
+genesis of the network that answers: where they differ it stops and says so — the release of the SDK, or the Saltix
+the command came from, is behind the network; a test network begins again under a new genesis, with new relays — and
+what to update. Never put a relay's address in an app.
 
 ## Relay records and certificate pinning
 
@@ -94,6 +105,11 @@ and goes on, since the network that answers decides. Never put a relay's address
   self-signed DER certificate. A client accepts the connection exactly when the certificate's SHA-256 equals
   `cert_sha256`: names and certificate authorities are not checked. An endpoint without a fingerprint has a public
   CA's certificate. The SDK writes an endpoint as `wss://host:port/#<sha256 hex>` (`--relay`).
+- **An endpoint's URL is a base** (41-transport §18.13): every route of a relay — `/rpc`, `/_tickets`, `/_file/…`,
+  `/_blob/…`, `/_app/…`, `/_pipe` — stands under the endpoint's own path. The path is `/` at a relay's own port, and at
+  its second entry, for networks that let out the web's ports alone, one only the relay's record says: past it the entry
+  answers `404`. The path is a secret of whoever holds the record, so no log line and no error carries an endpoint's
+  URL past its host and port.
 - **Browsers cannot pin** a certificate: a web page reaches relays through a WebSocket path of its own site that pins
   them ([docs/connect.md](../connect.md)), and their files through its own relay's fetch-through (below).
 
@@ -160,7 +176,10 @@ register {record, invisible?}   record: base64url Borsh(AddressRecord)
 
 `detail` `"stale"` means the relays know a newer binding of the address, or a newer record of this signer
 (`keyIssuedAt`, `issuedAt` and `binding` say which): a server signs a new binding and a new record dated after both,
-and registers (so a server whose clock is behind still registers). `"revoked"` means the known binding revokes the
+and registers (so a server whose clock is behind still registers). A date a relay gives — its `hello.sts`, a
+`keyIssuedAt` — is that relay's word: a client keeps to it only where the relay it registers at would take it, at most
+10 minutes past that relay's own `hello.sts`, and else signs by that relay's time, or one relay with a wrong clock
+would leave its records refused by all the others. `"revoked"` means the known binding revokes the
 record's device. A connection registers one address (`already_registered` for another); frames that need an address
 (`message`, `get_key`, `file_new`, …) before it get `not_registered`. After registering, the relay hands the connection the frames its mailbox kept.
 
@@ -177,12 +196,15 @@ shows its chat shows that name where the person gave it none:
 
 ```text
 Profile {
-  version:    u8            1
+  version:    u8            1; 3 where the account is shown by a name of the network's
   account:    [u8; 20]      the account's id
   first_name: String        1–64 characters, in NFC: no control, format or private use character, no white space at
   last_name:  String        either end, no "@" first; the last name may be empty
   issued_at:  u64           Unix ms: of two profiles of an account the later counts
   signer:     u8 0 ‖ account_key [u8; 32] ‖ u8 0      the account's own key, with no device's certificate
+  avatar:     u8 0          version 3 alone, as what follows: no photo, which is the wallets'
+  name:       [u8; 32]      its characters from the left, the rest zero: anna
+  label:      Option<[u8; 32]>   the label under that name, of the same form: helper, for @helper.anna
 }
 SignedProfile { profile, signature: [u8; 64] }        Ed25519 over derive("Salarium profile v1", Borsh(profile))
 
@@ -196,6 +218,13 @@ profile is taken once a minute (burst 5; past it `rate_limited`, `detail` `"prof
 already costs nothing, and one lapses 30 days after its `issued_at`. It is public, and no identity: anyone may take any
 name. The SDK: `RelayClient.present({firstName})` puts it at each registration and signs it again every seven days;
 `accountNameOk` says whether a name is one, `accountNameOf` makes the nearest of any text, `signAccountProfile` signs.
+
+**What it is shown by.** A profile of version 3 names a name the account holds, `@anna`, or an address under a name that
+leads to it, `@helper.anna` ([addresses](addresses.md)): `present({firstName, shown: {name, label}})`. The first name
+may then be empty where there is no last one. A relay asks the form alone (`shown_name` where it is no name's; the SDK's
+`shownByOk` says it first) and says nothing of whose the name is. **An app shows it only where it proved it**: that the
+chain's record of the name is held by this account, or that the address, read by the zone's own key, leads to it. So
+give the address first, then name it; one that was taken back or sold is shown to nobody, whatever the profile says.
 
 ## Messaging keys: get_key
 
@@ -328,7 +357,7 @@ file_new {size, ref?}  → file_slot {id, ref?}  | error {message: "file_refused
           room, or on the free lane its store half full) | unavailable
 ```
 
-Over HTTPS on the relay's client port, with the WebSocket's certificate:
+Over HTTPS on the relay's client port, with the WebSocket's certificate, under the endpoint's path (above):
 
 | Request | Answer |
 |---|---|
@@ -359,8 +388,8 @@ FileRef {
 ```
 
 - The ciphertext is AES-256-GCM of the plaintext under `key` and `iv`, the 16-byte tag at its end. A reader fetches
-  `https://<host>:<port>/_file/<id>` from the endpoint, pinning `cert_sha256`, and checks the plaintext's SHA-256
-  against `hash` before using it.
+  `https://<host>:<port>/_file/<id>` from the endpoint, under the path its URL has, pinning `cert_sha256`, and checks
+  the plaintext's SHA-256 against `hash` before using it.
 - **A file sealed a piece at a time** (09-relay §10.5.2, `vectors/file-pieces-v1.json`): a reference with `piece`
   — the plaintext's bytes a piece, 1 048 576, the one size a reader takes; another is no file — names a ciphertext of
   pieces. Piece `n`, counted from 0, is AES-256-GCM under `key` with `iv` whose last four bytes are XORed by `n`

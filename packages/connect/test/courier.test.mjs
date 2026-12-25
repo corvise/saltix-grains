@@ -388,7 +388,7 @@ test("a server-held code changes by itself at the page's life, each time a fresh
   assert.equal(h.offers, 2, "a fresh offer from the server, nothing asked of the visitor");
   const second = sidOf(h);
   assert.notEqual(second, first);
-  assert.equal(h.links[0].closed, true, "the old slot closed with its connection");
+  assert.equal(h.links[0].closed, false, "the old slot listens on: the wallet may have read its code as it changed");
   await h.clock.advance(60_000);
   assert.equal(h.offers, 3);
   // The wallet read it (the server said so): the code stays while the person signs...
@@ -410,6 +410,52 @@ test("a server-held code changes by itself at the page's life, each time a fresh
   assert.equal(h.clock.timers.size, 0);
   // Longer than the server's offer leaves for signing: refused before the server is asked for anything.
   assert.throws(() => harness({ qrLifeMs: SERVER_QR_LIFE_MAX_MS + 1, take: () => CONNECTED }), /server-held/);
+});
+
+// The page cannot open a payload in this mode: the server's word on it is what tells the wallet's from anyone's.
+test("a server-held code replaced unseen listens on: only the server's word on it brings the page back, and its login connects", async () => {
+  const answers = [{ kind: "ignored" }, { kind: "seen" }, CONNECTED];
+  const h = harness({ qrLifeMs: 60_000, take: (n) => answers[n - 1] });
+  await started(h);
+  const first = sidOf(h);
+  await h.clock.advance(60_000);
+  const second = sidOf(h);
+  assert.notEqual(second, first);
+  // What the server does not take for the wallet's changes nothing.
+  h.links[0].deliver(new Uint8Array(60), first);
+  await h.clock.advance(0);
+  assert.equal(b64url(h.takes[0].sid), first, "forwarded under the replaced code's own id");
+  assert.equal(h.phases.at(-1).kind, "offer");
+  assert.equal(sidOf(h), second);
+  assert.equal(h.events.findLast((e) => e.event === "connect_payload_ignored").meta.replaced, true);
+  // The server says the wallet read it: the page is back on that code, and the one shown in its place is gone.
+  h.links[0].deliver(new Uint8Array(60), first);
+  await h.clock.advance(0);
+  assert.equal(h.phases.at(-1).kind, "seen");
+  assert.equal(sidOf(h), first);
+  assert.equal(h.links[1].closed, true);
+  assert.equal(h.events.findLast((e) => e.event === "connect_seen").meta.replaced, true);
+  // And its login connects, with no further offer asked of the server.
+  h.links[0].deliver(new Uint8Array(60), first);
+  await h.clock.advance(0);
+  assert.equal(h.phases.at(-1).kind, "connected");
+  assert.deepEqual(h.connected, [{ address: ADDRESS }]);
+  assert.equal(h.offers, 2);
+  assert.equal(h.clock.timers.size, 0);
+});
+
+test("a server-held code replaced unseen stops listening when its offer ends at the server", async () => {
+  const h = harness({ qrLifeMs: SERVER_QR_LIFE_MAX_MS, take: () => ({ kind: "seen" }) });
+  await started(h);
+  await h.clock.advance(SERVER_QR_LIFE_MAX_MS);
+  assert.equal(h.offers, 2);
+  // Three of the offer's five minutes are gone: two are left, not the three a code of the page's own would listen.
+  await h.clock.advance(SERVER_OFFER_LIFE_MS - SERVER_QR_LIFE_MAX_MS - 1);
+  assert.equal(h.links[0].closed, false);
+  await h.clock.advance(1);
+  assert.equal(h.links[0].closed, true, "the server holds the offer no longer");
+  h.session.stop();
+  assert.equal(h.clock.timers.size, 0);
 });
 
 test("the confirmation the server sealed is delivered as the page's own; without one the slot just closes", async () => {

@@ -96,7 +96,11 @@ test("the pairing command alone leads an agent to the SDK, how it works first, a
   const doc = read("docs/first-app.md");
   const section = doc.slice(doc.indexOf("## Building with a coding agent"), doc.indexOf("## When something fails"));
   const brief = /```text\n([\s\S]*?)\n```/.exec(section)[1];
-  assert.match(brief, /^Brief for a coding agent: build the Saltix mini-app "\{name\}" \(@\{slug\}\)\.$/m);
+  assert.match(brief, /^Brief for a coding agent: build the Saltix mini-app "\{name\}" \(\{address\}\)\.$/m);
+  // An app is written by its address: the brief writes it so wherever it says the app, and never as an account.
+  assert.ok(brief.includes("- Its name on the network: {slug} (people open it at {address})"));
+  assert.ok(!brief.includes("@{slug}"), "the app as an account");
+  assert.ok(brief.includes("The app then opens in my Saltix at {address}."));
   assert.match(brief, /^Answer me in English: it is the language of my Saltix app\.$/m);
   assert.ok(brief.includes("Read first: docs/how-it-works.md"), "how it works first");
   assert.ok(brief.includes("no domain, hosting or certificate") && brief.includes("my account's key never leaves my phone"));

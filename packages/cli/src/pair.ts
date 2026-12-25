@@ -25,7 +25,7 @@ import QRCode from "qrcode";
 import type { AppHolds } from "@salarium/client";
 import {
   APP_JSON_FILE, APP_KEY_FILE, AppKey, ID_BYTES, MAX_PAIR_NAME, type NamedApp, type NetworkName, type PairTarget, type PairingOffer, PairingError,
-  APP_HOLDS_FILE, type Reached, carriedIcon, chainWords, decodeOffer, encodeAddress, encodeOffer, fileAppHolds, fromHex, handleProblem, judgeSlug, keyFingerprint, makeOffer,
+  APP_HOLDS_FILE, type Reached, appWritten, carriedIcon, chainWords, decodeOffer, encodeAddress, encodeOffer, fileAppHolds, fromHex, handleProblem, judgeSlug, keyFingerprint, makeOffer,
   namedApp, offerCodeText, offerLink, offerWordHolds, pairTarget, pairTextOf, parseOfferText, reachedNetwork, refusedChar, registeredKeyStatus, serverWord,
   targetOwner, toHex, updateAdvice,
 } from "@saltix/grain-server";
@@ -208,8 +208,8 @@ export async function pairPage(offer: PairingOffer, target: PairTarget): Promise
 <body>
 <main>
   <h1>Pair this server with Saltix</h1>
-  <p>Scan with the app owner's Saltix (the phone's camera, or My apps → Pair a server) to pair this computer with the app
-  <b>@${escapeHtml(target.slug)}</b> of <code>${escapeHtml(target.owner)}</code>.</p>
+  <p>Scan with the app owner's Saltix (the phone's camera, or the app's page there: Servers → Scan) to pair this computer with the app
+  <b>${escapeHtml(appWritten(target.slug))}</b> of <code>${escapeHtml(target.owner)}</code>.</p>
   <div class="qr">${svg}</div>
   <div class="code">${offerCodeText(offer)}</div>
   <p>Saltix shows this code too: pair only if it is the same.</p>
@@ -361,7 +361,7 @@ export async function pair(o: PairOptions): Promise<number> {
     const why = current.isFor(network, genesis) ? registeredKeyStatus(namedServers(await named(current.slug)), current.publicKey) : "other_network";
     if (why === null && !o.fresh) {
       if (o.app === undefined || o.app === current.slug) {
-        out(`This server is paired with @${current.slug} on ${where} (key ${keyFingerprint(current.publicKey)}): nothing to do.`);
+        out(`This server is paired with ${appWritten(current.slug)} on ${where} (key ${keyFingerprint(current.publicKey)}): nothing to do.`);
         // A key paired by an SDK from before the app's chat never greeted its network: it does now, and a hello its
         // owner's Saltix left it meanwhile is given a moment to be handed over.
         await greeted(o, dir, current, genesis, out, HELLO_WAIT_MS);
@@ -370,9 +370,9 @@ export async function pair(o: PairOptions): Promise<number> {
         return 0;
       }
       // app.key is one app's: another app's server is a project of its own, or a new key in this one.
-      out(`This server's key is paired with @${current.slug} (key ${keyFingerprint(current.publicKey)}), and app.key serves one app. ` +
-        `To pair this computer with @${o.app}: run the command in a project of its own, or grain pair --new --app ${o.app}${o.flags} here ` +
-        `(a new key; app.key moves to ${GRAIN_DIR}/, and it serves @${current.slug} no more).`);
+      out(`This server's key is paired with ${appWritten(current.slug)} (key ${keyFingerprint(current.publicKey)}), and app.key serves one app. ` +
+        `To pair this computer with ${appWritten(o.app)}: run the command in a project of its own, or grain pair --new --app ${o.app}${o.flags} here ` +
+        `(a new key; app.key moves to ${GRAIN_DIR}/, and it serves ${appWritten(current.slug)} no more).`);
       o.log.step("paired_already", "refused", "another_app");
       return 1;
     }
@@ -399,7 +399,7 @@ export async function pair(o: PairOptions): Promise<number> {
   const read = await named(slug);
   const record = read.record;
   if (record === null) {
-    out(`@${slug} is nobody's on ${where}: there is no app to pair a server with yet. Create it first — in Saltix 0.4.18 or later (My apps → New app), ` +
+    out(`@${slug} is nobody's on ${where}: there is no app to pair a server with yet. Create it first — in Saltix 0.4.18 or later (Apps → Create → Mini-app), ` +
       "or grain publish from its project — and then run the command from the app's page.");
     o.log.step("record", "refused", "no_name");
     return 1;
@@ -429,12 +429,12 @@ export async function pair(o: PairOptions): Promise<number> {
   }
   if (before === "no_app") {
     out(`@${slug} is ${target.owner}'s and carries no app yet: a server is paired with an app once it exists. Create it first — in Saltix 0.4.18 or later ` +
-      "(My apps → New app), or grain publish from its project — and then run this again.");
+      "(Apps → Create → Mini-app), or grain publish from its project — and then run this again.");
     o.log.step("record", "refused", "no_app");
     return 1;
   }
   if (read.appKey === null) {
-    out(`@${slug}'s package names no key for its documents, so nothing can name a server for it: its owner publishes it again — Saltix names its own key, ` +
+    out(`${appWritten(slug)}'s package names no key for its documents, so nothing can name a server for it: its owner publishes it again — Saltix names its own key, ` +
       "grain publish the key file's — and then this is run again.");
     o.log.step("record", "refused", "no_key");
     return 1;
@@ -493,7 +493,7 @@ export async function pair(o: PairOptions): Promise<number> {
     // Three ways an offer reaches its owner's Saltix, the one that needs no second screen first (the owner,
     // 2026-12-05: "I have one device: I cannot scan a code from a picture on it").
     for (const line of offerWays(slug, offerLink(shown), o.flags)) out(line);
-    out(`  app          @${slug}`);
+    out(`  app          ${appWritten(slug)}`);
     out(`  owner        ${target.owner}`);
     out(`  server       ${shown.name === "" ? "(unnamed)" : shown.name} · key ${keyFingerprint(key)} (its secret stays in ${PAIR_KEY_FILE} on this computer)`);
     out(`  network      ${where}`);
@@ -544,7 +544,7 @@ export async function pair(o: PairOptions): Promise<number> {
       waiting.done();
       out(verdict_ === "another_account" ? `@${slug} belongs to another account now: nothing is written. Check the command on the app's page in Saltix.`
         : verdict_ === "no_app" ? `@${slug} carries no app now — it was removed, or its name let go —: nothing is written.`
-          : `@${slug}'s package names no key for its documents now: nothing is written. Its owner publishes it again, and then this is run again.`);
+          : `${appWritten(slug)}'s package names no key for its documents now: nothing is written. Its owner publishes it again, and then this is run again.`);
       o.log.step("documents", "refused", verdict_ === "own" ? "no_key" : verdict_);
       return 1;
     }
@@ -574,7 +574,7 @@ async function finished(
 ): Promise<number> {
   const app = finishPairing(dir, network, genesis, target, secret);
   o.log.step("paired", "ok");
-  out(`Paired: key ${app.fingerprint} is named for @${target.slug} (owner ${target.owner}) on ${network}.`);
+  out(`Paired: key ${app.fingerprint} is named for ${appWritten(target.slug)} (owner ${target.owner}) on ${network}.`);
   out(`app.key (owner-only) and app.json are written; .gitignore keeps the keys and ${GRAIN_DIR}/ out of git.`);
   await ownWords(o, dir, target.slug, named, out);
   await greeted(o, dir, AppKey.of(network, genesis, target.slug, secret), genesis, out, o.wait ? PAIRED_HELLO_MS : 0);
@@ -610,15 +610,15 @@ async function greeted(o: PairOptions, dir: string, key: AppKey, genesis: string
  * coding agent among them:
  * - **the link**, opened on the phone that runs Saltix: where the owner reads this on that very phone there is no
  *   second screen to scan from, and a picture of a code is of no use to them — the link is sent as text, to tap;
- * - **the code**, scanned from another screen (the phone's camera, or My apps → Pair a server);
+ * - **the code**, scanned from another screen (the phone's camera, or the app's page in Saltix: Servers → Scan);
  * - **the app's chat**, where a computer already paired with the app puts the offer as a card (`--deliver`): the
  *   way of every key after an app's first, with nothing for its owner to scan or open.
  */
 export function offerWays(slug: string, link: string, flags: string): string[] {
   return [
     "  how          on the phone that runs Saltix: open the link below (send it as text — a picture of the code cannot be scanned by the phone that shows it)",
-    "               from another screen: scan the QR code (the phone's camera, or My apps → Pair a server)",
-    `               from a computer already paired with @${slug}: grain pair --deliver '${link}'${flags} there puts it in the app's chat in Saltix (0.4.25 or later)`,
+    "               from another screen: scan the QR code (the phone's camera, or the app's page in Saltix: Servers → Scan)",
+    `               from a computer already paired with ${appWritten(slug)}: grain pair --deliver '${link}'${flags} there puts it in the app's chat in Saltix (0.4.25 or later)`,
   ];
 }
 
@@ -653,10 +653,10 @@ export async function deliver(o: DeliverOptions): Promise<number> {
     throw new UsageError(`--deliver: ${e instanceof Error ? e.message : String(e)}. It takes the link the other computer's grain pair shows (salt:grain-pair?o=…)`);
   }
   const link = offerLink(offer);
-  const byLink = `give @${offer.slug}'s owner the link to open on the phone that runs Saltix: ${link}`;
+  const byLink = `give ${appWritten(offer.slug)}'s owner the link to open on the phone that runs Saltix: ${link}`;
   const appKeyPath = join(dir, APP_KEY_FILE);
   if (!existsSync(appKeyPath)) {
-    out(`This project holds no key of an app (no ${APP_KEY_FILE}): an offer is delivered from a computer already paired with @${offer.slug}, in the app's project. ` +
+    out(`This project holds no key of an app (no ${APP_KEY_FILE}): an offer is delivered from a computer already paired with ${appWritten(offer.slug)}, in the app's project. ` +
       `Where there is none — an app's first key —, ${byLink}`);
     o.log.step("deliver", "refused", "not_paired");
     return 1;
@@ -664,19 +664,19 @@ export async function deliver(o: DeliverOptions): Promise<number> {
   ownerOnly(appKeyPath);
   const current = AppKey.parse(readFileSync(appKeyPath, "utf8"));
   if (!current.isFor(network, genesis) || current.slug !== offer.slug) {
-    out(`This computer's key is @${current.slug}'s, and the offer is @${offer.slug}'s: a key puts before an owner the offers of its own app alone. ` +
-      `Run this in @${offer.slug}'s project on a computer paired with it, or ${byLink}`);
+    out(`This computer's key is ${appWritten(current.slug)}'s, and the offer is ${appWritten(offer.slug)}'s: a key puts before an owner the offers of its own app alone. ` +
+      `Run this in ${appWritten(offer.slug)}'s project on a computer paired with it, or ${byLink}`);
     o.log.step("deliver", "refused", "another_app");
     return 1;
   }
   if (current.publicKey === offer.key) {
-    out(`The offer is of this computer's own key (${keyFingerprint(offer.key)}), which @${offer.slug} names already: nothing to deliver.`);
+    out(`The offer is of this computer's own key (${keyFingerprint(offer.key)}), which ${appWritten(offer.slug)} names already: nothing to deliver.`);
     o.log.step("deliver", "refused", "own_key");
     return 1;
   }
   const desk = await openConsole(dir, o.reached, current, fileAppHolds(join(dir, HOLDS_FILE), genesis), o.log);
   if (desk === null) {
-    out(`No relay took this computer's key for @${offer.slug}'s server just now, so nothing was put in the app's chat: grain status${o.flags} says where the key stands. ` +
+    out(`No relay took this computer's key for ${appWritten(offer.slug)}'s server just now, so nothing was put in the app's chat: grain status${o.flags} says where the key stands. ` +
       `Meanwhile, ${byLink}`);
     o.log.step("deliver", "refused", "no_console");
     return 1;
@@ -686,12 +686,12 @@ export async function deliver(o: DeliverOptions): Promise<number> {
     if (sent.cards.length > 0) keepOffered(dir, offer.key, sent.cards);
     const called = offer.name === "" ? "a computer" : `«${offer.name}»`;
     if (!sent.owner) {
-      out(`@${offer.slug}'s owner did not get it in the app's chat: ${sent.spent > 0 ? "the day's messages to the owner are spent" : `${ownerIntroduces(offer.slug)}`}. ` +
+      out(`${appWritten(offer.slug)}'s owner did not get it in the app's chat: ${sent.spent > 0 ? "the day's messages to the owner are spent" : `${ownerIntroduces(offer.slug)}`}. ` +
         `Until then, ${byLink}`);
       o.log.step("deliver", "refused", sent.spent > 0 ? "budget" : "owner_not_reached");
       return 1;
     }
-    out(`@${offer.slug}'s owner has the offer in the app's chat in Saltix: ${called}, key ${sent.fingerprint}, code ${sent.code}.`);
+    out(`${appWritten(offer.slug)}'s owner has the offer in the app's chat in Saltix: ${called}, key ${sent.fingerprint}, code ${sent.code}.`);
     out("They open the chat, tap «Review and connect» («Посмотреть и подключить»), compare the code with the one that computer shows, and confirm.");
     out(`The offer is valid until ${new Date(sent.expiresAt).toISOString()}; the other computer's grain pair sees the key named and finishes by itself. ` +
       "A Saltix older than 0.4.25 shows no such card: there the link is opened.");
@@ -704,7 +704,7 @@ export async function deliver(o: DeliverOptions): Promise<number> {
       return 1;
     }
     if (e instanceof TypeError && /already: nothing to confirm/.test(e.message)) {
-      out(`@${offer.slug} names the key ${keyFingerprint(offer.key)} already: that computer is paired, and nothing is left to confirm.`);
+      out(`${appWritten(offer.slug)} names the key ${keyFingerprint(offer.key)} already: that computer is paired, and nothing is left to confirm.`);
       o.log.step("deliver", "ok", "paired_already");
       return 0;
     }
@@ -730,7 +730,7 @@ async function ownWords(o: PairOptions, dir: string, slug: string, named: NamedA
     const { taken, kept } = await takeAppWords(join(dir, MANIFEST_FILE), named.words, (icon) => carriedIcon(o.reached, slug, icon, named.holds));
     const them = (words: readonly OwnWord[]): string => words.length === 1 ? "it" : "them";
     if (taken.length > 0) {
-      out(`${MANIFEST_FILE} takes @${slug}'s own words, as its owner gave them in Saltix — ${listed(taken)}${taken.includes("icon") ? ` (${ICON_FILE})` : ""}: ` +
+      out(`${MANIFEST_FILE} takes ${appWritten(slug)}'s own words, as its owner gave them in Saltix — ${listed(taken)}${taken.includes("icon") ? ` (${ICON_FILE})` : ""}: ` +
         `a version changes ${them(taken)} only where you change ${them(taken)} here.`);
     }
     if (kept.length > 0) {
@@ -741,6 +741,6 @@ async function ownWords(o: PairOptions, dir: string, slug: string, named: NamedA
     if (taken.length + kept.length > 0) o.log.step("own_words", "ok", undefined, { taken: taken.length, kept: kept.length, icon: taken.includes("icon") ? 1 : 0 });
   } catch (e) {
     o.log.step("own_words", "failed", reasonOf(e));
-    out(`What @${slug} says of itself was not taken into ${MANIFEST_FILE} (${chainWords(e).message}): grain doctor shows what a version would change of it.`);
+    out(`What ${appWritten(slug)} says of itself was not taken into ${MANIFEST_FILE} (${chainWords(e).message}): grain doctor shows what a version would change of it.`);
   }
 }

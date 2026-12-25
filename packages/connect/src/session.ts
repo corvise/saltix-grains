@@ -56,6 +56,9 @@ export const KEEP_MS = 60_000;
 /** A slot lives this long in all; the page gives up waiting then (09-relay §10.3). A server's offer lives less
  *  (`SERVER_OFFER_LIFE_MS`, §15.4). */
 export const SLOT_LIFE_MS = 30 * 60_000;
+/** How many replaced codes go on listening at once (`ConnectSession.retired`): the three a code of a minute's life
+ *  leaves behind within `SEEN_WAIT_MS`. More would be connections held for codes nobody reads. */
+export const RETIRED_MAX = 3;
 /** How long the relay has to answer `link_open`. */
 export const OPEN_MS = 10_000;
 /** Waits between attempts to open the same slot again after its connection dropped. */
@@ -226,6 +229,12 @@ interface Slot {
   replied: boolean;
 }
 
+/** A code replaced unseen that still listens: its slot, connected, and the timer of its end. */
+interface Retired {
+  slot: Slot;
+  timer: unknown;
+}
+
 export class ConnectSession<T> {
   private slot: Slot | null = null;
   private phase: Phase = { kind: "opening" };
@@ -249,6 +258,17 @@ export class ConnectSession<T> {
   private seenAt = 0;
   /** The slot's connection while the page's confirmation is on its way, after the page connected. */
   private confirming: RelayLink | null = null;
+  /**
+   * Codes replaced unseen that still listen (§14.1, *A replaced code listens on*). The wallet may have read one a
+   * moment before it changed — or its notice was lost on the way, and the code changed under a person already signing
+   * —, and what it sends comes to that code's slot, not to the one on the screen. A relay keeps a slot whose page left
+   * **parked** and answers the wallet *delivered* (09-relay §10.3 step 6a), so a slot the page closed and forgot took
+   * the wallet's grant for nobody, and the wallet waited for a page that would never answer (the owner's sign-in of
+   * 2026-12-24). So a replaced code's slot stays connected for `SEEN_WAIT_MS` — as long as a read code waits for its
+   * login —, within its offer's life at the server, and the wallet's word on it brings the page back to that code
+   * (`takeUp`).
+   */
+  private retired: Retired[] = [];
 
   constructor(private readonly o: SessionOptions<T>) {
     if (!o.courier && (!o.keys || !o.verify || !o.network || o.name === undefined)) {
@@ -275,11 +295,16 @@ export class ConnectSession<T> {
    * longer answers with the same node key, or a kept slot past its life, gives way to a fresh one. In the server-held
    * mode the keys and the offer's words come from the server (§15.1 step 1), before any relay is dialed.
    */
-  async start(options: { fresh?: boolean } = {}): Promise<void> {
+  async start(options: { fresh?: boolean; retire?: boolean } = {}): Promise<void> {
     const generation = ++this.generation;
     this.clearTimers();
-    this.closeLink();
-    this.slot?.keys.boxSecret?.fill(0);
+    // An unseen code replaced at its time goes on listening (`retired`); every other new beginning ends them all.
+    if (options.retire && this.slot?.link_) this.retire(this.slot);
+    else {
+      this.closeLink();
+      this.slot?.keys.boxSecret?.fill(0);
+      this.endRetired();
+    }
     this.slot = null;
     this.seen = false;
     this.held = false;
@@ -362,13 +387,81 @@ export class ConnectSession<T> {
       this.awaitLogin();
     } else this.setPhase({ kind: "offer", offer, text, link: slot.link, app: slot.app, expiresAt: opened + this.qrLife });
     // Attached after the offer is shown: a payload the relay held for a parked slot goes straight to its check.
+    this.watch(slot, link, early);
+  }
+
+  /** The slot's connection listened to and kept open, and the slot's times set: when its code is replaced if nobody
+   *  read it, and its own end. */
+  private watch(slot: Slot, link: RelayLink, early: Frame[] = []): void {
     this.attach(link, early);
     this.every(KEEP_MS, () => this.keepOpen());
-    const left = Math.max(0, opened + SLOT_LIFE_MS - this.now());
-    this.after(Math.max(0, opened + this.qrLife - this.now()), () => this.expire());
-    this.after(left, () => {
+    this.after(Math.max(0, slot.opened + this.qrLife - this.now()), () => this.expire());
+    this.after(Math.max(0, slot.opened + SLOT_LIFE_MS - this.now()), () => {
       if (this.phase.kind !== "connected" && this.phase.kind !== "checking") void this.start({ fresh: true });
     });
+  }
+
+  // ── Codes replaced unseen ──────────────────────────────────────────────────
+
+  /** `slot`'s code leaves the screen unread and goes on listening: for `SEEN_WAIT_MS`, within its offer's life at the
+   *  server, and while its connection holds — it is neither dialed nor opened again (a relay keeps a slot five minutes
+   *  without a word, 09-relay §10.3 step 1, longer than it listens), and no more than `RETIRED_MAX` listen. */
+  private retire(slot: Slot): void {
+    const until = Math.min(this.now() + SEEN_WAIT_MS, this.o.courier ? slot.opened + SERVER_OFFER_LIFE_MS : Infinity);
+    const entry: Retired = { slot, timer: this.setT(() => this.endOne(entry), Math.max(0, until - this.now())) };
+    slot.link_!.onClose = () => this.endOne(entry);
+    this.retired.push(entry);
+    while (this.retired.length > RETIRED_MAX) this.endOne(this.retired[0]!);
+  }
+
+  /** A replaced code stops listening: its time came, its connection dropped, or the page began anew. */
+  private endOne(entry: Retired): void {
+    const at = this.retired.indexOf(entry);
+    if (at < 0) return;
+    this.retired.splice(at, 1);
+    this.clearT(entry.timer);
+    const link = entry.slot.link_;
+    entry.slot.link_ = null;
+    link?.close();
+    entry.slot.keys.boxSecret?.fill(0);
+  }
+
+  private endRetired(): void {
+    while (this.retired.length > 0) this.endOne(this.retired[0]!);
+  }
+
+  /** Whether what comes to `slot` is listened to: the code on the screen's, and a replaced one's. */
+  private listens(slot: Slot): boolean {
+    return this.slot === slot || this.retired.some((r) => r.slot === slot);
+  }
+
+  /**
+   * The wallet's word came for `slot`. The code on the screen takes it as ever. A replaced one becomes the page's code
+   * again — it is the one the wallet holds —, shown as read (`read`, which ends every other replaced one); the code
+   * that stood in its place goes. False where the page already follows a wallet — a login of an older wallet, which
+   * sends no notice, being checked: a read code has no replaced ones beside it.
+   */
+  private takeUp(slot: Slot): boolean {
+    if (this.slot === slot) return true;
+    const entry = this.retired.find((r) => r.slot === slot);
+    const kind = this.phase.kind;
+    if (!entry || kind === "seen" || kind === "checking" || kind === "connected") return false;
+    // Whatever was being opened in its place is void.
+    this.generation++;
+    this.clearTimers();
+    this.closeLink();
+    this.slot?.keys.boxSecret?.fill(0);
+    // How many codes ago it left the screen: the newest replaced one is the last of `retired`.
+    const at = this.retired.indexOf(entry);
+    const behind = this.retired.length - at;
+    this.retired.splice(at, 1);
+    this.clearT(entry.timer);
+    this.slot = slot;
+    this.held = false;
+    this.reopenAttempt = 0;
+    this.read(slot, { replaced: true, behind });
+    this.watch(slot, slot.link_!);
+    return true;
   }
 
   // ── The slot across a reload (§14.1) ───────────────────────────────────────
@@ -425,6 +518,7 @@ export class ConnectSession<T> {
     this.stopped = true;
     this.generation++;
     this.clearTimers();
+    this.endRetired();
     this.closeLink();
     this.confirming?.close();
     this.confirming = null;
@@ -443,15 +537,16 @@ export class ConnectSession<T> {
   }
 
   /** An unseen offer is replaced after its time, but only in front of the visitor: one in the background may be
-   * on its way to the wallet on this phone. While a grant is checked it waits: the check's refusal calls it again. */
+   * on its way to the wallet on this phone. While a grant is checked it waits: the check's refusal calls it again.
+   * The code it replaces goes on listening (`retired`): a wallet that read it as it changed is still heard. */
   private expire(): void {
     if (this.seen || this.held || this.phase.kind !== "offer") return;
     if (!this.visible()) {
       this.after(KEEP_MS, () => this.expire());
       return;
     }
-    this.o.events.telemetry("connect_offer_expired");
-    void this.start({ fresh: true });
+    this.o.events.telemetry("connect_offer_expired", { listening: Math.min(this.retired.length + 1, RETIRED_MAX) });
+    void this.start({ fresh: true, retire: true });
   }
 
   /** The page came back to the foreground: an unseen code past its life is replaced at once, not at the next look a
@@ -524,8 +619,8 @@ export class ConnectSession<T> {
   private attach(link: RelayLink, early: Frame[] = []): void {
     const slot = this.slot!;
     slot.link_ = link;
-    link.onFrame = (f) => this.onFrame(f);
-    for (const f of early) this.onFrame(f);
+    link.onFrame = (f) => this.onFrame(slot, f);
+    for (const f of early) this.onFrame(slot, f);
     link.onClose = () => {
       if (this.slot !== slot || this.stopped) return;
       slot.link_ = null;
@@ -583,9 +678,9 @@ export class ConnectSession<T> {
 
   // ── What comes to the slot ─────────────────────────────────────────────────
 
-  private onFrame(f: Frame): void {
-    const slot = this.slot;
-    if (!slot || f.type !== "link_payload" || f.sid !== b64url(slot.keys.sid)) return;
+  /** What came to `slot`, the code on the screen's or a replaced one's (`listens`). */
+  private onFrame(slot: Slot, f: Frame): void {
+    if (!this.listens(slot) || f.type !== "link_payload" || f.sid !== b64url(slot.keys.sid)) return;
     const sealed = fromB64Loose(String(f.payload ?? ""));
     if (!sealed) return;
     if (this.o.courier) {
@@ -605,6 +700,8 @@ export class ConnectSession<T> {
       this.o.events.telemetry("connect_payload_ignored", { reason: e instanceof ConnectError ? e.reason : "encoding" });
       return;
     }
+    // What opens is the wallet's: a replaced code it came to is the page's code again, unless the page follows another.
+    if (!this.takeUp(slot)) return;
     if (payload.kind === "seen") {
       this.noticed(slot);
       return;
@@ -624,9 +721,17 @@ export class ConnectSession<T> {
    *  grant is checked is nothing new; the server's word on a forwarded payload may say it first (§15.1 step 4). */
   private noticed(slot: Slot, whileChecking = false): void {
     if (this.seen || !(this.phase.kind === "offer" || (whileChecking && this.phase.kind === "checking"))) return;
+    this.read(slot);
+  }
+
+  /** The code is shown as read, kept so across a reload, and its login waited for; the page follows this wallet now,
+   *  so the replaced codes stop listening. `replaced`: this one had left the screen unread, `behind` codes ago, and the
+   *  wallet's word brought it back. */
+  private read(slot: Slot, meta: { replaced?: boolean; behind?: number } = {}): void {
+    this.endRetired();
     this.seen = true;
     this.remember();
-    this.o.events.telemetry("connect_seen", { ms: this.now() - slot.opened });
+    this.o.events.telemetry("connect_seen", { ms: this.now() - slot.opened, ...meta });
     this.setPhase({ kind: "seen", offer: slot.offer, text: slot.text, link: slot.link, app: slot.app });
     this.awaitLogin();
   }
@@ -691,6 +796,7 @@ export class ConnectSession<T> {
   private taken(slot: Slot, value: T, meta: Record<string, string | number | boolean>): RelayLink | null {
     this.o.events.telemetry("connect_grant", { ms: this.now() - slot.opened, seen: this.seen, ...meta });
     this.clearTimers();
+    this.endRetired();
     const link = slot.link_;
     slot.link_ = null;
     this.slot = null;
@@ -725,9 +831,9 @@ export class ConnectSession<T> {
     if (slot.forwarding) return;
     slot.forwarding = true;
     try {
-      while (slot.queue.length > 0 && this.slot === slot && !this.stopped && this.phase.kind !== "connected") {
+      while (slot.queue.length > 0 && this.listens(slot) && !this.stopped && this.phase.kind !== "connected") {
         const sealed = slot.queue.shift()!;
-        if (this.seen && slot.replied && this.phase.kind === "seen") this.setPhase({ kind: "checking", offer: slot.offer, text: slot.text, link: slot.link, app: slot.app });
+        if (this.slot === slot && this.seen && slot.replied && this.phase.kind === "seen") this.setPhase({ kind: "checking", offer: slot.offer, text: slot.text, link: slot.link, app: slot.app });
         const started = this.now();
         let answer: CourierAnswer<T>;
         try {
@@ -736,7 +842,14 @@ export class ConnectSession<T> {
           const kind = (e as { kind?: unknown } | null)?.kind;
           answer = { kind: "unchecked", detail: typeof kind === "string" ? kind : "server" };
         }
-        if (this.slot !== slot || this.stopped) return;
+        if (!this.listens(slot) || this.stopped) return;
+        // The server tells the wallet's word from what anyone who saw the code may send: only its word brings a
+        // replaced code back, and none where the page already follows another wallet.
+        if (this.slot !== slot && (answer.kind === "ignored" || !this.takeUp(slot))) {
+          if (answer.kind !== "ignored") return;
+          this.o.events.telemetry("connect_payload_ignored", { reason: "server", ms: this.now() - started, replaced: true });
+          continue;
+        }
         this.answered(slot, answer, this.now() - started);
       }
     } finally {

@@ -19,7 +19,8 @@ import {
   relayOfEndpoint, sealFile, sealUnder, sealedBytesOf,
 } from "./file.js";
 import { MAX_ANSWER_BYTES } from "./node.js";
-import type { FileSlot, RelayClient, RelayEndpoint } from "./relay.js";
+import { pipe } from "./pipe.js";
+import { type FileSlot, type RelayClient, type RelayEndpoint, relayId, showsPin } from "./relay.js";
 
 /** The largest piece of one `PUT`. */
 export const FILE_PIECE = 1024 * 1024;
@@ -78,12 +79,18 @@ interface Dial {
  * A connection to a relay's client port, made for the request that waits for it: over TLS that shows exactly the
  * certificate `pin` names — checked here, before a byte of any request is written to it —, or one a CA vouches for
  * without a pin. Given up when the handshake takes longer than the request has, and at once when the request is
- * given up: nothing of it outlives its request.
+ * given up: nothing of it outlives its request. **Where another relay carries it** (`endpoint.through`, pipe.ts) the
+ * handshake is this computer's with `endpoint` all the same, under the same pin: the relay between passes bytes it
+ * cannot read, and a pipe that does not open is the connection's failure (`PipeRefused`). The pipe is the stream
+ * under the connection: what fails it fails the connection, and it is let go with the connection — its place at the
+ * relay between given back whichever goes first.
  */
 function dialed(endpoint: RelayEndpoint, host: string, port: number, pin: string | null, dial: Dial): Promise<TLSSocket> {
   return new Promise((resolve, reject) => {
+    const carried = endpoint.through ? pipe(endpoint.through, endpoint) : null;
     const tls = connect({
-      host: endpoint.address ?? host, port, servername: isIP(host) ? undefined : host, rejectUnauthorized: pin === null, ALPNProtocols: ["http/1.1"],
+      ...(carried === null ? { host: endpoint.address ?? host, port } : { socket: carried }),
+      servername: isIP(host) ? undefined : host, rejectUnauthorized: pin === null, ALPNProtocols: ["http/1.1"],
     });
     const settled = (): void => {
       clearTimeout(timer);
@@ -99,8 +106,7 @@ function dialed(endpoint: RelayEndpoint, host: string, port: number, pin: string
     dial.signal?.addEventListener("abort", given, { once: true });
     tls.once("error", failed);
     tls.once("secureConnect", () => {
-      const raw = tls.getPeerCertificate()?.raw;
-      if (pin !== null && (!raw || createHash("sha256").update(raw).digest("hex") !== pin)) {
+      if (pin !== null && !showsPin(tls, pin)) {
         return failed(new Error("certificate does not match the relay record"));
       }
       // Whoever takes the connection listens for what it comes to from here on: the request it carries, or the
@@ -116,6 +122,8 @@ function dialed(endpoint: RelayEndpoint, host: string, port: number, pin: string
  *  the agent counts a connection only once it is made, and a pinned one is made before it is handed over. */
 interface Carrier {
   agent: Agent;
+  /** How many connections it holds at once. */
+  most: number;
   under: number;
   waiting: Set<() => void>;
 }
@@ -123,7 +131,10 @@ interface Carrier {
 /**
  * The connections kept to each relay, by what a connection is of: the endpoint's host and port, the address it is
  * dialed at and the certificate it is pinned to — a connection checked under one pin never carries a request meant
- * for another. In the order they were last used.
+ * for another —, and the relay that carries it there, where one does, with the node's key its pipe is asked for by: the
+ * relay between leads where that key's record says, so a pipe opened under one key answers for no other — a key out
+ * of date is refused by the relay between even while a pipe under the right one stands. In the order they were last
+ * used.
  */
 const keptRelays = new Map<string, Carrier>();
 
@@ -134,18 +145,22 @@ const keptRelays = new Map<string, Carrier>();
  * seconds, shared by everything behind that address — a developer's phone on the same network among it), and a
  * command that reads the chain asks many times in a row; one TLS handshake a request, it met that bound, and a
  * connection past it is closed before its handshake (found by the rehearsal against real members, 2026-12-03). A
- * kept connection asks nothing of the process: it is let go when the process has nothing else to do.
+ * kept connection asks nothing of the process: it is let go when the process has nothing else to do. **A relay asked
+ * through another's pipe is asked on one connection**: a pipe is one of the two places a network has at a relay
+ * (09-relay §13.4), and an old start's witnesses need as many.
  */
 function carrier(endpoint: RelayEndpoint, secure: boolean, host: string, port: number): Carrier {
   const pin = secure ? endpoint.cert_sha256?.toLowerCase() ?? null : null;
-  const key = `${secure ? "tls" : "plain"} ${host} ${port} ${endpoint.address ?? ""} ${pin ?? ""}`;
+  const through = endpoint.through ?? null;
+  const key = `${secure ? "tls" : "plain"} ${host} ${port} ${endpoint.address ?? ""} ${pin ?? ""}${through === null ? "" : ` through ${relayId(through)} ${through.address ?? ""} as ${endpoint.key ?? ""}`}`;
   const known = keptRelays.get(key);
   if (known !== undefined) {
     keptRelays.delete(key);
     keptRelays.set(key, known);
     return known;
   }
-  const agent = new Agent({ keepAlive: true, maxSockets: AT_ONCE, maxFreeSockets: AT_ONCE, timeout: KEPT_IDLE_MS, scheduling: "lifo" });
+  const most = through === null ? AT_ONCE : 1;
+  const agent = new Agent({ keepAlive: true, maxSockets: most, maxFreeSockets: most, timeout: KEPT_IDLE_MS, scheduling: "lifo" });
   if (secure) {
     agent.createConnection = (options, made) => {
       const dial = (options as { dial?: Dial }).dial ?? { withinMs: REQUEST_TIMEOUT_MS, signal: undefined };
@@ -153,7 +168,7 @@ function carrier(endpoint: RelayEndpoint, secure: boolean, host: string, port: n
       return undefined;
     };
   }
-  const made: Carrier = { agent, under: 0, waiting: new Set() };
+  const made: Carrier = { agent, most, under: 0, waiting: new Set() };
   keptRelays.set(key, made);
   // Past the bound, the relay unused the longest that carries nothing now is let go.
   if (keptRelays.size > KEPT_RELAYS) {
@@ -167,10 +182,10 @@ function carrier(endpoint: RelayEndpoint, secure: boolean, host: string, port: n
   return made;
 }
 
-/** A request's place among the `AT_ONCE` a relay carries: now, or once one of those under way is done; given up
- *  with the request. */
+/** A request's place among those a relay carries at once (`Carrier.most`): now, or once one of those under way is
+ *  done; given up with the request. */
 function place(carried: Carrier, signal: AbortSignal | undefined): Promise<void> {
-  if (carried.under < AT_ONCE) {
+  if (carried.under < carried.most) {
     carried.under++;
     return Promise.resolve();
   }
@@ -205,14 +220,16 @@ const closedMeanwhile = (e: unknown): boolean => {
 };
 
 /**
- * One HTTP request to a relay's client port (the host and port of its WebSocket endpoint): over TLS that shows exactly
- * the certificate `cert_sha256` pins (checked before a byte of a request is sent on a connection), or one a CA vouches
- * for without a pin; plain HTTP only for a developer's `ws://` relay on loopback. An endpoint whose name was found at a
- * checked address (`address`) is dialed there, its name the TLS server name. The connection is the relay's kept one
- * where there is one (`carrier`). `timeoutMs` bounds the connection and every silence of the answer on the socket in use
- * (a minute by default; a probe of many relays at once gives a few seconds); `signal` gives the request up whenever it
- * fires, its socket destroyed; `maxBytes` is the most of an answer that is read (`MAX_ANSWER_BYTES` unless told: what
- * an answer's kind may hold is its asker's to say).
+ * One HTTP request to a relay's client port (the host and port of its WebSocket endpoint), `path` standing under the
+ * endpoint's own: an endpoint's URL is a base (Saltix 41-transport §18.13), `/` at a relay's own port and a path only
+ * its record says at its second entry. Over TLS that shows exactly the certificate `cert_sha256` pins (checked before a
+ * byte of a request is sent on a connection), or one a CA vouches for without a pin; plain HTTP only for a developer's
+ * `ws://` relay on loopback. An endpoint whose name was found at a checked address (`address`) is dialed there, its
+ * name the TLS server name. The connection is the relay's kept one where there is one (`carrier`). `timeoutMs` bounds
+ * the connection and every silence of the answer on the socket in use (a minute by default; a probe of many relays at
+ * once gives a few seconds); `signal` gives the request up whenever it fires, its socket destroyed; `maxBytes` is the
+ * most of an answer that is read (`MAX_ANSWER_BYTES` unless told: what an answer's kind may hold is its asker's to
+ * say).
  *
  * **A request written to a kept connection that its relay had closed meanwhile is made again**, on another: every
  * request the SDK makes of a relay may be made twice — a read, a blob named by its hash, a piece by its offset, a
@@ -261,13 +278,17 @@ async function exchange<T>(endpoint: RelayEndpoint, method: string, path: string
   const url = new URL(endpoint.url);
   const secure = url.protocol === "wss:";
   if (!secure && url.protocol !== "ws:") throw new Error("a relay endpoint is wss:// (or ws:// on loopback)");
+  if (endpoint.through && !(secure && endpoint.cert_sha256 && /^[0-9a-f]{64}$/.test(endpoint.key ?? ""))) {
+    throw new TypeError("a relay is asked through another under its pin and by its node's key");
+  }
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const port = Number(url.port) || (secure ? 443 : 80);
+  const under = `${url.pathname.replace(/\/+$/, "")}${path}`;
   const carried = carrier(endpoint, secure, host, port);
   const dial: Dial = { withinMs: timeoutMs, signal };
   const once = (): Promise<T> => new Promise<T>((resolve, reject) => {
     const req = request({
-      agent: carried.agent, host, port, method, path,
+      agent: carried.agent, host, port, method, path: under,
       headers: { ...headers, ...(body ? { "content-length": String(body.length) } : {}) },
       // A connection made for this request is given the request's own time, and given up with it (`dialed`).
       ...({ dial }),

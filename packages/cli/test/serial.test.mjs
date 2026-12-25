@@ -10,6 +10,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { ed25519 } from "@noble/curves/ed25519";
 import { accountId, decodeSignedProfile, fromHex, toHex } from "@saltix/grain-server";
+import { sendSettled } from "../dist/send.js";
 import { HANG_MS } from "../../../scripts/hang.mjs";
 import { scratch } from "../../../scripts/scratch.mjs";
 
@@ -80,6 +81,12 @@ function profileOf(b) {
   const slugLength = new DataView(b.buffer, b.byteOffset + 59, 4).getUint32(0, true);
   const at = 63 + slugLength;
   return b[at] === 0 ? null : decodeSignedProfile(b.slice(at + 1, b.length - 8 - 65));
+}
+
+/** The slug a grain call's transaction names first (the same place as a profile's, above). */
+function slugOf(b) {
+  const length = new DataView(b.buffer, b.byteOffset + 59, 4).getUint32(0, true);
+  return new TextDecoder().decode(b.slice(63, 63 + length));
 }
 
 /** A project of `grain init` with its owner key, its Connect profile written for the app (grain profile refuses the
@@ -154,6 +161,31 @@ test("two calls at once: the one the pool refuses is built again from the regist
     assert.deepEqual(landed, [[4, 6]]);
     assert.equal(node.state.revision, 6);
     assert.equal([a, b].filter((r) => /^nothing to change: /m.test(r.stdout)).length, 1);
+  } finally {
+    node.close();
+  }
+});
+
+test("a call that lands while this one is built: the nonce read before the registry has the pool refuse it, and it is built again", async () => {
+  // The moment between a command's two reads, made on purpose: another command's call lands right after this one read
+  // the registry. Two commands at once met it by chance, on a busy machine (2026-12-24: the same profile sent twice).
+  const node = await poolNode(0);
+  const builtFrom = [];
+  try {
+    const { sent } = await sendSettled(async () => {
+      const held = node.state.revision;
+      builtFrom.push(held);
+      if (builtFrom.length === 1) {
+        node.state.nonce += 1;
+        node.state.revision += 1;
+      }
+      // Each build's call says what it was built from, in the slug it retires.
+      return { retire: `built-from-${held}` };
+    }, secret, { node: node.url, validFor: 600 }, { wait: false, every: 10 });
+    assert.deepEqual(builtFrom, [5, 6], "built again from what the registry held once the other call had landed");
+    assert.equal(node.state.refused, 1, "the call built on what the registry held before carried the nonce read before it");
+    assert.deepEqual(node.state.submitted.map((t) => [t.nonce, slugOf(t.tx)]), [[5, "built-from-6"]]);
+    assert.equal(sent.nonce, 5);
   } finally {
     node.close();
   }

@@ -27,10 +27,16 @@ What holds whatever else changes:
 ## 1. An app is a package and a record
 
 **The name.** An app's address is a name of the network: 1 to 32 characters of `a`–`z`, `0`–`9` and `_`, the first a
-letter, no `__`, no `_` at the end, and none of the words the network reserves. People open the app as `@name`; a
-project's `slug` is that name. A free name of 8 characters or more is sold at once for 10 SALT by the network's name
-issuer; a shorter one by an auction of days. Whoever holds the name owns the app, and a name is given or sold with its
-app.
+letter, no `__`, no `_` at the end, and none of the words the network reserves. People open the app at the name's address, `name.salt`
+([sites §3](sites.md#3-the-address)); a project's `slug` is that name. A free name of 8 characters or more is sold at once for 10 SALT by the network's name
+issuer; a shorter one by an auction of days. **From protocol version 16 a name at once is paid for before it is said**
+(Saltix 55-issuers §5.6), since whoever hears of a free name can buy it before the person who asked: the price is the
+value of `commit_name`, for a hash of the name, its buyer and a secret, and ninety seconds and sixteen blocks later
+`buy_name` says the name and the secret and takes it — or, another's meanwhile, brings the price back. Whether a name is
+free is looked up among the marks of the names that are not, which a node lists without being asked about one.
+`publishApp`, `grain show` and `freeName` do so by themselves; whoever sends the calls keeps the secret until the name
+is taken, for without it the price waits thirty days and is given up. Whoever holds the name owns the app, and a name is
+given or sold with its app. A server may give its people [addresses under the name](addresses.md), `vanya.my_shop`.
 
 **The package** is the manifest and what it names:
 

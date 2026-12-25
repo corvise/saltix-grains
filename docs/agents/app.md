@@ -39,10 +39,10 @@ you**: the app's page in Saltix shows the whole pairing command, and Saltix's br
    makes the key, signs its word for the app, and prints a QR code (a terminal's, with the colours set; off a
    terminal, plain half blocks drawn for a dark background), writes it to `.grain/pair.html` (open it in a browser
    when the terminal's will not scan), and prints the link and a **6-digit code**. Show the QR code to the user and
-   tell them: scan it with Saltix (the phone's camera, or My apps → Pair a server), check that Saltix shows the same
-   code, and confirm. **An app is paired once it exists**: a name that carries none is created first — by the person
-   in Saltix (My apps → New app), or by `npx grain publish` from its project. When a field is missing, say which and
-   where it is (the app's page in Saltix); never guess an address.
+   tell them: scan it with Saltix (the phone's camera, or the app's page there: Servers → Scan), check that Saltix
+   shows the same code, and confirm. **An app is paired once it exists**: a name that carries none is created first —
+   by the person in Saltix (Apps → Create → Mini-app), or by `npx grain publish` from its project. When a field is
+   missing, say which and where it is (the app's page in Saltix); never guess an address.
 3. **It waits for the app's documents**: no relay session, no message from the phone; it reads them by the chain's
    own client through the network's relays, with a short backoff, until the document of server keys names the key,
    renewing the offer when it expires with nobody having scanned it (a line says so: no second command). Then it
@@ -141,7 +141,9 @@ Every command takes `--help` and runs nothing then: `npx grain <command> --help`
 chain's own client, which holds every answer to its proof, so no relay's word is taken; nothing to configure. If a
 command says that this release of the SDK is behind the network — a test network begins again under a new genesis,
 with new relays —, update the SDK (`git pull && npm install && npm run build` in its checkout) and run the command
-again. `--relay wss://…#<sha256>` names a relay of your own choosing, always with its pin. Never write a relay's
+again. `--relay wss://…#<sha256>` names a relay of your own choosing, always with its pin; `--relay SALARIUM-RELAY:…`
+takes an access code somebody who reaches the network handed over (Saltix shows one in its network settings), once —
+its relay is kept in `.grain/chain.json` —, for a computer whose network blocks the release's relays. Never write a relay's
 address into the app's code, docs or configuration: the SDK carries no list of relays.
 
 ## The chat spec: `chat.json`
@@ -369,6 +371,14 @@ All of it, in full: [AGENTS.md](../../AGENTS.md#building-an-app-what-a-page-gets
   page gets an address only from `grain.requestAddress` (the `address` permission) or `grain.pickContact`.
   Never show a key as a name. To show people to each other, show the name each typed in the app (its own data: say so
   in `connect.json`'s privacy) or a shared address, shortened; a typed name is never proof of who someone is.
+- **An app is written by its address, an account by its name** ([sites §3](../protocol/sites.md#3-the-address)): what
+  people read, type and copy of the app is its address — `my-shop.salt` for the slug `my_shop`, `appAddress(slug)` in
+  the page (`@saltix/grain`) and in the server —, in the page, a card, a message, a README. Where no Saltix may be — a
+  page of the internet, a post, a letter — give the link that carries it, `https://saltix.io/open#my-shop.salt`
+  (`appLink(slug)`): the app where Saltix is, and where it is not a page that shows the address and says where Saltix
+  is had; the link's text is the address. Never write the app as `@my_shop`: `@name` says an account, whoever holds
+  the name, and one name is both. A `salt:grain/…` link is what one program hands another — `slugLink`, a chat's link,
+  an invitation —, never text for a person (rule 13 of the project's `AGENTS.md`).
 - **Secrets**: never log, print, commit or report a key (`app.key`'s, `owner.key`, `server.key`, `sponsor.key`)
   or a token. The SDK scrubs developer keys, long hex and the server secret from reports and its own log; name anything
   else in `redact`.
@@ -464,13 +474,13 @@ the chain stands and pays nothing twice. Run again with nothing changed, it says
 nothing; a change to `public/` or `grain.json` is the next version, and `grain publish` writes the `version` the
 chain counts into `grain.json` — never raise it by hand.
 
-**Say what the user gets, as it is.** The app is in the network under its name (`@<slug>`), owned by the key file's
-account: keep `owner.key` safe, since whoever holds it owns the app. Its keeping is paid for 30 days (`--days N` for
+**Say what the user gets, as it is.** The app is in the network at its name's address (`my-shop.salt` for the slug
+`my_shop`; `grain publish` prints it, and the link that opens it from anywhere), owned by the key file's account: keep `owner.key` safe, since whoever holds it owns the app. Its keeping is paid for 30 days (`--days N` for
 more), and **anyone may pay for it** — `npx grain fund` for 30 days more, `npx grain fund --slug <name> --days N` for
 anyone's app —, which is why nobody can switch a published app off; `npx grain show` says the day it is paid through.
-Never promise that an app is kept for good: it is kept while somebody pays for it, and a week past its last paid
-day. Opening it in Saltix's Apps tab arrives with the Saltix release that follows; until then `grain show` and
-`grain doctor` are how to see it there.
+Never promise that an app is kept for good: it is kept while somebody pays for it, and a week past its last paid day.
+The user opens it in Saltix at that address — in the field of Apps or of the browser, or by the link —; `grain show` and
+`grain doctor` say what the chain holds of it.
 
 ### No phone, test network
 
@@ -640,12 +650,12 @@ Saltix lays an app's page inside the safe area; full screen only with viewport-f
 | `warning: this server runs on a developer key made in Saltix…` | It runs; pair a server in its place: `npx grain pair --new`, show the QR code, then the owner removes the old key on the app's page |
 | `app.key: readable by others` (`chat_key_exposed`) | `chmod 600 app.key` |
 | `not a developer key` / `a malformed developer key` (`app.key` is not a key file the server reads) | `npx grain pair --new` |
-| `the app @<slug> does not name this server key: the app's owner named other server keys in this one's place` (or `the app's documents name no server key`) | `npx grain pair --new` and pair the new key, or run the server that holds the one the app names |
+| `the app <address> does not name this server key: the app's owner named other server keys in this one's place` (or `the app's documents name no server key`) | `npx grain pair --new` and pair the new key, or run the server that holds the one the app names |
 | it runs, and the app's chat says nothing: `chat_not_first_key` in its log | The app names another computer first, and Saltix 0.4.66 or earlier writes to that one alone: the person updates Saltix, or removes the other computer (the app's page in Saltix, **Servers**) |
-| `…: the app is retired` | The name carries no app: make it anew in Saltix (My apps → New app) and pair this computer with it |
+| `…: the app is retired` | The name carries no app: make it anew in Saltix (Apps → Create → Mini-app) and pair this computer with it |
 | `…: the name carries no app the network keeps` | Make the app in Saltix, or publish it from its project (`npx grain publish`), then pair this computer |
 | `the server key is for testnet 7e70a4e3…, but this release of the SDK is of testnet …` | The test network began again: update the SDK (`git pull && npm install && npm run build` in its checkout), then `npx grain pair --new` |
 | `the relays answer for another network than this release of the SDK was made for` (exit 78) | The same: update the SDK, then pair this computer again |
 | `chat.json changed but keeps version N` / `…below version N this server already served` | Raise `version` in `chat.json` above N and start again |
-| `no relay of the network answered` | The network is out of reach from here: `npx grain doctor` says the same. Where only the release's relays are blocked, name others in `SALTIX_RELAYS`, each `wss://host:port/#<the SHA-256 of its certificate>` |
-| `relays (SALTIX_RELAYS): relay N given: …` (`chat_relay_refused`, exit 78) | That value cannot be a relay (cut short, another network's, not `wss://host:port/#<pin>`): fix `SALTIX_RELAYS` or remove it |
+| `no relay of the network answered` | The network is out of reach from here: `npx grain doctor` says the same. Where only the release's relays are blocked, give `SALTIX_RELAYS` an access code somebody who reaches the network handed over (`SALARIUM-RELAY:…`; Saltix shows one in its network settings), or name relays of your own, each `wss://host:port/#<the SHA-256 of its certificate>` |
+| `relays (SALTIX_RELAYS): relay N given: …` (`chat_relay_refused`, exit 78) | That value cannot be a relay: not `wss://host:port/#<pin>` and no access code, or a code that is none to use — the line ends with why (`encoding`, `signature`: cut short or mistyped; `network`: another network's; `endpoint`, `private`: no address this computer may dial; `pinned`: a relay that is asked already). Fix `SALTIX_RELAYS` or remove it |

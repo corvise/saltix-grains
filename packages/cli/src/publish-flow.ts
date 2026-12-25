@@ -310,7 +310,7 @@ export interface PublishOptions {
   dir: string;
   manifestPath: string;
   node: NodeLike;
-  /** The words that reach the same network in a command the tool suggests (` --network …`). */
+  /** The words that reach the same registry in a command the tool suggests (` --node …`). */
   flags: string;
   log: DevLog;
   hosted: boolean;

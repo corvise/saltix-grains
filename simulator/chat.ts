@@ -95,6 +95,8 @@ export function setupChat(host: ChatHost): SimChat {
   /** A form opened from a card: the control it was opened from. */
   let formTap: { card: string; key: string } | null = null;
   const unasked: number[] = [];
+  /** The path of the relay's endpoint: its files' route is under it, as every route of a relay is (41-transport §18.13). */
+  let relayPath = "";
   /** The hello in flight (its id and when it went), and the server key that welcomed this wallet. */
   let hello: { id: string; at: number } | null = null;
   let welcomedBy: string | null = null;
@@ -132,9 +134,10 @@ export function setupChat(host: ChatHost): SimChat {
     return true;
   }
 
-  async function connect(relayPath: string): Promise<void> {
+  async function connect(path: string): Promise<void> {
     ws?.close();
     registered = false;
+    relayPath = path;
     const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${relayPath}`;
     const socket = new WebSocket(url);
     ws = socket;
@@ -314,7 +317,7 @@ export function setupChat(host: ChatHost): SimChat {
 
   async function download(file: FileRef): Promise<Uint8Array> {
     if (file.relay !== null) throw new Error("a file at another relay: a browser fetches it through its own relay (09-relay §10.5), which the development relay does not do");
-    const response = await fetch(`/_file/${file.id}`);
+    const response = await fetch(`${relayPath}/_file/${file.id}`);
     if (response.status === 404) throw new Error("the file is gone");
     return openFile(new Uint8Array(await response.arrayBuffer()), file);
   }
@@ -331,10 +334,10 @@ export function setupChat(host: ChatHost): SimChat {
     if (!answer.id) throw new Error(`the relay refused the file: ${answer.detail}`);
     for (let off = 0; off < sealed.ciphertext.length; off += 1 << 20) {
       const piece = sealed.ciphertext.subarray(off, off + (1 << 20));
-      const r = await fetch(`/_file/${answer.id}`, { method: "PUT", headers: { "x-offset": String(off) }, body: piece as BodyInit });
+      const r = await fetch(`${relayPath}/_file/${answer.id}`, { method: "PUT", headers: { "x-offset": String(off) }, body: piece as BodyInit });
       if (!r.ok) throw new Error(`the relay answered ${r.status}`);
     }
-    if (!(await fetch(`/_file/${answer.id}/done`, { method: "POST" })).ok) throw new Error("the relay did not finish the file");
+    if (!(await fetch(`${relayPath}/_file/${answer.id}/done`, { method: "POST" })).ok) throw new Error("the relay did not finish the file");
     const f: FileRef = { relay: null, id: answer.id, key: sealed.key, iv: sealed.iv, hash: sealed.hash, size: sealed.size, name: file.name.replace(/[/\\]/g, "_"), mime: file.type || "application/octet-stream" };
     const problem = fileRefProblem(f);
     if (problem) throw new Error(`file: ${problem}`);

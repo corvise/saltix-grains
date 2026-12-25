@@ -5,6 +5,11 @@ your app, the amount, the payee and your text, and the user approves with the PI
 daily sum they allowed for your app, SALT only). Your server never touches the user's keys. It signs an **invoice**,
 and later finds the payment on chain by the invoice's **reference**.
 
+> **What is on the network today.** An app of the release's network takes no payment yet: payments an app delivers on
+> are among the parts being moved onto it ([the network today](how-it-works.md#the-network-today)). This guide says how
+> they work, in the words of the registry they were checked against; a command whose part has not moved says so when
+> it is run.
+
 ## Who signs the invoice
 
 | Key | Payee (`to`) | When |

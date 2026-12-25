@@ -7,7 +7,8 @@
  *
  * In a wallet the page has `window.saltix`, defined before its scripts run; in the simulator
  * (an iframe named `saltix-simulator`) requests go to the simulator page instead. Outside both,
- * `inWallet()` is false and `walletLink()` gives the link that opens the grain in a wallet.
+ * `inWallet()` is false, and `appLink()` gives the link that opens the app in Saltix or says where Saltix is had — its
+ * text the app's address, `appAddress()` (a grain not in the network, by its manifest's place: `walletLink()`).
  *
  * Every method returns a promise that rejects with a `GrainError` carrying the wallet's code.
  */
@@ -744,12 +745,45 @@ export function walletLink(manifestUrl: string, start?: string): string {
   return "salt:grain?manifest=" + encodeURIComponent(manifestUrl) + (start ? "&start=" + start : "");
 }
 
-/** The link that opens a registered grain by its slug (12-grains §4): `salt:grain/<slug>[?start=…]`. */
+/** Whether `text` is a name of the network — `handleProblem` in @saltix/grain-server, which a page cannot import —: 1 to
+ *  32 of `a-z`, `0-9` and `_`, a letter first, no `__` and no `_` at the end. */
+const nameOk = (text: string): boolean => /^[a-z][a-z0-9_]{0,31}$/.test(text) && !text.includes("__") && !text.endsWith("_");
+
+/**
+ * The address of the app `name`, as a person reads, types and copies it (Saltix 67-sites §3): `chess.salt`,
+ * `my-shop.salt` of `my_shop` — a name's `_` is written `-` there —, and with `start` `chess.salt?start=room-7`, which
+ * opens the app with it (`grain.info().start`). **An app is written for a person this one way**: `@chess` says an
+ * account, whoever holds the name. People type it in the field of Saltix's browser or of its Apps section and tap it in
+ * a chat; what they tap anywhere else is `appLink`.
+ */
+export function appAddress(name: string, start?: string): string {
+  if (!nameOk(name)) {
+    throw new GrainError(ErrorCode.InvalidParams, "name: a name of the network (1 to 32 of a-z, 0-9 and _, a letter first, no __ and no _ at the end)");
+  }
+  checkStart(start);
+  return name.replace(/_/g, "-") + ".salt" + (start ? "?start=" + start : "");
+}
+
+/**
+ * The link that carries the app's address to a person wherever they read it — a page of the internet, a post, a letter
+ * (67-sites §3.1): `https://saltix.io/open#chess.salt`. Where Saltix is, it opens the app, taken by the system itself or
+ * handed over by the page; where it is not, that page of Saltix's site shows the address and says where Saltix is had.
+ * The address stands after the `#`, which a browser sends to no server. A link's own text is the address (`appAddress`).
+ */
+export function appLink(name: string, start?: string): string {
+  return "https://saltix.io/open#" + appAddress(name, start);
+}
+
+/**
+ * The link one program hands another to open a registered grain by its slug (12-grains §4): `salt:grain/<slug>[?start=…]`,
+ * which every Saltix reads. No person is shown it, and a tap on it does nothing where no Saltix is: what a person reads
+ * is the app's address (`appAddress`), what they tap the link that carries it (`appLink`). A slug of the registry's form
+ * before it, which is no name, has this link alone.
+ */
 export function slugLink(slug: string, start?: string): string {
   // The SDK's one rule of a slug (`slugOk` in @saltix/grain-server, which a page cannot import): a name of the network,
   // or a slug of the registry's form before it.
-  const name = /^[a-z][a-z0-9_]{0,31}$/.test(slug) && !slug.includes("__") && !slug.endsWith("_");
-  if (!name && !/^[a-z0-9][a-z0-9-]{2,31}$/.test(slug)) {
+  if (!nameOk(slug) && !/^[a-z0-9][a-z0-9-]{2,31}$/.test(slug)) {
     throw new GrainError(ErrorCode.InvalidParams, "slug: a name of the network (1 to 32 of a-z, 0-9 and _, a letter first), or 3 to 32 of [a-z0-9-]");
   }
   checkStart(start);

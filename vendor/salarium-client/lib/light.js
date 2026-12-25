@@ -106,9 +106,16 @@ export function dataLink(module, link, words, held) {
 export function dataNext(module, form) {
     return module.call({ op: "data_next", ...form });
 }
-/** A hand-over of a new secret opened by the member it is for, once `link` is of the hold it gives. */
+/** The hand-overs made to a member since `before`, the newest secret it holds — `run`, each item's sealed bytes in
+ * the order `dataHead` names their keys —, opened in turn: every secret of the run, each its member's to keep, the last
+ * the one in force, held to the hold's head. */
 export function dataHandover(module, form) {
     return module.call({ op: "data_handover", ...form });
+}
+/** The secret in force at the hold's head handed over again to every other member, by the member of `word` that holds
+ * it and the one before (specs/63-data-protection.md §11.2): what finishes a generation its maker left. */
+export function dataHandovers(module, form) {
+    return module.call({ op: "data_handovers", ...form });
 }
 /** The keys an account's protection begins with (specs/63-data-protection.md §5.3): a new ring above the carried
  * ones, a new contact key and app data secret, the grain secret carried. */
@@ -129,9 +136,11 @@ export function dataEnvelopeOpen(module, form) {
     return module.call({ op: "data_envelope_open", ...form });
 }
 /** The head of a hold as it stands (specs/63-data-protection.md §6.6): its number and generation, its level and wait,
- * whether it ended the chain, its members by their device and their chip's word key, and the devices it admits. */
-export function dataHead(module, held) {
-    return module.call({ op: "data_head", held });
+ * whether it ended the chain, its members by their device and their chip's word key, and the devices it admits. Asked
+ * `since`, the generation of the newest secret a member holds, each member's row names the keys of the hand-overs made
+ * to it since; asked `led_by`, a device secret, whether it is the one in force. */
+export function dataHead(module, held, asked = {}) {
+    return module.call({ op: "data_head", held, ...asked });
 }
 /** A way back's signer for an account — the device of kind 4 a quorum adds — and, of a new sheet, its words, once;
  * with `held`, the key its copy of the hold's head's generation is kept under, what a phone coming back reads it by. */
@@ -206,6 +215,20 @@ export class Light {
     /** What it keeps across a start: its list, its records, its newest checked headers. */
     save() {
         return this.#call({ op: "save" }).saved;
+    }
+    /** Whether each of `names` is free, by the marks it holds and with no request to any node (specs/55-issuers.md §5.6):
+     * what `Chain.namesFree` answers once it brought the marks to where the chain is. */
+    namesFree(names) {
+        return this.#call({ op: "names_free", names });
+    }
+    /** Its marks of the names that are not free, as its host keeps them for its next start; `null` where it holds none. */
+    saveMarks() {
+        return this.#call({ op: "marks_save" }).saved;
+    }
+    /** What `saveMarks` gave, taken back by a client of the same network. Another network's, or a text that is no set's, is
+     * `Refused`, `saved`, and its own stay. */
+    restoreMarks(saved) {
+        return this.#call({ op: "marks_restore", saved });
     }
     /** Its place in the module freed. */
     close() {
@@ -291,6 +314,14 @@ export class Light {
         return this.#call({ op: "new_root", account, public_key: publicKey, next_digest: nextDigest }).message;
     }
     /**
+     * The relay `ticket` names — a text a person handed over (specs/41-transport.md §18.6) —, read with nothing asked and
+     * its time judged by no clock: the next look for relays proves it. {@link Refused} by the reason where it is no
+     * ticket of a relay this client may use.
+     */
+    relayTicket(ticket) {
+        return this.#call({ op: "relay_ticket", ticket });
+    }
+    /**
      * What a signing device signs to be a way back of `account` (specs/63-data-protection.md §8.1): the digest of the
      * typed data under this network's domain, its type, and the notice the device shows.
      */
@@ -318,6 +349,20 @@ export class Light {
      */
     documentSigned(document, signature) {
         return this.#call({ op: "document", document, signature });
+    }
+    /**
+     * What stands at a label under a name, said by whoever holds the zone's key (specs/59-zones.md §4): what that key
+     * signs, as it is. {@link Refused} `name`, `label` or `leads_to` where one has no name's form.
+     */
+    zoneRecordMessage(record) {
+        return this.#call({ op: "zone_record", record }).message;
+    }
+    /**
+     * The record `record` signed: the `zone_put` frame a relay takes it by. {@link Refused} `signature` where that is
+     * not the zone's key's over this record.
+     */
+    zoneRecordSigned(record, signature) {
+        return this.#call({ op: "zone_record", record, signature }).frame;
     }
     /**
      * An app's next package proposed to its owner's wallet by a server paired with the app (specs/12-grains.md §10),

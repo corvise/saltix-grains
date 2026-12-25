@@ -4,12 +4,12 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync, copyFileSync } from
 import { join, basename, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  AppKey, ChainRelayRefused, EXIT_CONFIG, chainWords, GivenRelayRefused, handleProblem, isChatOnly, verifyManifest, grainGet, grainQuote, parseHandle, nodeCall, checkGrainProfile, profileText,
-  supportKind, type GrainCall, type Manifest, type NetworkName,
+  AppKey, ChainRelayRefused, EXIT_CONFIG, appWritten, chainWords, handleProblem, isChatOnly, verifyManifest, grainGet, grainQuote, parseHandle, nodeCall, checkGrainProfile, profileText,
+  saltHost, supportKind, type GrainCall, type Manifest,
 } from "@saltix/grain-server";
 import { MANIFEST_FILE, KEY_FILE, initNames, readManifest, readKey, newKey, lint, signedFor, publicKeyOf, ownerOf } from "./project.js";
 import QRCode from "qrcode";
-import { refuseKeyFileOn, retireCall, show, salt, type Sent, type Signing } from "./registry.js";
+import { type Reach, reachOf, refuseKeyFileOn, retireCall, show, salt, type Sent, type Signing } from "./registry.js";
 import { type Signer, addressOf, ownerLine, signerFor } from "./owner.js";
 import { SETTLE_MS, sendSettled } from "./send.js";
 import { LANDS_IN, type WaitOut, Waiting, rewriteLine } from "./wait.js";
@@ -18,7 +18,6 @@ import {
   serverKeyArgOf, unchanged, unchangedWords, waitForRegistry, writeAppKey,
 } from "./studio.js";
 import { type VersionStatus, networkVersion } from "./versions.js";
-import { type Reach, reachOf, relaysLog } from "./network.js";
 import {
   FaucetRefusal, type FaucetTerms, GRANTS_MAX, type PublishGoal, WAIT_INSIDE_S, clockAfter, faucetTerms, grantAddress, granted, grantsNeeded, grantsWords, publishGoal, requestGrant, saltOf,
   spanWords, waitForSalt,
@@ -44,7 +43,7 @@ import {
 import { type Fit, IconError, parseColour, runIcon } from "./icon.js";
 import { accessRun, appNameOf, configureRun, doctorRun, draftApp, faucetRun, fundRun, lintApp, publishRun, retireRun, showRun } from "./app-publish.js";
 import { ensureGitignore, gitignoreOk } from "./pair.js";
-import { SITE_PROFILE, lintSite, siteAgentsMd, siteAlone, siteFiles, siteHost, siteReadme, underSalt } from "./site.js";
+import { SITE_PROFILE, lintSite, siteAgentsMd, siteAlone, siteFiles, siteReadme, underSalt } from "./site.js";
 import { keepReached, reachFor, relayWords } from "./reach.js";
 
 const HELP = `grain — make, serve, check, sign, register and retire grains (Saltix 12-grains)
@@ -120,12 +119,13 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            server and no hosting: public/ is sealed into a bundle, the package is
                                            made and checked by the chain's own code, and the network keeps it on
                                            its nodes, paid for by the day, so that nobody can switch it off. The
-                                           app's name is grain.json's slug (people open it as @slug). The name's
-                                           record is set by the account that holds the name. An app made in its
-                                           owner's Saltix (My apps → New app) is that account's: this computer,
-                                           paired with it (grain pair), proposes the version in the app's chat in
-                                           the owner's Saltix — a card with Review and approve —, and by a QR code
-                                           only where that chat has not reached this computer's key yet (--code
+                                           app's name is grain.json's slug (people open it at its address,
+                                           my-shop.salt for my_shop). The name's record is set by the account
+                                           that holds the name. An app made in its owner's Saltix (Apps → Create →
+                                           Mini-app) is that account's: this computer, paired with it
+                                           (grain pair), proposes the version in the app's chat in the owner's
+                                           Saltix — a card with Review and approve —, and by a QR code only
+                                           where that chat has not reached this computer's key yet (--code
                                            asks for the code whatever the chat could carry). The owner checks
                                            what Saltix shows and confirms, and the command goes on once the
                                            record carries the package — it waits with no end, the proposal made
@@ -158,10 +158,11 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
                                            --release gives the name up too: anyone may buy it once its cooldown is
                                            past, and what its record holds goes to the network. Signed by the key
                                            file that owns the name (owner.key unless --key names another); an app its
-                                           owner made in Saltix is taken off there (My apps → the app → Retire). A
-                                           test's app is taken off once the test is done. Exit 0: taken off, or
-                                           nothing to take off; 1: something to do. With --node, a registry of your
-                                           own: the slug closed for good, its deposit back 30 days later
+                                           owner made in Saltix is taken off there (the app's page: Danger zone →
+                                           Delete for good). A test's app is taken off once the test is done. Exit
+                                           0: taken off, or nothing to take off; 1: something to do. With --node, a
+                                           registry of your own: the slug closed for good, its deposit back 30 days
+                                           later
   grain show [--slug S] [--json]           what the chain holds of a name, the project's or S, each fact proven by
                                            the chain's own client: its owner, its app's version and package, the
                                            day its keeping is paid through and what 30 days more cost, and how
@@ -304,14 +305,15 @@ const HELP = `grain — make, serve, check, sign, register and retire grains (Sa
   --manifest F   the manifest (grain.json); --key F   a key file (owner.key): the owner's calls only when named;
                  a key kept in a keychain or a secrets manager comes through a descriptor, --key <(command) or
                  --key /dev/fd/3, and is never written to a disk
-  --network N    whose relays a registry command finds and goes through: devnet, Saltix's test network (the default)
-  --relay R      or a relay ticket (SALARIUM-RELAY:…: grain doctor --json prints them as relays.answered wherever the
-                 SDK reaches the network), or a relay you name, pinned by its certificate's
-                 SHA-256 H (wss://host:30335/#H); repeat it. One that cannot be a relay exits with 78; a ticket past
-                 its life is left out with a warning. grain publish, fund, show, doctor and faucet, which are of
-                 the Salarium chain, take the pinned form alone
-  --node URL     or your own node's wallet interface (plain HTTP: a local node or a tunnel)
+  --relay R      a relay to reach the Salarium chain through in place of the release's: one you name, pinned by its
+                 certificate's SHA-256 H (wss://host:30335/#H; repeat it), or an access code — a relay's ticket
+                 (SALARIUM-RELAY:…; Saltix shows one in its network settings) — where a network blocks the release's
+                 relays: given once, its relay is kept with the project. One that cannot be a relay exits with 78
+  --node URL     a command of the registry goes to a node of your own that holds one, by its wallet interface (plain
+                 HTTP): the development registry grain dev serves. Never with --relay
   --genesis H    refuse a node of another network; --fee N   base units of SALT; --valid-for N   slots (600)
+  --slug S, --app S   an app's name of the network: the name itself, or as it is shown — @name, or the app's
+                 address name.salt (my-shop.salt is my_shop)
   A flag's value is the word after it, or comes after = in the same word; a flag a command does not take is refused.
   grain --version says which version of the tool this is.
 `;
@@ -585,13 +587,13 @@ async function stdinText(): Promise<string | undefined> {
 async function main(argv: string[], log: DevLog): Promise<number> {
   const { command, topic, positional, flags, all } = parse(argv);
   const manifestPath = text(flags, "manifest", MANIFEST_FILE);
-  /** Where a command of the registry reaches the network: --relay or --node of one's own (`fallback`: the network
-   *  whose relays are meant where none is named). The release's network is the Salarium chain, which holds no
-   *  registry: there such a command says what has not moved yet — as it asks where to reach, before it reads, makes
-   *  or signs anything, so that no key is made and nobody is asked for one for a call that cannot be sent. */
-  const reach = (fallback?: NetworkName): Reach => {
-    const r = reachOf(flags, all, fallback, undefined, undefined, relaysLog(log));
-    if (r.release !== undefined) throw new NotMovedYet(command);
+  /** Where a command of the registry reaches one: --node, a node of one's own. The release's network is the Salarium
+   *  chain, which holds no registry: there such a command says what has not moved yet — as it asks where to reach,
+   *  before it reads, makes or signs anything, so that no key is made and nobody is asked for one for a call that
+   *  cannot be sent. */
+  const reach = (): Reach => {
+    const r = reachOf(flags, all("relay"));
+    if (r === null) throw new NotMovedYet(command);
     return r;
   };
   const keyPath = text(flags, "key", KEY_FILE);
@@ -612,7 +614,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       if (chat && signIn) throw new UsageError("--chat or --sign-in: a chat-only app has no page to sign in to");
       if (site && (chat || signIn)) throw new UsageError("--site alone: a site's pages are for everyone, opened in Saltix's browser");
       if (existsSync(join(dir, MANIFEST_FILE))) return chatJoinsPage(dir, flags, log);
-      // The slug is the app's name on the network (people open it as @slug): a name's form. One made of the
+      // The slug is the app's name on the network (people open it at its address): a name's form. One made of the
       // directory's name takes _ wherever that has something else.
       const slug = text(flags, "slug", basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^[^a-z]+/, "").replace(/_+$/, "").slice(0, 32).replace(/_+$/, ""));
       if (handleProblem({ name: slug }) !== null) {
@@ -638,7 +640,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
           ["README.md", siteReadme(slug)], ["package.json", chatTemplate.pagePackageJson(slug, chatTemplate.cliDependency(dir))],
         ]);
         writeFileSync(join(dir, MANIFEST_FILE), JSON.stringify(sealed(manifest, makeBundle(join(dir, "public")), { sources: [] }), null, 2) + "\n");
-        console.log(`a site "${slug}" in ${dir}: people will open it at ${siteHost(slug)} in Saltix; owner public key ${ownerKey}: its secret is in ${KEY_FILE} ` +
+        console.log(`a site "${slug}" in ${dir}: people will open it at ${saltHost(slug)} in Saltix; owner public key ${ownerKey}: its secret is in ${KEY_FILE} ` +
           `(keep it secret; grain publish --key ${KEY_FILE}: its account then owns the site)`);
         if (names.note) console.log(`note: ${names.note}`);
         if (short) console.log(short);
@@ -677,7 +679,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       writeFileSync(join(dir, "README.md"), template.readme(slug, signIn));
       // The grain command in the project itself: `npx grain` there runs this tool, never a registry's package of that name.
       writeFileSync(join(dir, "package.json"), chatTemplate.pagePackageJson(slug, chatTemplate.cliDependency(dir)));
-      console.log(`a grain "${slug}" in ${dir}: people will open it as @${slug}; owner public key ${ownerKey}: its secret is in ${KEY_FILE} (keep it secret; ` +
+      console.log(`a grain "${slug}" in ${dir}: people will open it at ${saltHost(slug)} in Saltix; owner public key ${ownerKey}: its secret is in ${KEY_FILE} (keep it secret; ` +
         `grain dev signs with it, and grain publish only with --key ${KEY_FILE}: its account then owns the app)`);
       if (names.note) console.log(`note: ${names.note}`);
       if (short) console.log(short);
@@ -744,7 +746,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       if (made === null || made.error !== null) return 1;
       console.log(flags.get("json") === true
         ? JSON.stringify({ name: made.name, size: made.size, dir: resolve(out), files: made.files })
-        : `@${made.name}: a draft of ${made.size} bytes in ${out}, as grain publish would bring it; nothing was published`);
+        : `${appWritten(made.name)}: a draft of ${made.size} bytes in ${out}, as grain publish would bring it; nothing was published`);
       return 0;
     }
     case "icon": {
@@ -987,8 +989,8 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       }
       const file = typeof flags.get("file") === "string" ? (flags.get("file") as string) : undefined;
       const key = readAppKey(file, process.env, file === undefined && !process.env.SALTIX_APP_KEY ? await stdinText() : undefined);
-      // The key's own network unless told: its relays, --relay or --node.
-      const described = await describeAppKey(key, flags.get("offline") === true ? null : reach(key.network).node);
+      // What the registry behind --node says of the key, unless told to ask nobody.
+      const described = await describeAppKey(key, flags.get("offline") === true ? null : reach().node);
       console.log(JSON.stringify(described, null, 2));
       return described.registered === false ? 1 : 0;
     }
@@ -1073,14 +1075,14 @@ async function main(argv: string[], log: DevLog): Promise<number> {
         return DOCTOR_EXIT[run.outcome];
       }
       const r = reach();
-      const { state, findings, publish, next, outcome, relays } = await doctor(process.cwd(), r.node, r.flags);
+      const { state, findings, publish, next, outcome } = await doctor(process.cwd(), r.node, r.flags);
       // The first thing to do, else the first thing waited for: the log's reason, as the exit status tells the outcome.
       const first = findings.find((f) => !f.ok && !f.waiting) ?? findings.find((f) => !f.ok);
       log.step("doctor", outcome === "fix" ? "refused" : outcome === "waiting" ? "waiting" : "ok", first ? first.what.replace(/ /g, "_") : "done");
       if (publish !== null) log.step("doctor_publish", publish === "published" ? "ok" : "waiting", publish);
       if (flags.get("json") === true) {
         // `next` as the text's last line says it, "nothing: …" included: one answer for a person and a program.
-        console.log(JSON.stringify({ status: state.status, publish, outcome, exit: DOCTOR_EXIT[outcome], findings, next, relays }, null, 2));
+        console.log(JSON.stringify({ status: state.status, publish, outcome, exit: DOCTOR_EXIT[outcome], findings, next }, null, 2));
       } else {
         for (const f of findings) {
           const tag = f.ok ? "ok  " : f.waiting ? "wait" : "fix ";
@@ -1307,7 +1309,7 @@ main(argv, log).then((code) => {
   if (code !== 0) process.exitCode = code;
 }, (e) => {
   // A relay given that cannot be one is a configuration to fix, as a server's setup is (EX_CONFIG): never retried.
-  const exit = e instanceof UsageError ? 2 : e instanceof GivenRelayRefused || e instanceof ChainRelayRefused ? EXIT_CONFIG : 1;
+  const exit = e instanceof UsageError ? 2 : e instanceof ChainRelayRefused ? EXIT_CONFIG : 1;
   log.end(exit, reasonOf(e));
   console.error(`error: ${(e as Error).message}`);
   process.exitCode = exit;

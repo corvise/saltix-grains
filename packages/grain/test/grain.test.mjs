@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  grain, inWallet, walletLink, slugLink, chatLink, shortAddress, GrainError, ErrorCode, MAX_RELAY_PAYLOAD, _reset, layoutOf, cssVariables, controlsFor,
+  grain, inWallet, walletLink, slugLink, appAddress, appLink, chatLink, shortAddress, GrainError, ErrorCode, MAX_RELAY_PAYLOAD, _reset, layoutOf, cssVariables, controlsFor,
   CONTROLS_BOX, LAYOUT_VARIABLES, BAND, viewportFitCover, viewportOf, frameFor, cornerDepth, COVER_GUIDANCE, pageColorOf, frameColors, layoutCss,
 } from "../dist/index.js";
 
@@ -32,6 +32,24 @@ test("outside a wallet nothing is asked, and the link opens the grain in one", a
   for (const name of ["go", "my_app", "chess_club_2026", "a", "a".repeat(32), "chess-bot", "9lives"]) assert.equal(slugLink(name), `salt:grain/${name}`);
   for (const bad of ["Chess", "9x", "a-", "-chess", "chess_", "ch__ess", "_chess", "a".repeat(33), ""]) assert.throws(() => slugLink(bad), GrainError, bad);
   assert.throws(() => slugLink("chess", "a b"), GrainError);
+  // What a person reads and taps: the app's address, a name's `_` written `-`, and the link that carries it outside
+  // Saltix, with what the address passes on to the app.
+  assert.equal(appAddress("chess"), "chess.salt");
+  assert.equal(appAddress("my_shop"), "my-shop.salt");
+  assert.equal(appAddress("chess", "room-7"), "chess.salt?start=room-7");
+  assert.equal(appLink("chess"), "https://saltix.io/open#chess.salt");
+  assert.equal(appLink("chess_club_2026", "Room_7-a"), "https://saltix.io/open#chess-club-2026.salt?start=Room_7-a");
+  assert.equal(appAddress("a".repeat(32)), "a".repeat(32) + ".salt");
+  // Only a name stands at an address: a slug of the registry's form has its link alone, and nothing typed for a name —
+  // its address, `@name` — is taken for one.
+  for (const bad of ["chess-bot", "9lives", "Chess", "chess_", "ch__ess", "_chess", "a".repeat(33), "", "chess.salt", "@chess"]) {
+    assert.throws(() => appAddress(bad), GrainError, bad);
+    assert.throws(() => appLink(bad), GrainError, bad);
+  }
+  for (const start of ["a b", "", "a/b", "a".repeat(65)]) {
+    assert.throws(() => appAddress("chess", start), GrainError, start);
+    assert.throws(() => appLink("chess", start), GrainError, start);
+  }
 });
 
 test("methods and parameters are the wallet's", async () => {

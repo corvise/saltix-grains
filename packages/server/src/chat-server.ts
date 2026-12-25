@@ -14,6 +14,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 import { sha256 } from "@noble/hashes/sha256";
 import { ID_BYTES, accountId, decodeAddress, encodeAddress } from "./address.js";
 import { AppKey, AppKeyError } from "./app-key.js";
+import { appWritten } from "./handle.js";
 import { fromHex, toBase64, toHex } from "./bytes.js";
 import {
   ASK_EVERY_MS, CHAT_CERT_LIFE_MS, CHAT_FRAME_MAGIC, CHAT_UNASKED_PER_DAY, CHAT_UNASKED_TEAM_PER_DAY, MAX_FRAME_BYTES, WELCOME_EVERY_MS,
@@ -36,7 +37,6 @@ import {
   type GrainAccess, type MemberProblem, type SignedMemberProof, TEAM_ROLES, mayUse, memberProofTimely, onTeam, rolesOf,
 } from "./member.js";
 import { ChatMemberUnchecked, type JudgedMember, type SignInMember, type TeamMember, accessOf, judgeMember, teamOf } from "./members.js";
-import { GivenRelayRefused, REFRESH_MS, type RelayCache, RelayFinder, checkGivenRelay, fileRelayCache, projectRelayCache } from "./discovery.js";
 import { Refused } from "@salarium/client";
 import { CHAIN, CHAIN_STATE_FILE, ChainRelayRefused, type Reached, chainWords, keepingChain, keptChain, reachChain } from "./chain.js";
 import {
@@ -133,20 +133,18 @@ export interface ChatServerOptions {
   ownerKey?: DeviceKey;
   /** Your node's wallet interface (plain HTTP): the registry comes from it, and the relays its `relay_tickets` names. */
   node?: string;
-  /** The relays' endpoints to use, yours alone: with a developer key, instead of the relays it finds by itself. */
+  /** A registry's relays, yours: their endpoints, each pinned — where its wallet interface is asked (unless `node` or
+   *  `wallet` says where) and where the server registers. */
   endpoints?: RelayEndpoint[];
   /**
    * On the Salarium chain: the relays to reach it through in place of the release's entry points, each
-   * `wss://host:port/#<the SHA-256 of its certificate>`; one that is no such endpoint refuses the start
-   * (`chat_relay_refused`, 78). For a registry's network: relay tickets (`SALARIUM-RELAY:…`) or endpoints to try first, before the cache and the
-   * release's entry points, when the server finds its relays by itself (41-transport §18.5): a ticket from a
-   * computer whose SDK reaches the network (`TICKET_ADVICE`), where the entry points are blocked. One that cannot be a relay refuses the start
-   * (`chat_relay_refused`, 78); a ticket past its life is left out with a warning, and the rest still serve.
+   * `wss://host:port/#<the SHA-256 of its certificate>`, and tickets a person was handed (`SALARIUM-RELAY:…`,
+   * 41-transport §18.6), each a relay kept with those found and begun by — the way of a server whose network blocks
+   * the entry points; one that is neither, and a ticket that is none to use, refuses the start
+   * (`chat_relay_refused` with the reason, 78). They are the chain's alone: a server on a registry (`node`,
+   * `wallet`, `endpoints`) reads none of them, and says so once (`chat_relays_unread`).
    */
   relays?: string[];
-  /** Where the relays that answered are kept between runs — a file's path, or a cache of your own: by default
-   *  `.grain/relays.json` when the working directory holds `.grain/` (the app's project), else memory; null keeps none. */
-  relayCache?: RelayCache | string | null;
   /** Or a connection made with `ackKept: "by_handler"` under the same key (`ChatServer` takes its frames). */
   relay?: RelayClient;
   /** Or the node's wallet interface however it is reached (tests, a gateway of your own). */
@@ -224,11 +222,11 @@ const STOPPED_NAMED: Record<ChatStopReason, string> = {
   unregistered: "the name carries no app the network keeps",
 };
 const REMEDY_NAMED: Record<ChatStopReason, (slug: string) => string> = {
-  revoked: (slug) => `Pair this computer with the app: run grain pair in its project and scan the QR code with @${slug}'s owner's Saltix.`,
-  replaced: (slug) => `Pair this computer again (grain pair --new, then the QR code in @${slug}'s owner's Saltix), or run the server that holds a key the app names.`,
-  retired: () => "A retired name carries no app: make the app anew in Saltix (My apps → New app) and pair this computer with it.",
-  unregistered: (slug) => `Make the app in Saltix (My apps → New app) or publish it from its project (grain publish), then pair this computer ` +
-    `with @${slug} (grain pair).`,
+  revoked: (slug) => `Pair this computer with the app: run grain pair in its project and scan the QR code with ${appWritten(slug)}'s owner's Saltix.`,
+  replaced: (slug) => `Pair this computer again (grain pair --new, then the QR code in ${appWritten(slug)}'s owner's Saltix), or run the server that holds a key the app names.`,
+  retired: () => "A retired name carries no app: make the app anew in Saltix (Apps → Create → Mini-app) and pair this computer with it.",
+  unregistered: (slug) => `Make the app in Saltix (Apps → Create → Mini-app) or publish it from its project (grain publish), then pair this computer ` +
+    `with ${appWritten(slug)} (grain pair).`,
 };
 
 const STOPPED: Record<ChatStopReason, string> = {
@@ -287,7 +285,7 @@ export class ChatSetupError extends Error {
 export class ChatKeyNotRegistered extends ChatSetupError {
   constructor(public readonly reason: ChatStopReason, slug: string, named = false) {
     super("chat_key_not_registered", named
-      ? `the app @${slug} does not name this server key: ${STOPPED_NAMED[reason]}. ${REMEDY_NAMED[reason](slug)}`
+      ? `the app ${appWritten(slug)} does not name this server key: ${STOPPED_NAMED[reason]}. ${REMEDY_NAMED[reason](slug)}`
       : `the registry does not name this server key for ${slug}: ${STOPPED[reason]}. ${REMEDY[reason](slug)}`);
     this.name = "ChatKeyNotRegistered";
   }
@@ -737,55 +735,36 @@ export class ChatServer {
     const reach = options.reach ?? (appKey?.isFor(CHAIN.network, CHAIN.genesis) ? reachChain : null);
     if (registryOption(options) === null) {
       if (reach !== null) return ChatServer.startReaching(options, reach, own);
-      if (appKey?.network === CHAIN.network && !options.relays?.length) {
+      // A developer key of another network, and nothing that names a registry: the SDK finds relays on its release's
+      // network alone, so there is no way to the key's.
+      if (appKey) {
         throw new ChatSetupError("chat_wrong_network", `the server key is for ${appKey.network} ${appKey.genesis}…, but this release of the SDK is of ` +
-          `${CHAIN.network} ${CHAIN.genesis.slice(0, 16)}…: was the network founded anew? Update the SDK and pair this computer again (grain pair --new)`);
+          `${CHAIN.network} ${CHAIN.genesis.slice(0, 16)}…: was the network founded anew? Update the SDK and pair this computer again (grain pair --new); ` +
+          "a key of a development registry runs with node (NODE_RPC), that registry's interface");
       }
     }
     if (options.spec === undefined) throw new Error("spec: the chat spec (chat.json) — only a server on the Salarium chain serves with none");
     const cert = options.cert ?? null;
-    // The relays given are checked first, whatever reaches the network: one that cannot be a relay is the setup's to
-    // fix (78), never a supervisor's restart loop.
-    (options.relays ?? []).forEach((text, i) => {
-      try {
-        checkGivenRelay(text, appKey?.genesis ?? null, i);
-      } catch (e) {
-        if (!(e instanceof GivenRelayRefused)) throw e;
-        log("error", "chat_relay_refused", { reason: e.reason, position: e.position + 1 });
-        throw new ChatSetupError("chat_relay_refused", `relays (SALTIX_RELAYS): ${e.message}`);
-      }
-    });
-
-    // The node's wallet interface: given, your node, or the network's relays (a developer key's network, or the
-    // pinned wss:// endpoints given). A certified key with only a development relay reads no registry.
-    let wallet: WalletInterface | null = options.wallet ?? (options.node ? nodeInterface(options.node) : null);
-    let gateways: RelayGateways | null = null;
-    if (!wallet) {
-      if (options.endpoints !== undefined || !appKey) {
-        gateways = new RelayGateways(options.endpoints ?? []);
-      } else {
-        // No list carried: the relays given (checked above), the cache, then the release's entry points, probed at
-        // once, then the tickets the fastest hand out, each confirmed by a second relay (41-transport §18.5). None
-        // answering is the network's state, not the setup's: the error names every relay tried, and a supervisor may
-        // start the server again.
-        const finder = new RelayFinder({
-          network: appKey.network, genesis: appKey.genesis, given: options.relays ?? [],
-          cache: options.relayCache === undefined ? projectRelayCache(process.cwd(), appKey.network)
-            : typeof options.relayCache === "string" ? fileRelayCache(options.relayCache, appKey.network) : options.relayCache,
-          log: (level, event, meta) => log(level, event, meta),
-        });
-        if (!finder.hasCandidates) {
-          throw new ChatSetupError("chat_no_relays", `no relay is known for ${appKey.network}: pass relays (a relay ticket) or node (your node's wallet interface)`);
-        }
-        gateways = new RelayGateways([], undefined, { finder });
-        await gateways.ready();
-      }
-      if (gateways.endpoints.length > 0) wallet = gateways;
-      else if (appKey) throw new ChatSetupError("chat_no_relays", "endpoints: empty; pass your relays, or leave endpoints out so the server finds them");
+    // Relays given are how the chain is reached: a registry's server reads none of them — said, never passed over in
+    // silence, since whoever set them expects them to carry the server.
+    if (options.relays?.length) {
+      log("warn", "chat_relays_unread", {
+        given: options.relays.length, because: registryOption(options),
+        hint: "relays (SALTIX_RELAYS) are read on the Salarium chain; a registry is reached through node, wallet or endpoints",
+      });
     }
-    // What feeds the chat connection's rounds: the relays a wallet of relays' gateways knows now (its finder's latest
-    // look), else the endpoints given, else your node's tickets.
-    const relaysOfWallet = !gateways && wallet instanceof RelayGateways ? wallet : null;
+
+    // The registry's wallet interface: given, your node's, or the gateways of the relays given (`endpoints`, pinned).
+    // A certified key with only a development relay reads no registry.
+    let wallet: WalletInterface | null = options.wallet ?? (options.node ? nodeInterface(options.node) : null);
+    if (!wallet) {
+      const gateways = new RelayGateways(options.endpoints ?? []);
+      if (gateways.endpoints.length > 0) wallet = gateways;
+      else if (appKey) throw new ChatSetupError("chat_no_relays", "a registry is reached through node (its wallet interface) or endpoints (its relays, pinned): pass one");
+    }
+    // What feeds the chat connection's rounds: the endpoints given, else those of a wallet of relays' gateways as they
+    // are before each round, else your node's tickets.
+    const relaysOfWallet = options.wallet instanceof RelayGateways ? options.wallet : null;
     if (!cert && !wallet) throw new Error("a server key without a certificate must be one the registry names: pass a developer key, or node");
     const view = wallet ? new ChainView(wallet, options.now) : null;
 
@@ -793,22 +772,8 @@ export class ChatServer {
     let grain: RegisteredGrain | null = null;
     if (view) {
       const status = await view.nodeStatus(true);
-      // Relays found by the finder: the genesis two of them agreed on, one of them an anchor — never the word of the one
-      // that answered first, whose genesis may only begin as the key's does. Your own node's is its own.
-      const finder = gateways?.finds ? gateways : relaysOfWallet?.finds ? relaysOfWallet : null;
-      const genesis = finder ? finder.genesis ?? chain?.genesis ?? null : status.genesis;
-      if (genesis === null) {
-        // A server signs only under the genesis two relays say, one of them given or an entry point: one relay alone —
-        // a single ticket where nothing else answers — never starts it (the review of 2026-11-04).
-        const answered = (finder as { report?: { tried: Array<{ ok: boolean }> } | null } | null)?.report?.tried.filter((t) => t.ok).length ?? 0;
-        throw new Error(`the relays that answered (${answered}) did not agree on ${status.network}'s genesis: a server signs only under the genesis two relays say, one of them given or an entry point; ` +
-          (answered < 2
-            ? "give a second relay — two tickets of two different relays in SALTIX_RELAYS — or NODE_RPC, your own node"
-            : "grain doctor says which answered; start again once more of them agree, or give NODE_RPC"));
-      }
-      if (genesis !== status.genesis) {
-        throw new Error(`the relay answering is on another ${status.network} (genesis ${status.genesis.slice(0, 16)}…, not ${genesis.slice(0, 16)}…)`);
-      }
+      // The registry's own word of its network: your node's, or the relays you named.
+      const genesis = status.genesis;
       if (appKey && !appKey.isFor(status.network, genesis)) {
         throw new ChatSetupError("chat_wrong_network", `the developer key is for ${appKey.network} ${appKey.genesis}…, but the network answering is ${status.network} ` +
           `${genesis.slice(0, 16)}…: was the network reset? Pair a new key (grain pair --new), or pass node for your own network`);
@@ -848,19 +813,17 @@ export class ChatServer {
     if (options.relay && options.relay.address !== encodeAddress(chain.network, accountId(fromHex(key, 32)))) {
       throw new Error("relay: a connection under another key");
     }
-    if (!options.relay && !gateways && !relaysOfWallet && !options.node && (options.endpoints ?? []).length === 0) {
+    if (!options.relay && options.wallet !== undefined && !relaysOfWallet && !options.node && (options.endpoints ?? []).length === 0) {
       throw new ChatSetupError("chat_no_relays", "no relay to register at: with wallet, pass endpoints (relays of your own) or relay (a connection), or a wallet of relays' gateways");
     }
     const store = options.store ?? memoryChatStore();
     const served = await ChatServer.serve(store, signed.spec, log);
-    const finding = options.endpoints !== undefined ? null : gateways?.finds ? gateways : relaysOfWallet;
     const relay = options.relay ?? await RelayClient.connect({
-      // Before each round of relays, what the finder knows now (found again when every relay stopped answering, at most
-      // once a minute, and every hour): never the relays of the first look kept for good, so a relay a later look
-      // dropped is dialed no more. Endpoints given are used alone; your node names relays by its relay_tickets.
+      // Endpoints given are used alone; a wallet of relays' gateways names its relays as they are before each round;
+      // your node names relays by its relay_tickets.
       endpoints: options.endpoints,
       node: options.node,
-      discover: finding ? () => finding.refreshed() : undefined,
+      discover: options.endpoints === undefined && relaysOfWallet ? async () => relaysOfWallet.endpoints : undefined,
       secret, network: chain.network, ackKept: "by_handler",
       log: (level, event, meta) => log(level, event, meta),
     });
@@ -883,12 +846,13 @@ export class ChatServer {
     try {
       const reached = await reach({
         relays: options.relays, saved: file === null ? undefined : keptChain(file),
-        // A relay by its place's number, never its address; a task that went well is nothing to tell.
-        on: (event) => {
-          if (event.event === "done") return;
-          log("refusal" in event ? "warn" : "info", `chat_chain_${event.event}`, {
-            ...("reader" in event ? { relay: event.reader } : {}), ...("refusal" in event ? { refusal: event.refusal } : {}),
-          });
+        // A relay by its place's number, a found one by its key's first digits, never its address; the rest of an
+        // event is counts and checks' names (`ChainEvent`), told whole — what a look for relays kept is all counts.
+        // A task that went well is nothing to tell.
+        on: ({ event, ...told }) => {
+          if (event === "done") return;
+          const { reader, ...rest } = { reader: undefined, ...told };
+          log("refusal" in told ? "warn" : "info", `chat_chain_${event}`, { ...(reader === undefined ? {} : { relay: reader }), ...rest });
         },
       });
       const { genesis } = reachedNetwork(reached);
@@ -898,7 +862,7 @@ export class ChatServer {
       return server;
     } catch (e) {
       if (e instanceof ChainRelayRefused) {
-        log("error", "chat_relay_refused", { reason: "form", position: e.position + 1 });
+        log("error", "chat_relay_refused", { reason: e.reason, position: e.position + 1 });
         throw new ChatSetupError("chat_relay_refused", `relays (SALTIX_RELAYS): ${e.message}`);
       }
       if (e instanceof Refused && e.refusal === "network") throw new ChatSetupError("chat_wrong_network", chainWords(e).message);
@@ -940,9 +904,10 @@ export class ChatServer {
     const store = options.store ?? memoryChatStore();
     const served = await ChatServer.serve(store, signed.spec, log);
     const relay = options.relay ?? await RelayClient.connect({
-      // The relays the chain was reached through, the app named: the connection is ready once one of them says this
-      // key serves the app, by its own read of the app's documents.
-      endpoints: [...reached.relays], secret, network, app: slug, ackKept: "by_handler",
+      // The relays the chain is reached through, the app named, in the order the reach gives before each round —
+      // its own first, the found ones where those give the chain no answer (`Reached.round`). The connection is
+      // ready once one of them says this key serves the app, by its own read of the app's documents.
+      preferred: () => reached.round(), secret, network, app: slug, ackKept: "by_handler",
       log: (level, event, meta) => log(level, event, meta),
     });
     if (relay.address !== encodeAddress(network, accountId(fromHex(key, 32)))) throw new Error("relay: a connection under another key");
@@ -1013,9 +978,6 @@ export class ChatServer {
     if (this.view) {
       const every = this.options.checkEveryMs ?? REGISTRY_CHECK_MS;
       this.timers.push(setInterval(() => void this.checkRegistry(), every));
-      // The relays found again every hour while it runs (41-transport §18.5), not only when every one stops answering.
-      const node = this.wallet;
-      if (node instanceof RelayGateways && node.finds) this.timers.push(setInterval(() => void node.refreshed(), REFRESH_MS));
     }
     this.judgeAccess();
     if (!this.certificate) void this.publishStats().catch((e: Error) => this.log("warn", "chat_stats_failed", { reason: e.message }));
@@ -1576,7 +1538,7 @@ export class ChatServer {
       if (!(e instanceof Refused)) throw e;
       throw new TypeError(`the offer is not one a wallet takes (${e.refusal}): make it anew (grain publish does) and propose that`);
     }
-    if (offered.name !== this.slug) throw new TypeError(`the offer is @${offered.name}'s, not @${this.slug}'s: a chat proposes its own app's only`);
+    if (offered.name !== this.slug) throw new TypeError(`the offer is ${appWritten(offered.name)}'s, not ${appWritten(this.slug)}'s: a chat proposes its own app's only`);
     const g = await this.view!.grain(this.slug, true);
     if (!g) throw new Error(`@${this.slug} carries no app the network keeps: nothing to update`);
     const version = g.version + 1;
@@ -1610,7 +1572,7 @@ export class ChatServer {
     const reached = this.reached;
     if (reached === null) throw new Error("a server key is offered in the chat of an app of the Salarium chain: a registry's chat has no such card");
     const read = parseOfferText(pairTextOf(offer));
-    if (read.slug !== this.slug) throw new TypeError(`the offer is @${read.slug}'s, not @${this.slug}'s: a chat offers its own app's keys only`);
+    if (read.slug !== this.slug) throw new TypeError(`the offer is ${appWritten(read.slug)}'s, not ${appWritten(this.slug)}'s: a chat offers its own app's keys only`);
     const { name: network, genesis } = reachedNetwork(reached);
     // Its form, the network and the clock; whose the name is follows, of the chain's record.
     const problem = offerProblem(read, network, genesis, read.owner, this.now());
@@ -1620,7 +1582,7 @@ export class ChatServer {
     switch (judgeSlug(read, app.record)) {
       case "another_account": throw new PairingError("other_owner");
       case "no_app": throw new Error(`@${this.slug} carries no app the network keeps: nothing to pair with`);
-      case "paired_already": throw new TypeError(`@${this.slug} names the key ${fingerprint} already: nothing to confirm`);
+      case "paired_already": throw new TypeError(`${appWritten(this.slug)} names the key ${fingerprint} already: nothing to confirm`);
       case "own": break;
     }
     if (app.appKey === null || !offerWordHolds(read, reached.light.serverWord(this.slug, `0x${app.appKey}`))) throw new PairingError("proof");

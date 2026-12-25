@@ -4,7 +4,8 @@ import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { ed25519 } from "@noble/curves/ed25519";
 import {
-  ACCOUNT_PROFILE_RENEW_MS, Reader, RelayClient, accountNameOf, accountNameOk, accountProfileIssuedAt, derive, fromBase64Url, fromHex, signAccountProfile, toHex,
+  ACCOUNT_PROFILE_RENEW_MS, Reader, RelayClient, accountNameOf, accountNameOk, accountProfileIssuedAt, derive, fromBase64Url, fromHex, sameAccountName, shownByOk, shownWritten,
+  signAccountProfile, toHex,
 } from "../dist/index.js";
 import { createDevRelay } from "../../../scripts/dev-relay.mjs";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
@@ -43,6 +44,47 @@ test("a key's account signs its name as the network does, and says when any prof
     assert.equal(accountProfileIssuedAt(fromHex(p.encoded_hex)), p.issued_at, p.name);
   }
   assert.equal(accountProfileIssuedAt(new Uint8Array(5)), null);
+});
+
+test("a key's account says the name or the address it is shown by as the network does", () => {
+  const cases = vectors.filter((v) => v.kind === "profile_v3" && v.signer.key === "account");
+  assert.deepEqual(cases.map((v) => v.shown.written), ["@anna", "@anna.acme"]);
+  for (const v of cases) {
+    const shown = { name: v.shown.name, ...(v.shown.label === null ? {} : { label: v.shown.label }) };
+    assert.equal(shownWritten(shown), v.shown.written);
+    const signed = signAccountProfile(fromHex(v.signer.private_key_hex, 32), { firstName: v.first_name, lastName: v.last_name, shown }, v.issued_at);
+    assert.equal(toHex(signed), v.encoded_hex, v.name);
+  }
+  // Only what an account is shown by may stand in a first name's place, and a last name alone is none.
+  assert.throws(() => signAccountProfile(secret, { firstName: "" }, 1), /firstName/);
+  assert.throws(() => signAccountProfile(secret, { firstName: "", lastName: "Baker", shown: { name: "anna" } }, 1), /firstName/);
+});
+
+test("what an account may ask to be shown by is what a relay takes", () => {
+  // The chain's thirty-two bytes as text: its characters, then zeros alone; null where they are no such text.
+  const text = (hex) => {
+    if (hex === null) return undefined;
+    const bytes = Buffer.from(hex, "hex");
+    const end = bytes.indexOf(0) < 0 ? bytes.length : bytes.indexOf(0);
+    return bytes.subarray(end).every((b) => b === 0) ? bytes.subarray(0, end).toString("latin1") : null;
+  };
+  const forms = vectors.filter((v) => v.kind === "profile_shown_form");
+  assert.ok(forms.length >= 14);
+  let asked = 0;
+  for (const v of forms) {
+    const [name, label] = [text(v.name_hex), text(v.label_hex)];
+    // Bytes that are the characters of no text are written by nobody here.
+    if (name === null || label === null) continue;
+    const shown = { name, ...(label === undefined ? {} : { label }) };
+    assert.equal(shownByOk(shown), v.well_formed, v.name);
+    const sign = () => signAccountProfile(secret, { firstName: "Max", shown }, 1);
+    if (v.well_formed) sign();
+    else assert.throws(sign, /shown/, v.name);
+    asked += 1;
+  }
+  assert.ok(asked >= 12, "every form that is a text is asked");
+  assert.equal(sameAccountName({ firstName: "Max" }, { firstName: "Max", lastName: "" }), true);
+  assert.equal(sameAccountName({ firstName: "Max", shown: { name: "anna" } }, { firstName: "Max", shown: { name: "anna", label: "max" } }), false);
 });
 
 test("a name is taken or refused as the network takes it", () => {
@@ -110,6 +152,7 @@ test("a program's name goes to its relay once said, again at each registration, 
   assert.deepEqual([third.first, third.last], ["Max", "Baker"]);
   assert.ok(third.at > first.at, "later than the one before");
   assert.throws(() => client.present({ firstName: "@max" }), /firstName/);
+  assert.throws(() => client.present({ firstName: "Max", shown: { name: "Anna" } }), /shown/);
   relay.kick(client.address);
   await until(() => puts().length === 4, "said again");
   assert.equal(puts()[3].first, "Max", "a refused name changes nothing");

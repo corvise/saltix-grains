@@ -170,10 +170,10 @@ test("the command's fields make the offer with the key's word; the app's documen
   assert.ok(!offerWordHolds(offer, messageOf("chess", APP_KEY)), "of one app");
   assert.ok(offer.name.length > 0 && offer.name.length <= 32, "named after the computer");
   const page = readFileSync(join(dir, ".grain", "pair.html"), "utf8");
-  assert.ok(page.includes(link) && page.includes("<svg") && page.includes(OWNER_ADDRESS) && page.includes("<b>@access</b>"), "the page has the link, its QR code, the app and the owner");
+  assert.ok(page.includes(link) && page.includes("<svg") && page.includes(OWNER_ADDRESS) && page.includes("<b>access.salt</b>"), "the page has the link, its QR code, the app and the owner");
   assert.doesNotMatch(page, /<script/);
   const shown = lines.join("\n");
-  assert.match(shown, /^ {2}app {10}@access$/m);
+  assert.match(shown, /^ {2}app {10}access\.salt$/m);
   assert.match(shown, new RegExp(`^ {2}owner {8}${OWNER_ADDRESS}$`, "m"));
   assert.match(shown, new RegExp(`^ {2}server {7}.+ · key ${keyFingerprint(offer.key)} `, "m"));
   assert.match(shown, /^ {2}network {6}devnet 5a5a5a5a5a5a5a5a$/m);
@@ -198,7 +198,7 @@ test("the command's fields make the offer with the key's word; the app's documen
   assert.equal(waiting.status, "waiting");
   assert.equal(waiting.slug, "access");
   assert.equal(waiting.owner, OWNER_ADDRESS);
-  assert.match(waiting.detail, /not paired yet: an offer valid until .* for @access \(owner dsalt1/);
+  assert.match(waiting.detail, /not paired yet: an offer valid until .* for access\.salt \(owner dsalt1/);
   assert.equal(waiting.next, "grain pair (it shows the offer again and waits for the app's documents)");
 
   // The owner's document is kept: the app names the key, and the watch ends.
@@ -219,7 +219,7 @@ test("the command's fields make the offer with the key's word; the app's documen
     slug: "access", network: "devnet", genesis: GENESIS16, owner: OWNER_ADDRESS, key: offer.key, fingerprint: keyFingerprint(offer.key), paired_at: "",
   });
   assert.ok(!keyMade(dir) && !existsSync(join(dir, ".grain", "pair.json")) && !existsSync(join(dir, ".grain", "pair.html")), "the pending key is app.key now");
-  assert.ok(lines.some((l) => l === `Paired: key ${keyFingerprint(offer.key)} is named for @access (owner ${OWNER_ADDRESS}) on devnet.`), lines.join("\n"));
+  assert.ok(lines.some((l) => l === `Paired: key ${keyFingerprint(offer.key)} is named for access.salt (owner ${OWNER_ADDRESS}) on devnet.`), lines.join("\n"));
   const output = lines.join("\n");
   assert.ok(!output.includes(secretHex), "the secret is never printed");
   assert.ok(!JSON.stringify(app).includes(secretHex));
@@ -238,18 +238,18 @@ test("the command's fields make the offer with the key's word; the app's documen
   // Paired: status says so (paired here: no warning), and pairing again does nothing without --new.
   const state = await chainKeyState(dir, () => chain.reached);
   assert.equal(state.status, "paired");
-  assert.match(state.detail, /^paired with @access on devnet \(key [0-9a-f]{8}, not the first key the app names\)$/);
+  assert.match(state.detail, /^paired with access\.salt on devnet \(key [0-9a-f]{8}, not the first key the app names\)$/);
   assert.equal(state.next, null);
   assert.equal(state.warning, undefined);
   const again = run(dir, chain);
   assert.equal(await again.done, 0);
-  assert.match(again.lines.join("\n"), /paired with @access .*nothing to do.*grain pair --new/s);
+  assert.match(again.lines.join("\n"), /paired with access\.salt .*nothing to do.*grain pair --new/s);
   assert.equal(readFileSync(join(dir, "app.key"), "utf8").trim(), appKey.reveal(), "app.key untouched");
   // Another app while the key serves this one: app.key is one app's.
   chain.app("chess");
   const other = run(dir, chain, { app: "chess" });
   assert.equal(await other.done, 1);
-  assert.match(other.lines.join("\n"), /paired with @access .*app\.key serves one app.*grain pair --new --app chess/s);
+  assert.match(other.lines.join("\n"), /paired with access\.salt .*app\.key serves one app.*grain pair --new --app chess/s);
   assert.ok(!keyMade(dir), "no key made");
 
   // The owner replaces the key, or removes every key: status says so and points at --new.
@@ -302,7 +302,7 @@ test("once paired, a project takes its app's own words where it has none: the na
   // The manifest says of the app what its owner said, and nothing else of it changed.
   assert.deepEqual(manifestOf(dir), { ...TEMPLATE, name: SAYS.name, description: SAYS.description, icon: iconHash(SAYS.icon) });
   assert.deepEqual(new Uint8Array(readFileSync(join(dir, "icon.png"))), SAYS.icon, "the icon's bytes as the app's keepers hold them");
-  assert.ok(lines.includes("grain.json takes @access's own words, as its owner gave them in Saltix — its name, description and icon (icon.png): " +
+  assert.ok(lines.includes("grain.json takes access.salt's own words, as its owner gave them in Saltix — its name, description and icon (icon.png): " +
     "a version changes them only where you change them here."), lines.join("\n"));
   assert.ok(lines.indexOf("Next: grain doctor says what is left.") > lines.findIndex((l) => l.startsWith("grain.json takes")), "said before the next step");
   // The icon was asked for by a read of its own, the icon left out of what the project holds; the reads before
@@ -328,7 +328,7 @@ test("a project keeps the words it has of its own, and is told where the app say
   const dir = project(own);
   const lines = await paired(dir, chain);
   assert.deepEqual(manifestOf(dir), { ...own, icon: iconHash(SAYS.icon) }, "its own words stand; the icon it had none of is the app's");
-  assert.ok(lines.includes("grain.json takes @access's own words, as its owner gave them in Saltix — its icon (icon.png): " +
+  assert.ok(lines.includes("grain.json takes access.salt's own words, as its owner gave them in Saltix — its icon (icon.png): " +
     "a version changes it only where you change it here."), lines.join("\n"));
   assert.ok(lines.includes("grain.json says otherwise of the app than its owner did in Saltix — its name and description: the next version would change them, " +
     "and its owner is told so before confirming it (grain doctor shows both)."), lines.join("\n"));
@@ -376,7 +376,7 @@ test("words that cannot be read end no pairing: the key is paired, and the proje
   assert.ok(existsSync(join(dir, "app.key")) && existsSync(join(dir, "app.json")), "paired all the same");
   assert.deepEqual(manifestOf(dir), TEMPLATE, "nothing is taken by halves");
   assert.ok(!existsSync(join(dir, "icon.png")));
-  const told = lines.find((l) => l.startsWith("What @access says of itself was not taken into grain.json"));
+  const told = lines.find((l) => l.startsWith("What access.salt says of itself was not taken into grain.json"));
   assert.ok(told !== undefined && told.endsWith("grain doctor shows what a version would change of it."), lines.join("\n"));
   assert.doesNotMatch(told, /203\.0\.113\.9|wss:/, "no relay is named by its address");
   assert.equal(logOf(dir).find((l) => l.step === "own_words").outcome, "failed");
@@ -393,7 +393,7 @@ test("the fields fall back: the project's app.json, the offer shown, grain.json'
   const dir = project();
   const nobody = run(dir, chain);
   assert.equal(await nobody.done, 1);
-  assert.match(nobody.lines.join("\n"), /^@access is nobody's on devnet 5a5a5a5a5a5a5a5a: there is no app to pair a server with yet\. Create it first — in Saltix 0\.4\.18 or later \(My apps → New app\), or grain publish/);
+  assert.match(nobody.lines.join("\n"), /^@access is nobody's on devnet 5a5a5a5a5a5a5a5a: there is no app to pair a server with yet\. Create it first — in Saltix 0\.4\.18 or later \(Apps → Create → Mini-app\), or grain publish/);
   assert.ok(!keyMade(dir));
   // The owner's own name with no app under it: created first.
   chain.names.set("access", { owner: OWNER, app: null });
@@ -411,7 +411,7 @@ test("the fields fall back: the project's app.json, the offer shown, grain.json'
   chain.names.set("access", { owner: OWNER, app: { key: null, servers: [] } });
   const keyless = run(dir, chain);
   assert.equal(await keyless.done, 1);
-  assert.match(keyless.lines.join("\n"), /^@access's package names no key for its documents/);
+  assert.match(keyless.lines.join("\n"), /^access\.salt's package names no key for its documents/);
   assert.ok(!keyMade(dir));
   assert.deepEqual(logOf(dir).filter((l) => l.step === "record").map((l) => l.reason), ["no_name", "no_app", "another_account", "no_key"]);
 
@@ -452,7 +452,7 @@ test("the fields fall back: the project's app.json, the offer shown, grain.json'
   const fresh = project({ slug: "dice", name: { en: "Dice" }, entry: { chat: {} } });
   const none = await chainKeyState(fresh, () => chain.reached);
   assert.equal(none.status, "unpaired");
-  assert.match(none.next, /^grain pair --app dice --owner <the owner's address> --genesis 5a5a5a5a5a5a5a5a \(the app is created first — in Saltix, My apps → New app, or by grain publish/);
+  assert.match(none.next, /^grain pair --app dice --owner <the owner's address> --genesis 5a5a5a5a5a5a5a5a \(the app is created first — in Saltix, Apps → Create → Mini-app, or by grain publish/);
 });
 
 test("the watch: the offer is renewed when it expires and made anew when the app's key changes, the network's silence is waited out, a deadline ends it, and the chain's refusals stop it", async () => {
@@ -497,7 +497,7 @@ test("the watch: the offer is renewed when it expires and made anew when the app
   for (const [change, said, reason] of [
     [() => chain.names.set("chess", { owner: STRANGER, app: { key: APP_KEY, servers: [] } }), /@chess belongs to another account now: nothing is written/, "another_account"],
     [() => chain.names.set("chess", { owner: OWNER, app: null }), /@chess carries no app now .*nothing is written/, "no_app"],
-    [() => chain.names.set("chess", { owner: OWNER, app: { key: null, servers: [] } }), /@chess's package names no key for its documents now: nothing is written/, "no_key"],
+    [() => chain.names.set("chess", { owner: OWNER, app: { key: null, servers: [] } }), /chess\.salt's package names no key for its documents now: nothing is written/, "no_key"],
   ]) {
     chain.app("chess");
     const watched = run(slow, chain, { ...FIELDS, app: "chess" });
@@ -664,10 +664,11 @@ test("grain pair in a paired project greets the network: its key registers as it
     // Through a relay that carries an app's chat: the key registers there and serves, and — no phone having said
     // hello to it — the command says what the app's chat waits for.
     chain.reached.relays = [relay.endpoint()];
+    chain.reached.round = () => [relay.endpoint()];
     again = run(dir, chain);
     assert.equal(await again.done, 0);
     assert.match(again.lines.join("\n"),
-      /nothing to do\.\nIts owner's Saltix has not introduced itself to this computer yet: its owner opens @access's chat in Saltix and taps «Introduce this phone» there \(«Представить телефон»: Saltix asks for it where the owner's account signs with a PIN or a signing device\)\. Until then the app sees nobody of its team here, and grain publish shows a code to scan in the chat's place\.\nTo pair a new key/);
+      /nothing to do\.\nIts owner's Saltix has not introduced itself to this computer yet: its owner opens access\.salt's chat in Saltix and taps «Introduce this phone» there \(«Представить телефон»: Saltix asks for it where the owner's account signs with a PIN or a signing device\)\. Until then the app sees nobody of its team here, and grain publish shows a code to scan in the chat's place\.\nTo pair a new key/);
     assert.ok(relay.records.has(address), "the key's record is at the relay: what a wallet seals a hello to it by");
     const steps = logOf(dir).filter((line) => line.step === "console").map((line) => `${line.outcome}:${line.reason}`);
     assert.deepEqual(steps, ["ok:relay_serving", "ok:owner_not_yet"]);

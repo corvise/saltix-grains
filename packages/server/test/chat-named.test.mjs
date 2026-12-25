@@ -58,6 +58,7 @@ function reached(relay, { app = () => opened(), known = [OWNER, DEV], judged = [
     asked,
     reached: {
       relays: [relay.endpoint()],
+      round: () => [relay.endpoint()],
       light: {
         status: { chain: { genesis: `0x${network.genesis}`, prefix: network.prefix } },
         // An offer's text as the client reads one: `OFFER:<app>` is that app's, anything else refused by its rule.
@@ -179,7 +180,7 @@ test("a server of an app of the chain serves at its relay, takes its team's hell
     assert.equal(chatMessageProblem(proposal, check), "bounds:action", "a registry's wallet reads no offer");
     // Nothing is sent that its owner's wallet would refuse, nor another app's offer, nor a manifest with no offer.
     await assert.rejects(server.proposeUpdate("EXPIRED:access"), /not one a wallet takes \(expired\)/);
-    await assert.rejects(server.proposeUpdate("OFFER:other"), /@other's, not @access's/);
+    await assert.rejects(server.proposeUpdate("OFFER:other"), /other\.salt's, not access\.salt's/);
     await assert.rejects(server.proposeUpdate({ slug: "access", version: 4 }), /proposed by its offer/);
     await assert.rejects(server.proposeUpdate("OFFER:access", { roles: ["developer"] }), /the owner approves/);
     assert.equal(unasked(owner).length, 2);
@@ -298,7 +299,7 @@ test("another computer's pairing offer is put before the owner in the app's chat
     assert.equal(await problemOf(offerLink(offerOf({ holder: encodeAddress("devnet", fromHex(accountOf(STRANGER), 20)) }))), "other_owner", "the name is another account's than the offer says");
     assert.equal(await problemOf(offerLink(offerOf({ message: "cd".repeat(32) }))), "proof", "a word for another app's key");
     assert.equal(await problemOf(`${offerLink(offer)}=`), "malformed");
-    assert.match(String(await problemOf(offerLink(offerOf({ slug: "other" })))), /@other's, not @access's/);
+    assert.match(String(await problemOf(offerLink(offerOf({ slug: "other" })))), /other\.salt's, not access\.salt's/);
     assert.match(String(await problemOf(offerLink(offerOf({ secret: SERVER })))), /names the key [0-9a-f]{8} already: nothing to confirm/);
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(unasked(owner).length, 2, "none of them was sent");
@@ -333,6 +334,36 @@ test("what the app tells its team waits for the hellos being taken: a member is 
   }
 });
 
+test("an app's server dials in the order its chain's reach gives before each round, not at the relays the reach began with", { timeout: 60_000 }, async () => {
+  const relay = await createDevRelay();
+  relay.apps.set("access", new Set([serverAddress]));
+  const played = reached(relay).reached;
+  // The relays the reach began with are silent — a network that blocks them —, and its round names the relay that
+  // answers: one found beyond them.
+  let rounds = 0;
+  const reach = {
+    ...played,
+    relays: [{ url: "ws://127.0.0.1:1/", cert_sha256: null }],
+    round: () => {
+      rounds += 1;
+      return [relay.endpoint(), { url: "ws://127.0.0.1:1/", cert_sha256: null }];
+    },
+  };
+  const events = [];
+  try {
+    const server = await ChatServer.start({ reached: reach, slug: "access", secret: SERVER, log: (level, event, meta) => events.push({ level, event, ...meta }) });
+    try {
+      assert.ok(rounds >= 1, "the reach was asked for its round");
+      assert.equal(events.filter((e) => e.event === "relay_serving").length, 1, "and the relay it named first serves the app's key");
+      assert.deepEqual(events.filter((e) => e.event === "relay_failed"), [], "the silent relay was not waited for");
+    } finally {
+      server.close();
+    }
+  } finally {
+    await relay.close();
+  }
+});
+
 test("a key its app does not name starts no server, and what is a registry's is refused beside the chain", { timeout: 60_000 }, async () => {
   const relay = await createDevRelay();
   relay.apps.set("access", new Set([serverAddress]));
@@ -341,7 +372,7 @@ test("a key its app does not name starts no server, and what is a registry's is 
     // The app's documents name another key, none, or the name carries no app: a setup that cannot work as it stands,
     // said in the words of an app of the chain — no registry is named.
     for (const [app, reason, words] of [
-      [() => opened({ servers: ["ee".repeat(32)] }), "replaced", /@access does not name this server key: the app's owner named other server keys/],
+      [() => opened({ servers: ["ee".repeat(32)] }), "replaced", /the app access\.salt does not name this server key: the app's owner named other server keys/],
       [() => opened({ servers: [] }), "revoked", /name no server key .* run grain pair/],
       [() => ({ ...opened(), record: null, app: null, said: null }), "unregistered", /the name carries no app the network keeps/],
     ]) {
@@ -383,7 +414,7 @@ test("a server whose app names its key no more stops, by its own read of the cha
     const said = events.find((e) => e.event === "chat_stopped");
     assert.match(said.hint, /the app's owner named other server keys in this one's place/);
     assert.doesNotMatch(said.hint, /registry/);
-    await assert.rejects(server.notifyTeam(card().text("x")), (error) => error instanceof ChatKeyNotRegistered && /@access does not name this server key/.test(error.message));
+    await assert.rejects(server.notifyTeam(card().text("x")), (error) => error instanceof ChatKeyNotRegistered && /the app access\.salt does not name this server key/.test(error.message));
   } finally {
     await close();
   }
@@ -683,6 +714,34 @@ test("a registry's file of proposals is left unread on the chain, where grain pu
   }
 });
 
+test("what a server's chain tells of its looks for relays reaches the log in counts, a found relay by its key's digits", { timeout: 60_000 }, async () => {
+  const relay = await releaseRelay();
+  const world = reaching(relay);
+  const events = [];
+  // The chain's reach as it tells a look that kept relays, a read a found relay refused, and a look nobody answered.
+  const reach = async (options) => {
+    const reached = await world.reach(options);
+    options.on({ event: "looked", reader: 0, kept: 3, left: 1, refused: 2 });
+    options.on({ event: "relays_kept", through: "pin", kept: 3, fresh: 2, places: 4, private: 1, unread: 0 });
+    options.on({ event: "refused", reader: "0123456789abcdef", ms: 7, refusal: "no_answer" });
+    options.on({ event: "look_missed", refusal: "no_answer" });
+    return reached;
+  };
+  try {
+    (await ChatServer.start({
+      appKey: releaseKey().reveal(), spec: accessSpec(), reach, state: null, node: "", log: (level, event, meta) => events.push({ level, event, ...meta }),
+    })).close();
+  } finally {
+    await relay.close();
+  }
+  assert.deepEqual(events.filter((e) => e.event.startsWith("chat_chain_")), [
+    { level: "info", event: "chat_chain_looked", relay: 0, kept: 3, left: 1, refused: 2 },
+    { level: "info", event: "chat_chain_relays_kept", through: "pin", kept: 3, fresh: 2, places: 4, private: 1, unread: 0 },
+    { level: "warn", event: "chat_chain_refused", relay: "0123456789abcdef", ms: 7, refusal: "no_answer" },
+    { level: "warn", event: "chat_chain_look_missed", refusal: "no_answer" },
+  ], "each event whole, a task that went well untold");
+});
+
 test("a server that reaches the chain by itself says what stopped it: the setup's, which no restart mends, or the network's", { timeout: 60_000 }, async () => {
   const relay = await releaseRelay();
   const events = [];
@@ -699,6 +758,10 @@ test("a server that reaches the chain by itself says what stopped it: the setup'
     // A relay given that is no pinned endpoint: told by its place.
     await assert.rejects(start(failing(new ChainRelayRefused(1))), setup("chat_relay_refused", /^relays \(SALTIX_RELAYS\): relay 2 given: not wss:/));
     assert.deepEqual(events.splice(0), [{ level: "error", event: "chat_relay_refused", reason: "form", position: 2 }]);
+    // A ticket a person handed over that is none to use (41-transport §18.6): told by its place and why, never back.
+    await assert.rejects(start(failing(new ChainRelayRefused(0, "network"))),
+      setup("chat_relay_refused", /^relays \(SALTIX_RELAYS\): relay 1 given: its ticket is none to use — it is of another network \(network\)$/));
+    assert.deepEqual(events.splice(0), [{ level: "error", event: "chat_relay_refused", reason: "network", position: 1 }]);
     // The relays are of another network than this release: only a newer SDK mends it. Nobody answering may pass.
     await assert.rejects(start(failing(new Refused("network", "wss://192.0.2.7:30335/ said so"))), setup("chat_wrong_network", /update the SDK/));
     await assert.rejects(start(failing(new Refused("no_answer", "connect ECONNREFUSED 192.0.2.7:30335"))),
@@ -709,7 +772,7 @@ test("a server that reaches the chain by itself says what stopped it: the setup'
     await assert.rejects(start(other.reach), (e) => e instanceof ChatKeyNotRegistered && e.reason === "replaced" && /grain pair --new/.test(e.message));
     // A key of the network this one took the place of is told at once, nothing reached.
     const before = AppKey.of(CHAIN.network, "6d".repeat(32), "access", SERVER);
-    await assert.rejects(ChatServer.start({ appKey: before, spec: accessSpec(), relayCache: null, log: () => {} }),
+    await assert.rejects(ChatServer.start({ appKey: before, spec: accessSpec(), log: () => {} }),
       setup("chat_wrong_network", /founded anew\? Update the SDK and pair this computer again/));
     // What speaks of a registry is a network of one's own: the chain is not reached for it.
     const unasked = reaching(relay);

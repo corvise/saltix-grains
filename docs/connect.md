@@ -176,6 +176,13 @@ signs the origin, so the account claims the site.
   connected and no grant is being checked, so a login the relay held for a page in the background is taken first.
   Show no button for a new code, as the dialog shows none: `connect.renew()` (a new code at once) is rarely needed — a
   page's own *Try again* after a failure, when there is no code to wait for.
+- **A code that changed is still heard.** The page learns that Saltix read a code from one notice, and a notice can
+  be lost on its way; the person is then already signing while the code changes under them. So the client goes on
+  listening to a code it replaced unread — for 3 minutes, to three codes at most, in the server-held mode never past
+  the offer's life at your server — and the wallet's word on one makes it the page's code again: a `seen` event with
+  that code's `offer`, then the login as ever. Your page does nothing for it: draw what the events say, and never
+  assume that the code of the last `offer` event is the one a `seen` or `connected` belongs to — a page that keeps
+  its code on screen while Saltix signs draws the `seen` event's (the dialog does).
 - Without a bundler, serve `dist/saltix-connect.js` (one self-contained module) and `dist/connect.css` from the package;
   with one, `import … from "@saltix/connect"` and `@saltix/connect/connect.css`.
 
@@ -206,11 +213,11 @@ location = /saltix/r/1/ {
 }
 ```
 
-- Take two or three of the relays the SDK finds: `npx grain doctor --json` gives, as `relays.answered`, the tickets of
-  the relays that answered — an entry relay's own among them once it handed it out —, and `node -e
-  'import("@saltix/grain-server").then(({ readTicket }) => console.log(readTicket(process.argv[1]).endpoints))'
-  SALARIUM-RELAY:…` prints a ticket's `url` and `cert_sha256` (the SDK carries no list of relays, and its logs name relays
-  by fingerprint, never by address; `.grain/relays.json` keeps no entry point). Fetch each
+- Take two or three of the relays the SDK found: once a command of the project reached the chain (`npx grain doctor`),
+  its `.grain/chain.json` keeps the relays the chain's client found beyond the release's, and `node -e 'for (const
+  relay of JSON.parse(require("fs").readFileSync(".grain/chain.json", "utf8")).found?.relays ?? [])
+  console.log(relay.endpoints)'` prints each one's `url` and `cert_sha256` (the SDK carries no list of relays, and its
+  logs name relays by fingerprint, never by address). Fetch each
   certificate once (`openssl s_client -connect <host>:30335 </dev/null | openssl x509 >
   relay-1.crt`) and keep it only if `openssl x509 -in relay-1.crt -outform der | sha256sum` is the pin. Give the page two
   or three relays: it tries them in random order and takes the next when one fails.
@@ -231,7 +238,9 @@ location = /saltix/r/1/ {
 - `createConnect` checks what it is given at once: an origin that is not one a browser serializes, a name of more than
   40 bytes or with control or format characters, a genesis that is not 64 hex digits, a `qrLifeMs` outside its bounds.
 - Telemetry (`telemetry: (event, meta) => …`) names events and numbers (`connect_open`, `connect_seen`,
-  `connect_grant`, `connect_refused` with its reason), never a key, a slot, an account or an address.
+  `connect_grant`, `connect_refused` with its reason), never a key, a slot, an account or an address. A code read
+  after the page replaced it says so: `connect_seen {ms, replaced: true, behind}`, `behind` codes after it left the
+  screen; `connect_offer_expired {listening}` counts the replaced codes still heard.
 
 ## 5. The two modes: the page's own, and the server-held
 
@@ -557,6 +566,7 @@ on it has only to render what the client tells it.
 | A login's time | within 10 minutes of the page's clock |
 | A connection kept | 30 days, or until the visitor disconnects |
 | An offer shown | 2 minutes unseen (`qrLifeMs`: 30 seconds to 10 minutes; 3 at most in the server-held mode), and 3 minutes read with no login (`SEEN_WAIT_MS`), then a new slot and new keys by itself; the slot is kept open every minute, 30 minutes in all |
+| An offer replaced unread | heard 3 minutes more (`SEEN_WAIT_MS`), three at most at once (`RETIRED_MAX`), in the server-held mode within the offer's 5 minutes at the server; the wallet's word on it makes it the page's code again |
 | An offer at a server (the server-held mode) | 5 minutes from its making, then dropped with its keys; one grant per offer (`sid` spent with it); 10 000 offers kept at most, the oldest dropped first |
 | An offer's name | 1–40 bytes; its origin at most 128 bytes |
 | A site's profile | at `/.well-known/salarium-connect`, at most 64 KiB, read within 5 seconds, kept a day by a wallet |

@@ -4,7 +4,7 @@
 // `grain lint` says of one.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Manifest } from "@saltix/grain-server";
+import { type Manifest, saltHost } from "@saltix/grain-server";
 
 /** The file that marks a bundle as a site's, at its root, and its bound in bytes (67-sites §4). */
 export const SITE_MARK = "site.json";
@@ -16,9 +16,6 @@ export const SITE_PROFILE = ".well-known/salarium-connect";
 /** Whether the project in `dir` is a site and no app besides: the rules of an app's page — its Connect profile, its frame
  *  in the wallet, the simulator — are none of its. A site with a `connect.json` is both. */
 export const siteAlone = (dir: string): boolean => existsSync(join(dir, "public", SITE_MARK)) && !existsSync(join(dir, "connect.json"));
-
-/** The host of the site under `name` (67-sites §3). */
-export const siteHost = (name: string): string => `${name.replaceAll("_", "-")}.salt`;
 
 export interface SiteMark {
   /** The page shown where an address names no file, or null: the browser's own words. */
@@ -143,7 +140,7 @@ export function lintSite(m: Manifest, publicDir: string, names: readonly string[
   const files = new Set(names);
   const mark = siteIn(publicDir, files);
   if (mark === undefined) return { errors, warnings: [], host: null };
-  const host = siteHost(m.slug);
+  const host = saltHost(m.slug);
   if (mark === null) {
     return {
       errors: [...errors, `public/${SITE_MARK}: not a site's mark: {"v": 1} or {"v": 1, "missing": "404.html"}, the page it names among public/'s files, at most ${SITE_BYTES} bytes`],
@@ -254,7 +251,7 @@ export function siteFiles(names: { page: string; ru?: string }): [path: string, 
 /** `AGENTS.md` of a site's project, for whoever works on it. */
 export const siteAgentsMd = (slug: string, docs: string): string => `# AGENTS.md
 
-Rules for coding agents, and people, working on this site. It opens in Saltix's browser at **${siteHost(slug)}** — the
+Rules for coding agents, and people, working on this site. It opens in Saltix's browser at **${saltHost(slug)}** — the
 address of the name \`${slug}\` on the network, each \`_\` written \`-\`. Its pages lie on the network's nodes: there is no
 domain, no server and no hosting to set up, and nobody to switch it off. The protocol: [sites](${docs}/sites.md).
 
@@ -288,14 +285,14 @@ domain, no server and no hosting to set up, and nobody to switch it off. The pro
 4. **A link out of the site opens once the person has said yes to its whole address**, tapped or not. Nobody leaves by a
    script alone.
 5. **It knows nothing of who came.** \`localStorage\` works and stays on that phone. Signing in is Saltix Connect's.
-6. There is no wallet's bridge (\`grain.js\`) here: that is a mini-app's, opened as \`@${slug}\`.
+6. There is no wallet's bridge (\`grain.js\`) here: that is a mini-app's, a project made without \`--site\`.
 7. It is read on phones first: check a 360 px width, light and dark.
 `;
 
 /** `README.md` of a site's project. */
-export const siteReadme = (slug: string): string => `# ${siteHost(slug)}
+export const siteReadme = (slug: string): string => `# ${saltHost(slug)}
 
-A site of the Saltix network: open \`${siteHost(slug)}\` in Saltix. Its files are in \`public/\`.
+A site of the Saltix network: open \`${saltHost(slug)}\` in Saltix. Its files are in \`public/\`.
 
 \`\`\`sh
 npm install                          # once: links the grain command

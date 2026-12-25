@@ -486,6 +486,13 @@ ConnectRefusal {                     the page's answer at the reply slot: it did
    connection, closes the slot, forgets what it kept of it for a reload, and shows a fresh code at once; the reason
    stays under that code and every code after it until a wallet reads one again. `@saltix/connect` does it in both
    modes; `@saltix/connect/server` seals the refusal for the page (`confirm` beside `refused` or `unchecked`).
+5. **A replaced code listens on** (2026-12-24, §14.1): the notice of step 1 is one delivery, and where it is lost the
+   page replaces its code under a person already signing; a relay parks the slot a page left and answers the grant
+   `delivered: true`, for nobody. So the slot of a code replaced unread stays connected for 3 minutes (`SEEN_WAIT`;
+   three at most, within the offer's life at a server), and whatever opens for it — the notice, the reply, the grant —
+   makes it the page's code again, read; the code shown in its place ends. The page follows one wallet: a code read
+   ends the other replaced ones. `@saltix/connect` does it in both modes; a server answers a replaced code's `sid` as
+   any offer's it still holds.
 
 Vectors: `reply`, `confirm`, `refused_confirms`, `refusals` and `refused_refusals` in `vectors/connect-v1.json`.
 

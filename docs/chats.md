@@ -7,6 +7,12 @@ no relay and no wallet provider reads it. The user speaks under their grain key,
 `grain.login`, never under their account. A grain may be a chat and nothing else (`Entry::Chat`): no page, no origin,
 nothing to host. [docs/first-app.md](first-app.md) makes one in ten minutes.
 
+> **What is on the network today.** An app's chat with its users (Saltix 0.4.22 or later) and its console (Saltix
+> 0.4.19 or later) work, from a key paired by a scan (`grain pair`). Where this guide says a key is *registered* — named
+> by the registry's record —, on the release's network it is named in the app's own documents, which its key signs
+> (`grain pair`, `grain configure`: [apps §5](protocol/apps.md#5-documents)). Invoices in a chat, the numbers an app
+> reports and notifications are being moved onto it ([the network today](how-it-works.md#the-network-today)).
+
 What makes it unlike other messengers' bots:
 
 - every card is signed by your server key, which the grain's registry record names (or your owner key certified), so
@@ -65,17 +71,14 @@ time: two that serve the same spec are two programs of one app, and the first na
 to another computer, pair that one, start it there and stop the old one — remove the old key in Saltix and it moves at
 once.
 
-**For a registry of your own** (`node`, `wallet` or `endpoints` given, or a key of another network kind) the server finds
-that network's relays by itself (Saltix 41-transport §18: `relays` given or `SALTIX_RELAYS` — one that
-cannot be a relay refuses the start, `chat_relay_refused`, 78 —, the cache of relays that answered — `relayCache`, by
-default `.grain/relays.json` in the app's project —, the release's entry points, then the relay tickets they hand out,
-each used once another relay confirms its license; each pinned by its certificate; found again every hour), reads the
-node's wallet interface through their gateways,
-refuses a key of another network (a reset one, say), and starts only if the registry names the key for the slug
-(`ChatKeyNotRegistered` otherwise). No relay answering is the network's state, not the setup's: the error names every
-relay tried and why, and a supervisor may start it again. An unsigned `spec` is signed with the key at start. Pass
-`node` (your own node's wallet interface, whose `relay_tickets` names the relays) for a network with no relays to find,
-or `endpoints` for relays of your own, used alone.
+**For a registry of your own** — a development one — the server is told where it is, and finds nothing: `node` (your
+own node's wallet interface, whose `relay_tickets` names the relays it registers at), `wallet` (the interface however
+it is reached), or `endpoints` (the registry's relays, each pinned by its certificate, used alone: the wallet
+interface is read through their gateways). It refuses a key of another network (a reset one, say), and starts only if
+the registry names the key for the slug (`ChatKeyNotRegistered` otherwise). An unsigned `spec` is signed with the key
+at start. `relays` (`SALTIX_RELAYS`) are the Salarium chain's: a registry's server reads none of them and says so once
+(`chat_relays_unread`), and a key of another network with nothing that names a registry refuses the start
+(`chat_wrong_network`, 78) — the SDK finds relays on its release's network alone (Saltix 41-transport §18.7).
 
 Every few minutes (`checkEveryMs`, 5 by default), and at each new beacon block a request comes in, it asks the registry
 again. Once the key is replaced or revoked, or the grain retired, it **stops**: it leaves the relays, answers nothing
@@ -608,16 +611,17 @@ mill.close();
 
 ## Trying it
 
-`npm run dev` runs a development relay at `/relay` (`createDevRelay` of `@saltix/grain-server/dev`: records checked, kept frames held until a
-signed ack, files), a development registry that names the example's server key, and the example's chat on both, from its
-registered key (`examples/hello-grain/chat.json`, `chat.mjs`). In the simulator, load the manifest, then **Load the chat**
-(or **Open the chat** in the grain): it plays the wallet's side exactly, checks every card against the registered keys,
-builds forms from the spec, masks secrets and shows the numbers the app reports. **Private app** and **This account is a
-member** change the development registry (a member uses and develops the app, so it is on its team); **Send a member
-proof** is the wallet's side, to a private app or as the team. On the team, the pane says hello as Saltix does, on
-loading the chat and on joining, and the simulator's log says when the app welcomed it. As a member, run **Fail on
-purpose**: the answer says "failed", and the error report arrives as a message to the team. `CHAT_NODE=<a devnet node's
-wallet interface>` runs the chat on that node's relays under a certificate instead, for a debug Saltix on that devnet.
+`npm run dev` runs a development relay at `/relay` (`createDevRelay` of `@saltix/grain-server/dev`: records checked,
+kept frames held until a signed ack, files, these under `/relay/_file/`), a development registry that names the
+example's server key, and the example's chat on both, from its registered key (`examples/hello-grain/chat.json`,
+`chat.mjs`). In the simulator, load the manifest, then **Load the chat** (or **Open the chat** in the grain): it plays
+the wallet's side exactly, checks every card against the registered keys, builds forms from the spec, masks secrets and
+shows the numbers the app reports. **Private app** and **This account is a member** change the development registry (a
+member uses and develops the app, so it is on its team); **Send a member proof** is the wallet's side, to a private app
+or as the team. On the team, the pane says hello as Saltix does, on loading the chat and on joining, and the simulator's
+log says when the app welcomed it. As a member, run **Fail on purpose**: the answer says "failed", and the error report
+arrives as a message to the team. `CHAT_NODE=<a devnet node's wallet interface>` runs the chat on that node's relays
+under a certificate instead, for a debug Saltix on that devnet.
 
 `npm run example` runs the same chat as an app's server from the checkout's `app.key` (`grain pair` there, or
 `SALTIX_APP_KEY`): an app of its own, never beside another program on the same key (both would answer).

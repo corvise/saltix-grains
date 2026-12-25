@@ -319,11 +319,11 @@ test("init makes a project the owner alone can sign for", () => {
     assert.ok(html.includes(`var(${v})`), v);
   }
   assert.match(readFileSync(join(dir, "dice", "public", "app.js"), "utf8"), /grain\.layout\(\)/);
-  // A page that works on its own: its UI at once, no sign-in, and outside Saltix a link to the app by its slug.
+  // A page that works on its own: its UI at once, no sign-in, and outside Saltix the app's address, as the link that carries it.
   assert.doesNotMatch(html, /data-grain-splash/);
   const js = readFileSync(join(dir, "dice", "public", "app.js"), "utf8");
   assert.doesNotMatch(js, /signIn|gateOf/);
-  assert.match(js, /slugLink\(SLUG\)/);
+  assert.match(js, /link\.href = appLink\(SLUG\);\s+link\.textContent = appAddress\(SLUG\);/);
   assert.deepEqual(lintPages(join(dir, "dice", "public")), []);
   // With --sign-in, check first, render after: the HTML shows its splash alone; the app and the refusal wait for the gate.
   execFileSync("node", [main, "init", join(dir, "team"), "--name", "Team", "--sign-in"], { stdio: "pipe" });
@@ -366,7 +366,7 @@ test("init makes a project the owner alone can sign for", () => {
   assert.match(warned, new RegExp(`^warning: ${COVER_RULE}: `, "m"));
   assert.match(warned, new RegExp(`^warning: ${TOP_BAR_RULE}: `, "m"));
   // grain init's connect.json is still the counter's: never "ready", and what is left.
-  assert.match(warned, /^@dice: no errors; not published from here yet; left: grain publish \(grain doctor says what a first publish takes\); rewrite connect\.json for this app/m);
+  assert.match(warned, /^dice\.salt: no errors; not published from here yet; left: grain publish \(grain doctor says what a first publish takes\); rewrite connect\.json for this app/m);
   assert.doesNotMatch(warned, /ready to publish/);
   assert.equal(statSync(join(dir, "dice", "owner.key")).mode & 0o777, 0o600);
   const m = JSON.parse(readFileSync(join(dir, "dice", "grain.json"), "utf8"));

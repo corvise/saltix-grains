@@ -1,6 +1,6 @@
 // No list of relays anywhere in the SDK (Saltix 41-transport §18, the owner's rule of 2026-11-04): a censor who reads the
-// package, its docs or its templates finds no relay's address. The release's entry points live obfuscated — the
-// Salarium chain's in chain-pins.ts, the old registry's in entry.ts —; everything else is found when the SDK runs. In
+// package, its docs or its templates finds no relay's address. The release's entry points live obfuscated, in
+// chain-pins.ts; everything else is found when the SDK runs. In
 // Saltix's repository the relays the apps' pins name (deploy/site/nginx/relays) must not appear anywhere here in the
 // clear, tests included, and the chain's entry points are those relays.
 import test from "node:test";
@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chainRelays, entryPoints, endpointOf, publicHost } from "../dist/index.js";
+import { chainRelays, publicHost } from "../dist/index.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const DEPLOY_RELAYS = join(ROOT, "..", "deploy", "site", "nginx", "relays", "README.md");
@@ -48,14 +48,6 @@ test("no public address in the SDK's code, docs, templates, examples or tests: r
     }
   }
   assert.deepEqual(found, [], "an address in the clear: a relay is found when the SDK runs (41-transport §18), and an example or a test uses 192.0.2.x, 198.51.100.x or 203.0.113.x");
-});
-
-test("the entry points are in the package only obfuscated: no line of entry.ts reads as one", () => {
-  const source = readFileSync(join(ROOT, "packages", "server", "src", "entry.ts"), "utf8");
-  for (const entry of entryPoints("devnet")) {
-    const host = new URL(endpointOf(entry).url).hostname;
-    assert.ok(!source.includes(host), "the entry point's host is not in entry.ts in the clear");
-  }
 });
 
 test("the chain's entry points are in the package only obfuscated, each a relay pinned by its certificate", () => {

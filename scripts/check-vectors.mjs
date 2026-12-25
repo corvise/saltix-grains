@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// In the SDK's public repository: the golden vectors are the protocol's, byte for byte. Each file in vectors/ has the
-// git blob id that vectors/SOURCE records for it at the corvise/saltix commit it names (scripts/sync-vectors.mjs writes
-// both), and SOURCE names every file. CI runs it; a vector edited here by hand, or a file synced without its id, fails.
+// In the SDK's public repository: the golden vectors are corvise/saltix's, byte for byte — the protocol's and the apps'
+// own formats alike. Each file in vectors/ has the git blob id that vectors/SOURCE records for it at the corvise/saltix
+// commit it names (scripts/sync-vectors.mjs writes both), and SOURCE names every file. CI runs it; a vector edited here
+// by hand, or a file synced without its id, fails.
 //
 //   node scripts/check-vectors.mjs [vectors dir] [--saltix <checkout>]
 //
@@ -12,7 +13,7 @@ import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PROTOCOL_VECTORS, SDK } from "./vectors.mjs";
+import { SDK, sourcePath } from "./vectors.mjs";
 
 /** Git's id of a file's bytes: SHA-1 of "blob <length>\0" and the bytes. */
 export const blobId = (bytes) => createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
@@ -53,7 +54,7 @@ export function sourceAgainst(dir, checkout) {
   const { commit, ids } = readSource(dir);
   const idAt = (rev, f) => {
     try {
-      return execFileSync("git", ["-C", checkout, "rev-parse", "--verify", `${rev}:${PROTOCOL_VECTORS}/${f}`],
+      return execFileSync("git", ["-C", checkout, "rev-parse", "--verify", `${rev}:${sourcePath(f)}`],
         { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
     } catch {
       return null;

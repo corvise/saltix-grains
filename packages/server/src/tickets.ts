@@ -1,10 +1,12 @@
-// Relay tickets (Saltix 41-transport §18), byte for byte the node's `relay::tickets` (vectors/relay-tickets-v1.json): a
-// relay's own signed record (09-relay §1.3) with the network it serves, `SALARIUM-RELAY:` and base32. A client finds relays
-// by them without any public list, and checks each one itself — the signature of the record's node key, its bounds,
-// its age and its network — never the word of the relay that handed it out.
-import { xchacha20poly1305 } from "@noble/ciphers/chacha";
-import { ed25519, x25519 } from "@noble/curves/ed25519";
-import { Reader, Writer, concat, derive, fromBase32, fromBase64, fromHex, toBase32, toBase64, toHex } from "./bytes.js";
+// Relay tickets of version 1 (Saltix 41-transport §18), byte for byte as the network before the Salarium chain wrote
+// them (vectors/relay-tickets-v1.json): a relay's own signed record (09-relay §1.3) with the network it serves,
+// `SALARIUM-RELAY:` and base32. A registry's node names its relays by them (`relay_tickets` on its own interface:
+// `relaysOfNode`, a development registry's among them), and each is checked here — the signature of the record's node
+// key, its bounds, its age and its network — never taken on the word of whoever handed it out. A ticket of the Salarium
+// chain's relays is another version, read by the chain's own client (`chain.ts`, `Light.relayTicket`); the two share
+// the prefix, which is all `isTicketText` judges.
+import { ed25519 } from "@noble/curves/ed25519";
+import { Reader, Writer, concat, derive, fromBase32, fromHex, toBase32, toHex } from "./bytes.js";
 import { verifyEd25519 } from "./keys.js";
 import type { RelayEndpoint } from "./relay.js";
 
@@ -14,8 +16,6 @@ export const TICKET_PREFIX = "SALARIUM-RELAY:";
 export const TICKET_LIFE_MS = 30 * 86_400_000;
 /** The tickets of other relays one `relay_tickets` answer gives at most; the answering relay's own comes beside them. */
 export const TICKETS = 5;
-/** What `relay_tickets` seals its answer under to the requester's one-time key. */
-export const TICKETS_SEAL_DOMAIN = "Salarium relay tickets seal v1";
 
 const VERSION = 1;
 /** A ticket longer than this is refused before decoding: the largest record the bounds allow (version 3, a 64-byte peer
@@ -199,41 +199,4 @@ export function signRelayTicket(input: {
   const body = w.done();
   const signature = ed25519.sign(derive(RECORD_DOMAIN[version], body), input.secret);
   return `${TICKET_PREFIX}${toBase32(concat(Uint8Array.of(VERSION), fromHex(input.genesis.slice(0, 16), 8), Uint8Array.of(version), body, signature))}`;
-}
-
-/** A fresh one-time X25519 key for `relay_tickets`: the secret stays here, the public half goes in the request. */
-export function ticketsKey(): { secret: Uint8Array; key: string } {
-  const secret = x25519.utils.randomPrivateKey();
-  return { secret, key: toHex(x25519.getPublicKey(secret)) };
-}
-
-/** `answer` sealed to the requester's one-time `key` (hex) for the network of `genesis`, as a relay seals it
- *  (`openTicketsAnswer` opens it): for tests and a development relay. `oneTime` only for vectors. */
-export function sealTicketsAnswer(answer: unknown, key: string, genesis: string, oneTime: Uint8Array = x25519.utils.randomPrivateKey()): string {
-  const recipient = fromHex(key, 32);
-  const ephemeral = x25519.getPublicKey(oneTime);
-  const shared = x25519.getSharedSecret(oneTime, recipient);
-  if (shared.every((b) => b === 0)) throw new TypeError("key: no shared secret");
-  const cipher = xchacha20poly1305(derive(TICKETS_SEAL_DOMAIN, shared, ephemeral, recipient), new Uint8Array(24), fromHex(genesis, 32));
-  return toBase64(concat(ephemeral, cipher.encrypt(new TextEncoder().encode(JSON.stringify(answer)))), true);
-}
-
-/**
- * Open `relay_tickets`' sealed answer (41-transport §18.4), the node's `saltix_crypto::sealed`: `E ‖ ciphertext`,
- * XChaCha20-Poly1305 under BLAKE3 derive_key("Salarium relay tickets seal v1", S ‖ E ‖ R) with 24 zero bytes of nonce and
- * the network's genesis hash as associated data. Null when it does not open (another key, another network, changed).
- */
-export function openTicketsAnswer(sealed: string, secret: Uint8Array, genesis: string): unknown | null {
-  try {
-    const bytes = fromBase64(sealed, true);
-    if (bytes.length < 32 + 16) return null;
-    const ephemeral = bytes.slice(0, 32);
-    const shared = x25519.getSharedSecret(secret, ephemeral);
-    if (shared.every((b) => b === 0)) return null;
-    const key = derive(TICKETS_SEAL_DOMAIN, shared, ephemeral, x25519.getPublicKey(secret));
-    const plain = xchacha20poly1305(key, new Uint8Array(24), fromHex(genesis, 32)).decrypt(bytes.slice(32));
-    return JSON.parse(new TextDecoder().decode(plain)) as unknown;
-  } catch {
-    return null;
-  }
 }

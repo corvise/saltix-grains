@@ -1,8 +1,9 @@
 /**
- * The relay a client reads through, asked a path of its endpoint's `/_app/` (specs/54-apps.md §10.5): an app's task's
- * requests (specs/58-node-interface.md §5.7), carried as they are. What it answers the client checks — a piece against
- * its blob's hash, a manifest against the record —; this class only carries a path to its relay, reads the answer
- * within a piece's bytes and gives it back as the client reads it.
+ * The relay a client reads through, asked a path of its endpoint's — `/_app/` (specs/54-apps.md §10.5), `/_tickets`
+ * (specs/41-transport.md §18.4) —: a task's requests (specs/58-node-interface.md §5.7), carried as they are. What it
+ * answers the client checks — a piece against its blob's hash, a manifest against the record, a ticket against its
+ * license's —; this class only carries a path to its relay, reads the answer within a piece's bytes and gives it back
+ * as the client reads it.
  */
 import { REQUEST_MS } from "./node.js";
 /** A relay's answer to an app's path at the most: a piece's — one byte, a path of 64 values, two mebibytes —, which a

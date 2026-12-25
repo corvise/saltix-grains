@@ -1,0 +1,1147 @@
+{
+  "about": "Relay tickets on the new chain: a relay's own signed node record with the genesis id it is signed under (SALARIUM-RELAY: and base32), what a reader takes and refuses in its order (ASCII's case and Rust's whitespace only), the requester's bucket, which hosts are public and which host an endpoint names (a relay naming no public endpoint is never chosen), the choice of five by a keyed hash of the bucket and each relay's license number under the week's key, and an answer sealed to the requester's one-time X25519 key",
+  "ahead_ms": 600000,
+  "at": 1800000000000,
+  "buckets": [
+    {
+      "address": "198.51.100.7",
+      "bucket": "04c6330000000000000000000000000000"
+    },
+    {
+      "address": "198.51.3.200",
+      "bucket": "04c6330000000000000000000000000000"
+    },
+    {
+      "address": "::ffff:198.51.100.7",
+      "bucket": "04c6330000000000000000000000000000"
+    },
+    {
+      "address": "::198.51.100.7",
+      "bucket": "04c6330000000000000000000000000000"
+    },
+    {
+      "address": "64:ff9b::c633:6407",
+      "bucket": "04c6330000000000000000000000000000"
+    },
+    {
+      "address": "2002:c633:6407::1",
+      "bucket": "04c6330000000000000000000000000000"
+    },
+    {
+      "address": "2001:db8:aaaa::1",
+      "bucket": "0620010db8000000000000000000000000"
+    },
+    {
+      "address": "2001:db8:ffff:1::9",
+      "bucket": "0620010db8000000000000000000000000"
+    },
+    {
+      "address": "2001:470:1f0b::2",
+      "bucket": "0620010470000000000000000000000000"
+    },
+    {
+      "address": "fd12:3456:789a::1",
+      "bucket": "06fd000000000000000000000000000000"
+    },
+    {
+      "address": "64:ff9b:1::c633:6407",
+      "bucket": "060064ff9b000000000000000000000000"
+    }
+  ],
+  "choice": {
+    "cases": [
+      {
+        "address": "198.51.100.7",
+        "bucket": "04c6330000000000000000000000000000",
+        "chosen": [
+          9,
+          5,
+          2,
+          7,
+          1
+        ],
+        "key": "4c15c70bef4c8a10cdfb6a8c3ffdca02c5c1b7be2b42e26b835bb2764eec2348",
+        "period": 2976,
+        "scores": [
+          {
+            "license": 1,
+            "score": "8b9e3fb1e162ede1dfc1c8a90642313d7db219f81db8894d492172cca0c2eca2"
+          },
+          {
+            "license": 2,
+            "score": "c76a44e89707e744bfab693adbadc9c57372fb66eb3e7a4f3e1adeaaa0c3e3ee"
+          },
+          {
+            "license": 3,
+            "score": "2655efff5141ea004bf75935777aefbb69e3f5d0ffabdf9a9db66cb60f449682"
+          },
+          {
+            "license": 4,
+            "score": "379cf7c47b5c022ebb66042c32f16904f49a97cf782df7b7d09a2065396e49d5"
+          },
+          {
+            "license": 5,
+            "score": "d86b6cee9df86b3df3ec9451ea9b586806e709e94806d9bd73e86adfa18e5cb5"
+          },
+          {
+            "license": 6,
+            "score": "156e3f44c59a355cd7ba27399f57e23703d506f4cec0af765db628224ea4a5f6"
+          },
+          {
+            "license": 7,
+            "score": "8bce51be5269e2a91828ae2d9b7871b7c734beeb31e348b4033e1bb1f5768fd6"
+          },
+          {
+            "license": 8,
+            "score": "0c905506ac4e8d92c316463ec358e53084332b2d1310bfdd1aa2caf9f87f7108"
+          },
+          {
+            "license": 9,
+            "score": "f1c8e2ec05b614bcb05bfee4de030b99de13347a354619f1bd00e4eaa28e6e65"
+          },
+          {
+            "license": 10,
+            "score": "57c6f37fd3f7f35235bf3c20a5795d10e9b44c9c74a1d68fdb754f077a290439"
+          },
+          {
+            "license": 11,
+            "score": "48e9c97fcb0198306ca11b628f4223887865f52f13feb3b80f001a1783b3e3db"
+          },
+          {
+            "license": 12,
+            "score": "20ca583c9e79a8bd1e7e05689bccd37aed4bfe266b6ad86e8759a189bd0acc7d"
+          }
+        ]
+      },
+      {
+        "address": "198.51.100.7",
+        "bucket": "04c6330000000000000000000000000000",
+        "chosen": [
+          6,
+          12,
+          9,
+          1,
+          7
+        ],
+        "key": "337f7811fe5975ea72aa5e0fbc1915eb86aca4f91693387f8d2c5f0fc9cc814f",
+        "period": 2977,
+        "scores": [
+          {
+            "license": 1,
+            "score": "c6cd12f1bdf618a477876a7522c8bbea8602315a836edfd1f83fee9914b0a5ab"
+          },
+          {
+            "license": 2,
+            "score": "4aaae6d4792a9c17e44cd9280b781106298de23e6208ad1ac9fbbd8c72f0a24a"
+          },
+          {
+            "license": 3,
+            "score": "b833b4758445d687022f698a758b437b8fc015dfe097066f9696e4ca210ec051"
+          },
+          {
+            "license": 4,
+            "score": "b8126ce9e3850ece40b24caae14c7bcbcea5931c8df789b490e35f69f34d578d"
+          },
+          {
+            "license": 5,
+            "score": "b7ab7896ae42b28bbd895a591441e3473d6929e767289485f3300f074d2c206f"
+          },
+          {
+            "license": 6,
+            "score": "ef7d84887c507a5562bb541f60cf45581dc3a7d6161a49a23a35d036ba3f1a67"
+          },
+          {
+            "license": 7,
+            "score": "bd103609b1dfab5dca50caa0cf5a95cb55cb08b35c6f91eb0c94514731d6e55a"
+          },
+          {
+            "license": 8,
+            "score": "375531d2598adb0c74096a91557d090a23ad8012471165f68eef078a9006e4ec"
+          },
+          {
+            "license": 9,
+            "score": "da80a534c6b1c6f9632265c45675d0b81955ff3d814ac9b3e17e51e22d098253"
+          },
+          {
+            "license": 10,
+            "score": "4bad132e74438dcae7702ebe37786669ac9d133b3d5abdc41357ab5feee4035c"
+          },
+          {
+            "license": 11,
+            "score": "300e0ff853a67abfafa918db6d6600e7b07b5563189cdde644aee7be6e62f559"
+          },
+          {
+            "license": 12,
+            "score": "edb38f6140d3de5e16b6e95c637ee9ce16d9e87b35e75af91cb81e1cf65cb78b"
+          }
+        ]
+      },
+      {
+        "address": "2001:db8:aaaa::1",
+        "bucket": "0620010db8000000000000000000000000",
+        "chosen": [
+          3,
+          10,
+          4,
+          7,
+          9
+        ],
+        "key": "4c15c70bef4c8a10cdfb6a8c3ffdca02c5c1b7be2b42e26b835bb2764eec2348",
+        "period": 2976,
+        "scores": [
+          {
+            "license": 1,
+            "score": "17ff65b8a2844f617c77373a645f1eb6601aa63cd13f41afda09abe10bf7a75f"
+          },
+          {
+            "license": 2,
+            "score": "0340756c47312aad5723eb5187a3c1c92a86e26db14636c600971b3e11c77fa2"
+          },
+          {
+            "license": 3,
+            "score": "fa7fc7798e99c4007a802eaf7196b74515ff7355870a916439984050782be41b"
+          },
+          {
+            "license": 4,
+            "score": "aae97e5467a23ff6900fb7f2b3faf3fd9a0948ef26f400a189859db919638217"
+          },
+          {
+            "license": 5,
+            "score": "5683e11381f4c2e5e0c9e92d54af402fc31398a180facbfff0e89ea20610fd32"
+          },
+          {
+            "license": 6,
+            "score": "429697b1c9a62dc033fa855708966da2cefc77585bbe4730a8a6e40c39e25015"
+          },
+          {
+            "license": 7,
+            "score": "a847a1ac3817a48328eb30c60fb3f4482f4bf8f4ce61b7a2e5e29af21967fa2e"
+          },
+          {
+            "license": 8,
+            "score": "3b341ae10eceea1d4ca20415f2184200a73359281df90d28cd247e788be80596"
+          },
+          {
+            "license": 9,
+            "score": "74dc395df18504ba64b89f1447486cfdfae14b456911ac7ff23d209acca0c61b"
+          },
+          {
+            "license": 10,
+            "score": "e108be8cdd9d1d024b1b68c3b1737275a0c4f3c391c45dc1ab543012b3acfc67"
+          },
+          {
+            "license": 11,
+            "score": "07ff1350598dc04066e716a48dc7d15908a6aba07ce78af91493b46250259e92"
+          },
+          {
+            "license": 12,
+            "score": "2796c4a06a9bdfbde201fd1a29fdab2faf4bde57c403ac8b505b16c8d448b209"
+          }
+        ]
+      },
+      {
+        "address": "2001:db8:aaaa::1",
+        "bucket": "0620010db8000000000000000000000000",
+        "chosen": [
+          9,
+          1,
+          3,
+          7,
+          11
+        ],
+        "key": "337f7811fe5975ea72aa5e0fbc1915eb86aca4f91693387f8d2c5f0fc9cc814f",
+        "period": 2977,
+        "scores": [
+          {
+            "license": 1,
+            "score": "bfef1616a71184434f7b7f1e64a0bcd5de28016a3d831bca51265f9db227d1ca"
+          },
+          {
+            "license": 2,
+            "score": "623a19baf6ec83a84c892eb07734f7b954db43d32e1eb4613a2cb4577bb2a6af"
+          },
+          {
+            "license": 3,
+            "score": "ac3821a72deb95834ca7c27e290ae4b8a95d6760f40216e1d1915cda711abe1f"
+          },
+          {
+            "license": 4,
+            "score": "4e22fe152c473203190abbed972b5a366c08b1be45610f05ccd8b9452647f3af"
+          },
+          {
+            "license": 5,
+            "score": "43041b8e3bfb3d9f85f0ba1a11af6f7fbc92618d6ef515890a8570af2afccbfc"
+          },
+          {
+            "license": 6,
+            "score": "33ed68494249518097ec054fdd8b178699f7b4e8ef5ac8d1509ec43a145353b5"
+          },
+          {
+            "license": 7,
+            "score": "8b135f9e23b02da1b69a8281c8712fde8f5136773710a0e57075597649fa9429"
+          },
+          {
+            "license": 8,
+            "score": "50e4feb9a44224df4d10d712ffe0925a5e0f44f86be3ace71e8185d1ee64a1e7"
+          },
+          {
+            "license": 9,
+            "score": "e1956b487e02d26761f89d0b43c8bd7e955b785807bb15be166f732ea6ed70da"
+          },
+          {
+            "license": 10,
+            "score": "07382401c6da6ad075095e6c2c36b2766af74c615e4c81ca6294bb6323ab4d03"
+          },
+          {
+            "license": 11,
+            "score": "77bb71ac6d9c3d38748f05e5c9aabf5259da9fbd7c45c18690a7098e75ef906c"
+          },
+          {
+            "license": 12,
+            "score": "4be7ff0d5e4939ca6680d0fa1c820e024edad172dc44aa8a57bf65aa5c3465fc"
+          }
+        ]
+      }
+    ],
+    "departure": {
+      "address": "198.51.100.7",
+      "chosen": [
+        5,
+        2,
+        7,
+        1,
+        10
+      ],
+      "departed": 9,
+      "period": 2976
+    },
+    "licenses": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "tickets": 5
+  },
+  "domains": {
+    "record": "Salarium node record v1",
+    "seal": "Salarium relay tickets seal v1",
+    "selection": "Salarium relay ticket selection v2"
+  },
+  "endpoints": [
+    {
+      "host": "relay.example.net",
+      "public": true,
+      "url": "wss://relay.example.net:443/"
+    },
+    {
+      "host": "relay.example.net",
+      "public": true,
+      "url": "wss://relay.example.net"
+    },
+    {
+      "host": "relay.example.net.",
+      "public": true,
+      "url": "wss://relay.example.net.:0443/x?y#z"
+    },
+    {
+      "host": "relay.example.net",
+      "public": true,
+      "url": "wss://relay.example.net:/"
+    },
+    {
+      "host": "relay.example.net",
+      "public": true,
+      "url": "wss://relay.example.net:65535/"
+    },
+    {
+      "host": "[2001:db8::1]",
+      "public": false,
+      "url": "wss://[2001:db8::1]:30335/"
+    },
+    {
+      "host": "203.0.113.7",
+      "public": false,
+      "url": "wss://203.0.113.7:30335/"
+    },
+    {
+      "host": "203.0.113.7.",
+      "public": false,
+      "url": "wss://203.0.113.7./"
+    },
+    {
+      "host": "203.0.113.7",
+      "public": false,
+      "url": "wss://203.0.113.7\\@relay.example.net/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://127.1:30335/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://10.1/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://0x7f.0.0.1/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://2130706433/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://010.0.0.1/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://relay.example.0x1f/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://relay.example.123/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://relay.%65xample.net/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://relay.ｅxample.net/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://user@relay.example.net/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://relay.example.net:65536/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://relay.example.net:44x/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://[2001:db8::1]x/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://[2001:db8::1]443/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://relay.example.net:+443/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss://[relay.example.net]/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "wss:///relay.example.net/"
+    },
+    {
+      "host": null,
+      "public": false,
+      "url": "ws://relay.example.net/"
+    }
+  ],
+  "generator": "salarium/scripts/gen-vectors.sh relay-tickets-v2",
+  "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+  "life_ms": 2592000000,
+  "max_ticket_bytes": 1198,
+  "period_ms": 604800000,
+  "prefix": "SALARIUM-RELAY:",
+  "public_hosts": [
+    {
+      "host": "0.0.0.0",
+      "public": false
+    },
+    {
+      "host": "0.1.2.3",
+      "public": false
+    },
+    {
+      "host": "127.0.0.1",
+      "public": false
+    },
+    {
+      "host": "127.255.255.254",
+      "public": false
+    },
+    {
+      "host": "10.0.0.1",
+      "public": false
+    },
+    {
+      "host": "172.16.0.1",
+      "public": false
+    },
+    {
+      "host": "172.31.255.255",
+      "public": false
+    },
+    {
+      "host": "192.168.1.5",
+      "public": false
+    },
+    {
+      "host": "169.254.169.254",
+      "public": false
+    },
+    {
+      "host": "100.64.0.1",
+      "public": false
+    },
+    {
+      "host": "100.127.255.255",
+      "public": false
+    },
+    {
+      "host": "192.0.0.1",
+      "public": false
+    },
+    {
+      "host": "192.0.2.1",
+      "public": false
+    },
+    {
+      "host": "198.51.100.7",
+      "public": false
+    },
+    {
+      "host": "203.0.113.7",
+      "public": false
+    },
+    {
+      "host": "198.18.0.1",
+      "public": false
+    },
+    {
+      "host": "198.19.255.255",
+      "public": false
+    },
+    {
+      "host": "224.0.0.1",
+      "public": false
+    },
+    {
+      "host": "239.255.255.255",
+      "public": false
+    },
+    {
+      "host": "240.0.0.1",
+      "public": false
+    },
+    {
+      "host": "255.255.255.255",
+      "public": false
+    },
+    {
+      "host": "100.63.255.255",
+      "public": true
+    },
+    {
+      "host": "100.128.0.0",
+      "public": true
+    },
+    {
+      "host": "172.15.255.255",
+      "public": true
+    },
+    {
+      "host": "172.32.0.1",
+      "public": true
+    },
+    {
+      "host": "198.17.255.255",
+      "public": true
+    },
+    {
+      "host": "198.20.0.0",
+      "public": true
+    },
+    {
+      "host": "223.255.255.255",
+      "public": true
+    },
+    {
+      "host": "8.8.4.4",
+      "public": true
+    },
+    {
+      "host": "8.8.8.8",
+      "public": true
+    },
+    {
+      "host": "::",
+      "public": false
+    },
+    {
+      "host": "::1",
+      "public": false
+    },
+    {
+      "host": "[::1]",
+      "public": false
+    },
+    {
+      "host": "fc00::1",
+      "public": false
+    },
+    {
+      "host": "fd12:3456::1",
+      "public": false
+    },
+    {
+      "host": "fe80::1",
+      "public": false
+    },
+    {
+      "host": "[fe80::1]",
+      "public": false
+    },
+    {
+      "host": "febf:ffff::1",
+      "public": false
+    },
+    {
+      "host": "fec0::1",
+      "public": false
+    },
+    {
+      "host": "ff02::1",
+      "public": false
+    },
+    {
+      "host": "2001:db8::1",
+      "public": false
+    },
+    {
+      "host": "[2001:db8::1]",
+      "public": false
+    },
+    {
+      "host": "100::1",
+      "public": false
+    },
+    {
+      "host": "64:ff9b:1::a00:1",
+      "public": false
+    },
+    {
+      "host": "2001::1",
+      "public": false
+    },
+    {
+      "host": "2001:20::1",
+      "public": false
+    },
+    {
+      "host": "3fff::1",
+      "public": false
+    },
+    {
+      "host": "5f00::1",
+      "public": false
+    },
+    {
+      "host": "4000::1",
+      "public": false
+    },
+    {
+      "host": "2001:200::1",
+      "public": true
+    },
+    {
+      "host": "3fff:1000::1",
+      "public": true
+    },
+    {
+      "host": "fe80::1%eth0.5",
+      "public": false
+    },
+    {
+      "host": "::ffff:8.8.8.8%",
+      "public": false
+    },
+    {
+      "host": "relay.example.net%",
+      "public": false
+    },
+    {
+      "host": "relay%2eexample.net",
+      "public": false
+    },
+    {
+      "host": "::ffff:192.168.1.5",
+      "public": false
+    },
+    {
+      "host": "::ffff:127.0.0.1",
+      "public": false
+    },
+    {
+      "host": "::127.0.0.1",
+      "public": false
+    },
+    {
+      "host": "64:ff9b::a00:1",
+      "public": false
+    },
+    {
+      "host": "2002:c0a8:105::1",
+      "public": false
+    },
+    {
+      "host": "::ffff:808:808",
+      "public": true
+    },
+    {
+      "host": "::ffff:8.8.8.8",
+      "public": true
+    },
+    {
+      "host": "[::FFFF:8.8.8.8]",
+      "public": true
+    },
+    {
+      "host": "64:ff9b::808:808",
+      "public": true
+    },
+    {
+      "host": "2002:808:808::1",
+      "public": true
+    },
+    {
+      "host": "2a00:1450:4001::1",
+      "public": true
+    },
+    {
+      "host": "[2a00:1450:4001::1]",
+      "public": true
+    },
+    {
+      "host": "localhost",
+      "public": false
+    },
+    {
+      "host": "LOCALHOST",
+      "public": false
+    },
+    {
+      "host": "localhost.",
+      "public": false
+    },
+    {
+      "host": "relay.localhost",
+      "public": false
+    },
+    {
+      "host": "nas.local",
+      "public": false
+    },
+    {
+      "host": "local",
+      "public": false
+    },
+    {
+      "host": "intranet",
+      "public": false
+    },
+    {
+      "host": "router.home.arpa",
+      "public": false
+    },
+    {
+      "host": "home.arpa",
+      "public": false
+    },
+    {
+      "host": "relay.internal",
+      "public": false
+    },
+    {
+      "host": "relay.test",
+      "public": false
+    },
+    {
+      "host": "relay.example",
+      "public": false
+    },
+    {
+      "host": "example",
+      "public": false
+    },
+    {
+      "host": "relay.invalid",
+      "public": false
+    },
+    {
+      "host": "relay.example.net",
+      "public": true
+    },
+    {
+      "host": "RELAY.EXAMPLE.NET.",
+      "public": true
+    },
+    {
+      "host": "relay.salarium.io.",
+      "public": true
+    },
+    {
+      "host": "test.example.net",
+      "public": true
+    },
+    {
+      "host": "relay.notlocal",
+      "public": true
+    },
+    {
+      "host": "relay.localhost.example.net",
+      "public": true
+    },
+    {
+      "host": "relay.home.arpa.example.net",
+      "public": true
+    },
+    {
+      "host": "localhost.example.net",
+      "public": true
+    },
+    {
+      "host": "relay-1.example.net",
+      "public": true
+    },
+    {
+      "host": "relay.K",
+      "public": true
+    }
+  ],
+  "refused": [
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "an endpoint, not a ticket",
+      "now": 1800000000000,
+      "reason": "prefix",
+      "text": "wss://relay-9.example.net:30335/#9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "not base32",
+      "now": 1800000000000,
+      "reason": "encoding",
+      "text": "SALARIUM-RELAY:0189!"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "longer than a ticket may be (1199 bytes)",
+      "now": 1800000000000,
+      "reason": "encoding",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCQAAAAAAAAAABB2OLTRIQAXMLPWNNUME3P334TIFKXMT4SHJ3FEME7EESQPXL6TYQIAAAAAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAIAAAADEAAAAAO5ZXGORPF5ZGK3DBPEWTALTFPBQW24DMMUXG4ZLUHIZTAMZTGUXXE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSAEFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAVSAAAAAHO43THIXS64TFNRQXSLJRFZSXQYLNOBWGKLTOMV2DUMZQGMZTKL3SOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZACCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLZAAAAADXONZTULZPOJSWYYLZFUZC4ZLYMFWXA3DFFZXGK5B2GMYDGMZVF5ZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4QBBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGMQAAAAB3XG4Z2F4XXEZLMMF4S2MZOMV4GC3LQNRSS43TFOQ5DGMBTGM2S64TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOIAQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DMAMESRRIYBAAAB2AAAAAIAAAKOJQAQAAAAAAAAAAACAAAAAAAAAAAAGAAAAAAAAAAAMPBIEINAIJ2DYODPO4KFVKL55VQ4TOHRQTFITWFFZPRTUSDT5FOXQ7WI3BB7NQSVMJJ2X7Q2HISVG45BKGYTWRCBPR6SDEAT3BLN4AI"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "a ticket of version 1, the layout before node records",
+      "now": 1800000000000,
+      "reason": "version",
+      "text": "SALARIUM-RELAY:AFNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEIPN7RIJRNNP7VNKZY5DIGGB2L2NF42K53OAJFOHPOYHUKRANLXXJ2SG5DPR4WOLAWXP5FDD7WPN3OHV6E6AIEEEQSRJHASG7P62ZQA"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "a ticket of version 3",
+      "now": 1800000000000,
+      "reason": "version",
+      "text": "SALARIUM-RELAY:ANNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEIPN7RIJRNNP7VNKZY5DIGGB2L2NF42K53OAJFOHPOYHUKRANLXXJ2SG5DPR4WOLAWXP5FDD7WPN3OHV6E6AIEEEQSRJHASG7P62ZQA"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "another network's",
+      "now": 1800000000000,
+      "reason": "network",
+      "text": "SALARIUM-RELAY:AIIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABN74WHA55EIHOD6BISCJLT37H3M72CPYY6ENOZMTUTREAT5AKWE4MUON4I3VKLD33LPWUMPFM2XCIT6SQ3TR6LBNZPSGTQOVU3XHUAY"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "a network whose genesis id differs in its last byte",
+      "now": 1800000000000,
+      "reason": "network",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFWCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEIPN7RIJRNNP7VNKZY5DIGGB2L2NF42K53OAJFOHPOYHUKRANLXXJ2SG5DPR4WOLAWXP5FDD7WPN3OHV6E6AIEEEQSRJHASG7P62ZQA"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "a byte left over",
+      "now": 1800000000000,
+      "reason": "record",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEIPN7RIJRNNP7VNKZY5DIGGB2L2NF42K53OAJFOHPOYHUKRANLXXJ2SG5DPR4WOLAWXP5FDD7WPN3OHV6E6AIEEEQSRJHASG7P62ZQAAA"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "a record cut short",
+      "now": 1800000000000,
+      "reason": "record",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEIPN7RIJRNNP7VNKZY5DIGGB2L2NF42K53OAJFOHPOYHUKRANLXXJ2SG5DPR4WOLAWXP5FDD7WPN3OHV6E6AIEEEQSRJHASG7P62ZQ"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "five endpoints",
+      "now": 1800000000000,
+      "reason": "bounds",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQKAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQAIAAAAAHO43THIXS64TFNRQXSLJZFZSXQYLNOBWGKLTOMV2DUMZQGMZTMLYAEAAAAADXONZTULZPOJSWYYLZFU4S4ZLYMFWXA3DFFZXGK5B2GMYDGMZXF4ACAAAAAB3XG4Z2F4XXEZLMMF4S2OJOMV4GC3LQNRSS43TFOQ5DGMBTGM4C6ABAAAAAA53TOM5C6L3SMVWGC6JNHEXGK6DBNVYGYZJONZSXIORTGAZTGOJPAAAFAXAYUMAQAAAJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGFS3TTJZVUXSBT2F3SHRBZ5LAUOT7XC75TQ2WY3MFVEBKG6MG6XWRZ3CTZ6E5DIEHSBOQUJ2CZN3WXBREFOHM65UPLO4WCXXVABIGBA"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "an endpoint of 201 bytes",
+      "now": 1800000000000,
+      "reason": "bounds",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAADEQAAAAO5ZXGORPF5UGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINAAZZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHAAKBOBRIYBAAAASAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFBV6XSX6KMIJHQE5CVFCLLDKPVGB7BZMU3D5MJMPU7XJ2BCYEBR4APBHF3DMFJFOGUS74F6K6C6M3SYYGTTU2MS6HXJNYCAGZUJAUDQ"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "a peer of 65 bytes",
+      "now": 1800000000000,
+      "reason": "bounds",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQQIAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJPXLUSSIQJ45SZES73AR4XQNTMT2EA3CHPEBAE3WHX4MLE24ZBXSKPHSKOTTT36OXFDGY2VK3B2RRDK3RZPBXTYLE7MKXEFOAS44QQ"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "an endpoint changed after signing",
+      "now": 1800000000000,
+      "reason": "signature",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQQAAAAO5ZXGORPF5ZGK3DBPEWTMNROMV4GC3LQNRSS43TFOQ5DGMBTGM2S6AM4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TQAFAXAYUMAQAAAJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARB5X6FBGFVV76VVLHDUNAYYHJPJUXTJLXNYBEVY553A6RKEBVO65HKI3UN6HSZZMC257UUMP6Z5XNY6XYTYBAQQSCKFE4CI3573LGAA"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "a pin changed after signing",
+      "now": 1800000000000,
+      "reason": "signature",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQD3XO53XO53XO53XO53XO53XO53XO53XO53XO53XO53XO53XO53XOABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEIPN7RIJRNNP7VNKZY5DIGGB2L2NF42K53OAJFOHPOYHUKRANLXXJ2SG5DPR4WOLAWXP5FDD7WPN3OHV6E6AIEEEQSRJHASG7P62ZQA"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "another network's record named as this one's",
+      "now": 1800000000000,
+      "reason": "signature",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABN74WHA55EIHOD6BISCJLT37H3M72CPYY6ENOZMTUTREAT5AKWE4MUON4I3VKLD33LPWUMPFM2XCIT6SQ3TR6LBNZPSGTQOVU3XHUAY"
+    },
+    {
+      "genesis": null,
+      "name": "another network's record named as this one's, read by one that knows no genesis",
+      "now": 1800000000000,
+      "reason": "signature",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABN74WHA55EIHOD6BISCJLT37H3M72CPYY6ENOZMTUTREAT5AKWE4MUON4I3VKLD33LPWUMPFM2XCIT6SQ3TR6LBNZPSGTQOVU3XHUAY"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "dated more than 10 minutes ahead",
+      "now": 1800000000000,
+      "reason": "future",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4YF3WKGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABUVJQ6AWAOHXNFBFN77JOJV6N2WVGGWWF7HXGQMBFN6EQO4UM6SXIBV7EFCWZTRGWI73OLO3OGCQYPXR36T6GD7MB2D4DPPNLIMG5AO"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "past its life",
+      "now": 1802592000001,
+      "reason": "expired",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEIPN7RIJRNNP7VNKZY5DIGGB2L2NF42K53OAJFOHPOYHUKRANLXXJ2SG5DPR4WOLAWXP5FDD7WPN3OHV6E6AIEEEQSRJHASG7P62ZQA"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "no endpoint",
+      "now": 1800000000000,
+      "reason": "unreachable",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQAAAAAAAFAXAYUMAQAAAJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP3AUXBUYAEDCPEXQ7N6N23TQPV4ZNEY4WYLUWNNG2QSGSUWSQGF2L6JZNV7KUVGH3RRYOGSP23KCX3RPI2XJ2AZUJ3UWL7V6X3E4WAI"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "no relay bit",
+      "now": 1800000000000,
+      "reason": "unreachable",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGF5D5BBQSZDOQQ5PHMWABKHSIXBCDA5ALWEAO2G4RNRWUNPH5ZD5KWF3CHHXP4T6J65WSFCA3IPHUWPTUF5AEQOUJHUIKKFOJJHLMQE"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "ſ for the prefix's S",
+      "now": 1800000000000,
+      "reason": "prefix",
+      "text": "ſALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEIPN7RIJRNNP7VNKZY5DIGGB2L2NF42K53OAJFOHPOYHUKRANLXXJ2SG5DPR4WOLAWXP5FDD7WPN3OHV6E6AIEEEQSRJHASG7P62ZQA"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "ı for the prefix's I",
+      "now": 1800000000000,
+      "reason": "prefix",
+      "text": "SALARıUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEIPN7RIJRNNP7VNKZY5DIGGB2L2NF42K53OAJFOHPOYHUKRANLXXJ2SG5DPR4WOLAWXP5FDD7WPN3OHV6E6AIEEEQSRJHASG7P62ZQA"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "ſ for an s of the body",
+      "now": 1800000000000,
+      "reason": "encoding",
+      "text": "SALARIUM-RELAY:ajnfuwſ2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuciaaaaaaaaaad6rojbylkqmow3e7n4m2ybpuhmzd7pl65vrhrmo24bovsbv5h3bqkaaaaaascijbeeqscijbeeqscijbeeqscijbeeqscijbeeqscijbeeqscijbeeqscijbeeqcaaaaaqaaaaao5zxgorpf5zgk3dbpewtsltfpbqw24dmmuxg4zluhiztamztguxqdhe4tsojzhe4tsojzhe4tsojzhe4tsojzhe4tsojzhe4tsojzhe4abifygfdaeaaaciaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeipn7rijrnnp7vnkzy5diggb2l2nf42k53oajfohpoyhukranlxxj2sg5dpr4wolawxp5fdd7wpn3ohv6e6aieeeqsrjhasg7p62zqa"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "ı for an i of the body",
+      "now": 1800000000000,
+      "reason": "encoding",
+      "text": "SALARIUM-RELAY:ajnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfucıaaaaaaaaaad6rojbylkqmow3e7n4m2ybpuhmzd7pl65vrhrmo24bovsbv5h3bqkaaaaaascijbeeqscijbeeqscijbeeqscijbeeqscijbeeqscijbeeqscijbeeqscijbeeqcaaaaaqaaaaao5zxgorpf5zgk3dbpewtsltfpbqw24dmmuxg4zluhiztamztguxqdhe4tsojzhe4tsojzhe4tsojzhe4tsojzhe4tsojzhe4tsojzhe4abifygfdaeaaaciaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeipn7rijrnnp7vnkzy5diggb2l2nf42k53oajfohpoyhukranlxxj2sg5dpr4wolawxp5fdd7wpn3ohv6e6aieeeqsrjhasg7p62zqa"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "U+FEFF before it, which Rust does not trim",
+      "now": 1800000000000,
+      "reason": "prefix",
+      "text": "﻿SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEIPN7RIJRNNP7VNKZY5DIGGB2L2NF42K53OAJFOHPOYHUKRANLXXJ2SG5DPR4WOLAWXP5FDD7WPN3OHV6E6AIEEEQSRJHASG7P62ZQA"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "U+FEFF after it",
+      "now": 1800000000000,
+      "reason": "encoding",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCIAAAAAAAAAAD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQKAAAAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQCAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTSLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4ABIFYGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEIPN7RIJRNNP7VNKZY5DIGGB2L2NF42K53OAJFOHPOYHUKRANLXXJ2SG5DPR4WOLAWXP5FDD7WPN3OHV6E6AIEEEQSRJHASG7P62ZQA﻿"
+    }
+  ],
+  "sealed": {
+    "aad": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+    "client_key": "132c442be010fbd57e72603328aa76e71fccc1503aae219327d14d9c9993f472",
+    "client_secret": "4242424242424242424242424242424242424242424242424242424242424242",
+    "one_time_secret": "4343434343434343434343434343434343434343434343434343434343434343",
+    "plaintext": "{\"period\":2976,\"self\":\"SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUBYAAAAAAAAAADVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCYKAAAAAAOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQEAAAAAMAAAAAO5ZXGORPF4ZDAMZOGAXDCMJTFY3TUMZQGMZTKLYBPR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6BYAAAAB3XG4Z2F4XXEZLMMF4S4ZLYMFWXA3DFFZXGK5B2GQ2DGLYAIAUFGGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5RVWX2A7A6KDKEXYNKAUAGGYMQVPV57GO6PG6QJOYYCJGP5SUPZELCZO25LLCX4M5MSGBSSMENIGEDPK5IZXBTFHIWROLUKYYVTMAI\",\"tickets\":[\"SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCAAAAAAAAAAAAJZR5RMNUNEK7CRXJVEWXZ5XUXWT7FJGILCDDOITF7EC26RPWJ4UKAAAAAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEACAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTQLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMAD2DKE5DAEAAACIAIAAAAAABJZGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADLCU3BLHW7QQUA2F7ERZFKB7HAIGV4DQOUB3VQLEVXHSMBTGWVIVVBZBXJCUW4TNVHFYFBLD2PZYWHEIZ2O2PFHGXIB3JQM4EV454YD\"]}",
+    "sealed": "ze_YeDqRtEZkDi4flVmds15ISgBxvSGCs7YNCBLBDHB3LoIpa80mocchO7rjaucn1pVcmaZoxXkccvTcXS8-wkIzv-WItSi7IVw0OE37jm1ZTzRxWe7g6Zdq8w_B43O3rTKtpbU4dDu_m06-0IvRFPtimXAHfMb8Hb4ZKXqEn9DbKB_sY-Zwtfs0honwKw4XQ5CkrIM-aH16xK26wuaE7bS1-O1I4giHOOAXbhAJ-uXVr4spMZ9p55tXfdx_OPYQa8DArZVxaNcoEfTUOQzmI1CkefZqsxS1zFppeIn9zG_EjQA8VWpKEU2OqcJAKl_D579vITpHrzsSRXwB9Lm7yzyULL8PejGvNAcRjpMRLbUK-ACGpf3MNAEyOGJTxSLj_QPLBTPmQU5ca0L8KBSvCmqTtljM6nL0gCTYRlXxf9wWI4cOxR9d7D68MYCYULT--_ieJIET6gpGPVnmRZH98u8e2FHdrwVFxZoIsNHfoe87ldabl8de1aFDqToBfqAFfqXIuaoxiFkngm-CD3Atbt_k5GeXJ0wS8talcvZ0G7eT0ezqJK0ITsBlQ0LOLH4sk972Jg3a8_r9JcoOa05UJJvF0g2Vpi6y8puacIjc-d6DPuC0mKDmmIu5c8q3ftWkZWloWha4JgzmfsOGkGOFitkYJLAU6wL43V4_ibruSznyFGUpCcDZpf4I0Ivco-KYL6tG3B_g_uNpZyj0WTLXmUMQzsEUT7fsb8BPe531iUGIXDMesh9slVixKoLyKWfMlN1zb2rqXxdr11EE5213KrGnCWHt9rwvbS1lWErXGQ7ZBn-Ns2FH__SQdOxl-pT7qIv6mYCpEyQk1jJOqXmWNJR6XSfzjRqeOP40ja1mUGNYxqclSRJKwTAnZnwdPkyUrdqpXWeOBJ5EMcqRIEVbJ1IXpB0qGkYMkMqcgtbOJ2toCqa_Oclcf4IDd6-t8BCx8iLrOyy28iGqONp_zUPn3p58Kq4EYxpoTcVs1FEfmHByB3wnTNi8xqrvLoWbMWPuk6JXrijAl-Sr2JOC6cU_7Cs9wTXihOJdxyWco4gDD6vj4QLl62bL_X84vYYQmH3YD8elcTNxe8r8oOq8VptYTwdpROjyPMXzXGdRD2bUFJh24nRaLNiqKR7eL3iONdswI3QWO8oaZ3lorjpttl84059jAYw2ge6wQkhAMXwQrWhjCQ_r3mkPaL_6bnqZoJr32xYBbfSdfVwtahL57dhf8gtRqxObMVEXZwYFNYFEIrCD_4O86RdNCZgf3YnQVRRMUAP_kKG5DWMgFB9oRxpBMMQLNlvR9LLN7vnL1QGt4XF7-DSVT8SzVc1FE-eWOJRdoVETrjLtXxqYdGcY7WA7xfdwknvdPmuEpwzKA3SVvIg6aAWakAjYrTx2AS6TFKsMtWGIghqwJIxSRsiuVtQFps_vndtQbNUXbhOgErkeRMihR1iBP-GN8mvEfA"
+  },
+  "settle_ms": 600000,
+  "spec": "41-transport §18; 09-relay §13.4",
+  "taken": [
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "NEL and an ideographic space around it",
+      "reads_as": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUBYAAAAAAAAAADVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCYKAAAAAAOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQEAAAAAMAAAAAO5ZXGORPF4ZDAMZOGAXDCMJTFY3TUMZQGMZTKLYBPR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6BYAAAAB3XG4Z2F4XXEZLMMF4S4ZLYMFWXA3DFFZXGK5B2GQ2DGLYAIAUFGGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5RVWX2A7A6KDKEXYNKAUAGGYMQVPV57GO6PG6QJOYYCJGP5SUPZELCZO25LLCX4M5MSGBSSMENIGEDPK5IZXBTFHIWROLUKYYVTMAI",
+      "text": "　SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUBYAAAAAAAAAADVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCYKAAAAAAOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQEAAAAAMAAAAAO5ZXGORPF4ZDAMZOGAXDCMJTFY3TUMZQGMZTKLYBPR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6BYAAAAB3XG4Z2F4XXEZLMMF4S4ZLYMFWXA3DFFZXGK5B2GQ2DGLYAIAUFGGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5RVWX2A7A6KDKEXYNKAUAGGYMQVPV57GO6PG6QJOYYCJGP5SUPZELCZO25LLCX4M5MSGBSSMENIGEDPK5IZXBTFHIWROLUKYYVTMAI　"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "a tab, line ends and no-break spaces around it",
+      "reads_as": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUBYAAAAAAAAAADVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCYKAAAAAAOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQEAAAAAMAAAAAO5ZXGORPF4ZDAMZOGAXDCMJTFY3TUMZQGMZTKLYBPR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6BYAAAAB3XG4Z2F4XXEZLMMF4S4ZLYMFWXA3DFFZXGK5B2GQ2DGLYAIAUFGGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5RVWX2A7A6KDKEXYNKAUAGGYMQVPV57GO6PG6QJOYYCJGP5SUPZELCZO25LLCX4M5MSGBSSMENIGEDPK5IZXBTFHIWROLUKYYVTMAI",
+      "text": "\t\n SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUBYAAAAAAAAAADVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCYKAAAAAAOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQEAAAAAMAAAAAO5ZXGORPF4ZDAMZOGAXDCMJTFY3TUMZQGMZTKLYBPR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6BYAAAAB3XG4Z2F4XXEZLMMF4S4ZLYMFWXA3DFFZXGK5B2GQ2DGLYAIAUFGGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5RVWX2A7A6KDKEXYNKAUAGGYMQVPV57GO6PG6QJOYYCJGP5SUPZELCZO25LLCX4M5MSGBSSMENIGEDPK5IZXBTFHIWROLUKYYVTMAI \r\n"
+    },
+    {
+      "genesis": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "name": "in lower case",
+      "reads_as": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUBYAAAAAAAAAADVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCYKAAAAAAOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQEAAAAAMAAAAAO5ZXGORPF4ZDAMZOGAXDCMJTFY3TUMZQGMZTKLYBPR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6BYAAAAB3XG4Z2F4XXEZLMMF4S4ZLYMFWXA3DFFZXGK5B2GQ2DGLYAIAUFGGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5RVWX2A7A6KDKEXYNKAUAGGYMQVPV57GO6PG6QJOYYCJGP5SUPZELCZO25LLCX4M5MSGBSSMENIGEDPK5IZXBTFHIWROLUKYYVTMAI",
+      "text": "salarium-relay:ajnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfubyaaaaaaaaaadveu3dd4kofecv66vihwezoyx4zkr3wv27l464siipou2iui3jcykaaaaaaobyha4dqobyha4dqobyha4dqobyha4dqobyha4dqobyha4dqobyha4dqobyha4dqeaaaaamaaaaao5zxgorpf4zdamzogaxdcmjtfy3tumzqgmztklybpr6hy7d4pr6hy7d4pr6hy7d4pr6hy7d4pr6hy7d4pr6hy7d4pr6byaaaab3xg4z2f4xxezlmmf4s4zlymfwxa3dffzxgk5b2gq2dglyaiaufggfdaeaaaciaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab5rvwx2a7a6kdkexynkauaggymqvpv57go6pg6qjoyycjgp5supzelczo25llcx4m5msgbssmenigedpk5izxbtfhiwrolukyyvtmai"
+    },
+    {
+      "genesis": null,
+      "name": "by a reader that knows no genesis yet",
+      "reads_as": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUBYAAAAAAAAAADVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCYKAAAAAAOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQEAAAAAMAAAAAO5ZXGORPF4ZDAMZOGAXDCMJTFY3TUMZQGMZTKLYBPR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6BYAAAAB3XG4Z2F4XXEZLMMF4S4ZLYMFWXA3DFFZXGK5B2GQ2DGLYAIAUFGGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5RVWX2A7A6KDKEXYNKAUAGGYMQVPV57GO6PG6QJOYYCJGP5SUPZELCZO25LLCX4M5MSGBSSMENIGEDPK5IZXBTFHIWROLUKYYVTMAI",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUBYAAAAAAAAAADVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCYKAAAAAAOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQEAAAAAMAAAAAO5ZXGORPF4ZDAMZOGAXDCMJTFY3TUMZQGMZTKLYBPR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6BYAAAAB3XG4Z2F4XXEZLMMF4S4ZLYMFWXA3DFFZXGK5B2GQ2DGLYAIAUFGGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5RVWX2A7A6KDKEXYNKAUAGGYMQVPV57GO6PG6QJOYYCJGP5SUPZELCZO25LLCX4M5MSGBSSMENIGEDPK5IZXBTFHIWROLUKYYVTMAI"
+    }
+  ],
+  "ticket_version": 2,
+  "tickets": [
+    {
+      "bytes": "025a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a0700000000000000ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c280000000707070707070707070707070707070707070707070707070707070707070707070707070707070702000000180000007773733a2f2f3230332e302e3131332e373a33303333352f017c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c1c0000007773733a2f2f72656c61792e6578616d706c652e6e65743a3434332f0040285318a3010000090000000000000000000000000000000000000000000000000000000000003d8d6d7d03e0f286a25f0d5028031b0c855f5efccef3cde825d8c09267f6547e48b165daead62bf19d648c1949846a0c41bd5d466e1994e8b45cba2b18acd804",
+      "endpoints": [
+        {
+          "cert_sha256": "7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c",
+          "url": "wss://203.0.113.7:30335/"
+        },
+        {
+          "cert_sha256": null,
+          "url": "wss://relay.example.net:443/"
+        }
+      ],
+      "expires_at": 1802591400000,
+      "issued_at": 1799999400000,
+      "license": 7,
+      "name": "a pinned endpoint and an authority's",
+      "node_key": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+      "record_borsh": "0700000000000000ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c280000000707070707070707070707070707070707070707070707070707070707070707070707070707070702000000180000007773733a2f2f3230332e302e3131332e373a33303333352f017c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c1c0000007773733a2f2f72656c61792e6578616d706c652e6e65743a3434332f0040285318a301000009000000000000000000000000000000000000000000000000000000000000",
+      "secret": "0707070707070707070707070707070707070707070707070707070707070707",
+      "services": 9,
+      "signature": "3d8d6d7d03e0f286a25f0d5028031b0c855f5efccef3cde825d8c09267f6547e48b165daead62bf19d648c1949846a0c41bd5d466e1994e8b45cba2b18acd804",
+      "signing_message": "16644965c0f9a43b116dfadc9f44dfa34a3b19ba770dcc4bfdfa2eae533cb2f9",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUBYAAAAAAAAAADVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCYKAAAAAAOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQEAAAAAMAAAAAO5ZXGORPF4ZDAMZOGAXDCMJTFY3TUMZQGMZTKLYBPR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6BYAAAAB3XG4Z2F4XXEZLMMF4S4ZLYMFWXA3DFFZXGK5B2GQ2DGLYAIAUFGGFDAEAAACIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5RVWX2A7A6KDKEXYNKAUAGGYMQVPV57GO6PG6QJOYYCJGP5SUPZELCZO25LLCX4M5MSGBSSMENIGEDPK5IZXBTFHIWROLUKYYVTMAI"
+    },
+    {
+      "bytes": "025a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a08000000000000001398f62c6d1a457c51ba6a4b5f3dbd2f69fca93216218dc8997e416bd17d93ca280000000808080808080808080808080808080808080808080808080808080808080808080808080808080801000000200000007773733a2f2f72656c61792d382e6578616d706c652e6e65743a33303333352f018c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c00f43513a3010000090040000000014e4c000000000000000000000000000000000000000000000000d62a6c2b3dbf08501a2fc91c9541f9c083578383a81dd60b256e79303335aa8ad4390dd22a5b936d4e5c142b1e9f9c58e44674ed3ca735d01da60ce12bcef303",
+      "endpoints": [
+        {
+          "cert_sha256": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+          "url": "wss://relay-8.example.net:30335/"
+        }
+      ],
+      "expires_at": 1802505600000,
+      "issued_at": 1799913600000,
+      "license": 8,
+      "name": "a day old, with space and a country",
+      "node_key": "1398f62c6d1a457c51ba6a4b5f3dbd2f69fca93216218dc8997e416bd17d93ca",
+      "record_borsh": "08000000000000001398f62c6d1a457c51ba6a4b5f3dbd2f69fca93216218dc8997e416bd17d93ca280000000808080808080808080808080808080808080808080808080808080808080808080808080808080801000000200000007773733a2f2f72656c61792d382e6578616d706c652e6e65743a33303333352f018c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c00f43513a3010000090040000000014e4c000000000000000000000000000000000000000000000000",
+      "secret": "0808080808080808080808080808080808080808080808080808080808080808",
+      "services": 9,
+      "signature": "d62a6c2b3dbf08501a2fc91c9541f9c083578383a81dd60b256e79303335aa8ad4390dd22a5b936d4e5c142b1e9f9c58e44674ed3ca735d01da60ce12bcef303",
+      "signing_message": "a07ecc2c354180b1f3ecc03f49b5147dfe56fb632cebdfed1d61ee6afceebc3a",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCAAAAAAAAAAAAJZR5RMNUNEK7CRXJVEWXZ5XUXWT7FJGILCDDOITF7EC26RPWJ4UKAAAAAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEACAAAAAQAAAAAO5ZXGORPF5ZGK3DBPEWTQLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXQDDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMAD2DKE5DAEAAACIAIAAAAAABJZGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADLCU3BLHW7QQUA2F7ERZFKB7HAIGV4DQOUB3VQLEVXHSMBTGWVIVVBZBXJCUW4TNVHFYFBLD2PZYWHEIZ2O2PFHGXIB3JQM4EV454YD"
+    },
+    {
+      "bytes": "025a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a0a0000000000000043a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c400000000a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a04000000c80000007773733a2f2f72656c61792d302e6578616d706c652e6e65743a33303333352f727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272010a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0ac80000007773733a2f2f72656c61792d312e6578616d706c652e6e65743a33303333352f727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272010b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0bc80000007773733a2f2f72656c61792d322e6578616d706c652e6e65743a33303333352f727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272010c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0cc80000007773733a2f2f72656c61792d332e6578616d706c652e6e65743a33303333352f727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272010d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d80612518a30100001d0000001000014e4c0100000000000000020000000000000003000000000000009ab7ac4c6ca9a2049c0dde775c34643c54fd2e2c9cb57df42a6ad125260e17c8b5b3cd1f6147b300be7fefd664d2934e8fa780f40fdac474f50d7a34cb6ecc0d",
+      "endpoints": [
+        {
+          "cert_sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+          "url": "wss://relay-0.example.net:30335/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+        },
+        {
+          "cert_sha256": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+          "url": "wss://relay-1.example.net:30335/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+        },
+        {
+          "cert_sha256": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+          "url": "wss://relay-2.example.net:30335/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+        },
+        {
+          "cert_sha256": "0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d",
+          "url": "wss://relay-3.example.net:30335/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+        }
+      ],
+      "expires_at": 1802588400000,
+      "issued_at": 1799996400000,
+      "license": 10,
+      "name": "the largest the bounds allow",
+      "node_key": "43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c",
+      "record_borsh": "0a0000000000000043a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c400000000a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a04000000c80000007773733a2f2f72656c61792d302e6578616d706c652e6e65743a33303333352f727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272010a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0ac80000007773733a2f2f72656c61792d312e6578616d706c652e6e65743a33303333352f727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272010b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0bc80000007773733a2f2f72656c61792d322e6578616d706c652e6e65743a33303333352f727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272010c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0cc80000007773733a2f2f72656c61792d332e6578616d706c652e6e65743a33303333352f727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272010d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d80612518a30100001d0000001000014e4c010000000000000002000000000000000300000000000000",
+      "secret": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+      "services": 29,
+      "signature": "9ab7ac4c6ca9a2049c0dde775c34643c54fd2e2c9cb57df42a6ad125260e17c8b5b3cd1f6147b300be7fefd664d2934e8fa780f40fdac474f50d7a34cb6ecc0d",
+      "signing_message": "a69113533aa25c8611e42f9a0444b336b4041cf8900521c56780a9d66263caab",
+      "text": "SALARIUM-RELAY:AJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUCQAAAAAAAAAABB2OLTRIQAXMLPWNNUME3P334TIFKXMT4SHJ3FEME7EESQPXL6TYQAAAAAAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBICAAAAAZAAAAADXONZTULZPOJSWYYLZFUYC4ZLYMFWXA3DFFZXGK5B2GMYDGMZVF5ZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4QBBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFMQAAAAB3XG4Z2F4XXEZLMMF4S2MJOMV4GC3LQNRSS43TFOQ5DGMBTGM2S64TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOIAQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWC6IAAAAA53TOM5C6L3SMVWGC6JNGIXGK6DBNVYGYZJONZSXIORTGAZTGNJPOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHEAIMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBTEAAAAAO5ZXGORPF5ZGK3DBPEWTGLTFPBQW24DMMUXG4ZLUHIZTAMZTGUXXE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSAEGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ3ADBEUMKGAIAAAOQAAAACAAACTSMAEAAAAAAAAAAAAQAAAAAAAAAAABQAAAAAAAAAAE2W6WEY3FJUICJYDO6O5ODIZB4KT6S4LE4WV67IKTK2ESSMDQXZC23HTI7MFD3GAF6P7X5MZGSSNHI7J4A6QH5VRDU6UGXUNGLN3GA2"
+    }
+  ]
+}

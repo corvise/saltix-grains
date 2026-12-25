@@ -1,5 +1,6 @@
 import { ed25519 } from "@noble/curves/ed25519";
 import { Reader, Writer, derive, fromHex, toHex } from "./bytes.js";
+import { startOk } from "./handle.js";
 import { type InvoiceKeyCert, readCert, signerOf, writeCert } from "./invoice.js";
 import { type DeviceKey, verifyByDeviceKey } from "./keys.js";
 
@@ -35,7 +36,6 @@ const textOk = (text: string, min: number, max: number) => {
   const n = [...text].length;
   return n >= min && n <= max && !/\p{Cc}/u.test(text);
 };
-const startOk = (start: string) => /^[A-Za-z0-9_-]{1,64}$/.test(start);
 
 export function encodeNotification(n: GrainNotification): Uint8Array {
   if (!textOk(n.title, 1, NOTIFICATION_LIMITS.title)) throw new TypeError("title: 1 to 64 characters, no control characters");

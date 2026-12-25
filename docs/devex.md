@@ -144,6 +144,9 @@ already use the network's relays (`RelayGateways`, pinned by their certificates;
   `relay_list` when the relays it knew could not answer (since 2026-11-04 it finds relays by tickets and never asks
   `relay_list`) and passes over a node with no faucet; `grain faucet [--wait]`.
   Checked live: `grain show` and `grain faucet --wait` for a throwaway key on the test network.
+  Since 2026-12-25 `--network` is gone and `RelayGateways` finds nothing: the chain's commands find relays by the
+  chain's own client, `--relay` names one for them, and a command of the registry goes to `--node` alone
+  ([agents/sdk.md](agents/sdk.md), the decision of that day).
 
 ### 5. A spec changed under its version is refused
 
@@ -364,7 +367,7 @@ report about the tools. `SALTIX_GRAIN_LOG=off` turns it off; past 1 MiB it moves
 | `profile` | `refused` before anything is signed: `connect_template` (`connect.json` still holds `grain init`'s words), `placeholder_link` |
 | `icon` | `uploaded`, `held`, `none` (the manifest names no icon); `refused` with `file_missing` or the node's reason |
 | `published` | the publish is done: `sealed`, `hosted` or `chat`; `unchanged` when nothing was signed, sent or uploaded |
-| `end` | the exit: `ok` (with `sigint`, `sigterm` or `sighup` for `grain dev` stopped while it served: Ctrl-C, a supervisor, a closed terminal, however it was launched, `npx grain dev` included), `waiting` with `exit_75` (`grain doctor` while it only waits for the network), or `failed` with `usage`, `app_key_<problem>` (`not_app_key`, `unknown_network`, `malformed`, `bad_slug`), `pairing_<problem>`, a server setup code (`chat_unpaired`, `chat_key_exposed`, …), `<step>_<reason>` of a publish that stopped (`upload_busy`, `form_hosted_entry`, `sign_no_salt`, `key_key_file_mode`, …), `icon_<reason>`, `node_refused`, `network_unreachable` (with the first look finding no relay at all: `NoRelayAnswered`), `relay_given_<reason>` (a relay given that cannot be one: exit 78, its reason the reader's, `form`, `repeated` or `endpoint`), `fs_<code>`, `sigint`, `sigterm` or `sighup` (a run cut short: Ctrl-C, a tool's timeout, a closed terminal), `exit_<n>` or `error`; only `kill -9` leaves a run with no `end` |
+| `end` | the exit: `ok` (with `sigint`, `sigterm` or `sighup` for `grain dev` stopped while it served: Ctrl-C, a supervisor, a closed terminal, however it was launched, `npx grain dev` included), `waiting` with `exit_75` (`grain doctor` while it only waits for the network), or `failed` with `usage`, `app_key_<problem>` (`not_app_key`, `unknown_network`, `malformed`, `bad_slug`), `pairing_<problem>`, a server setup code (`chat_unpaired`, `chat_key_exposed`, …), `<step>_<reason>` of a publish that stopped (`upload_busy`, `form_hosted_entry`, `sign_no_salt`, `key_key_file_mode`, …), `icon_<reason>`, `node_refused`, `network_unreachable` (with the first look finding no relay at all: `NoRelayAnswered`), `relay_given_<reason>` (a relay given that cannot be one: exit 78, its reason the reader's, `form`, `repeated` or `endpoint` — and, of an access code on the chain, the chain's client's (`encoding`, `signature`, `network`, …), `pinned` or `private`), `fs_<code>`, `sigint`, `sigterm` or `sighup` (a run cut short: Ctrl-C, a tool's timeout, a closed terminal), `exit_<n>` or `error`; only `kill -9` leaves a run with no `end` |
 
 ## For the owner: what needs the protocol or Saltix
 

@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ed25519 } from "@noble/curves/ed25519";
 import {
-  CONFIRM_DELIVERED_MS, ConnectError, ConnectSession, KEEP_MS, KEPT_SLOT_KEY, QR_LIFE_MAX_MS, QR_LIFE_MIN_MS, QR_LIFE_MS, RefusalReason, SEEN_WAIT_MS,
+  CONFIRM_DELIVERED_MS, ConnectError, ConnectSession, KEEP_MS, KEPT_SLOT_KEY, QR_LIFE_MAX_MS, QR_LIFE_MIN_MS, QR_LIFE_MS, RETIRED_MAX, RefusalReason, SEEN_WAIT_MS,
   SERVER_QR_LIFE_MAX_MS, SLOT_LIFE_MS, b64url, checkAnswer, checkConfirm, decodeAnswer, decodeConfirm, encodeGrant, encodeReply, encodeSeen, fromB64url,
   loginMessage, offerText, openLinkPayload, parseOffer, qrLifeOf, refusalReasonOf, sealLinkPayload,
 } from "../dist/index.js";
@@ -207,9 +207,11 @@ test("an unseen offer is replaced after two minutes, only while the page is in f
   h.visible.value = true;
   await h.clock.advance(KEEP_MS + 10);
   assert.notEqual(offerOf(h).sid, first);
-  assert.equal(h.links[0].closed, true);
+  assert.equal(h.links[0].closed, false, "the code it replaced goes on listening");
   assert.ok(named(h, "connect_offer_expired"));
   h.session.stop();
+  assert.equal(h.links[0].closed, true, "until the page stops");
+  assert.equal(h.clock.timers.size, 0);
 });
 
 test("a code of the page's own life is replaced at it, never once the wallet read it, and waits while the page is hidden", async () => {
@@ -223,7 +225,7 @@ test("a code of the page's own life is replaced at it, never once the wallet rea
   const second = offerOf(h).sid;
   assert.notEqual(second, first, "a new slot and new keys at its minute, with nothing asked");
   assert.equal(h.keyCount, 2);
-  assert.equal(h.links[0].closed, true, "the old slot goes with its connection");
+  assert.equal(h.links[0].closed, false, "the old slot listens on: the wallet may have read its code as it changed");
   assert.equal(last(h).expiresAt, h.clock.now + 60_000);
   // Hidden, the code waits past its life (it may be on its way to Saltix on this phone)...
   h.visible.value = false;
@@ -270,6 +272,163 @@ test("a code of the page's own life is replaced at it, never once the wallet rea
   assert.deepEqual(held.links[1].sent[0], { type: "link_open", sid: heldSid }, "the same slot");
   assert.deepEqual(held.reconnecting, [true, false]);
   held.session.stop();
+  h.session.stop();
+  assert.equal(h.clock.timers.size, 0);
+});
+
+const sealedFor = (o, bytes) => sealLinkPayload(o.offer.boxKey, o.offer.sid, o.offer.page, bytes);
+
+// The owner's sign-in of 2026-12-24: the code changed every minute under a person signing on a Keystone — the wallet's
+// notice had not reached the page —, the page closed and forgot the code he had read, the relay kept its slot parked
+// and answered the wallet "delivered", and the wallet waited for a page that would never answer.
+test("a code replaced unseen listens on: the wallet's notice on it brings the page back to it, and its grant connects", async () => {
+  const h = harness({ qrLifeMs: 60_000 });
+  await started(h);
+  const first = offerOf(h);
+  await h.clock.advance(60_000);
+  const second = offerOf(h);
+  assert.notEqual(second.sid, first.sid);
+  assert.equal(h.links[0].closed, false, "the replaced code's slot stays connected");
+  // What does not open is anyone's who saw the code: the page stays on the code it shows.
+  h.links[0].deliver(new Uint8Array(80), first.sid);
+  h.links[0].deliver(sealedFor(second, encodeSeen(1n)), first.sid);
+  assert.equal(last(h).kind, "offer");
+  assert.equal(offerOf(h).sid, second.sid);
+  // The wallet read the first code as it changed: its notice comes to that code's slot.
+  h.links[0].deliver(sealedFor(first, encodeSeen(1n)), first.sid);
+  await h.clock.advance(0);
+  assert.equal(last(h).kind, "seen");
+  assert.equal(offerOf(h).sid, first.sid, "the page's code is the one the wallet holds");
+  assert.equal(h.links[1].closed, true, "the code shown in its place goes");
+  const seen = h.events.findLast((e) => e.event === "connect_seen").meta;
+  assert.deepEqual({ replaced: seen.replaced, behind: seen.behind }, { replaced: true, behind: 1 });
+  // No code changes under the person signing…
+  await h.clock.advance(SEEN_WAIT_MS - 1);
+  assert.equal(offerOf(h).sid, first.sid);
+  assert.equal(h.keyCount, 2);
+  // …and the grant is taken on the slot the wallet delivers to.
+  h.links[0].deliver(sealedFor(first, encodeGrant(grantFor(first.offer, h.clock.now))), first.sid);
+  await h.clock.advance(0);
+  assert.equal(last(h).kind, "connected");
+  assert.deepEqual(h.verified[0].sid, first.offer.sid);
+  assert.equal(h.links[0].closed, true);
+  assert.equal(h.clock.timers.size, 0);
+});
+
+test("a grant alone on a code replaced twice is taken: the notice lost, the person signing while the code changed", async () => {
+  const h = harness({ qrLifeMs: 60_000 });
+  await started(h);
+  const first = offerOf(h);
+  await h.clock.advance(2 * 60_000 + 30_000);
+  assert.equal(h.keyCount, 3, "two codes later");
+  h.links[0].deliver(sealedFor(first, encodeGrant(grantFor(first.offer, h.clock.now))), first.sid);
+  await h.clock.advance(0);
+  assert.deepEqual(kinds(h).slice(-3), ["seen", "checking", "connected"]);
+  assert.deepEqual(h.verified[0].sid, first.offer.sid);
+  assert.equal(h.events.findLast((e) => e.event === "connect_seen").meta.behind, 2);
+  assert.deepEqual(h.links.map((l) => l.closed), [true, true, true], "the codes shown after it are gone, and its own slot once it connected");
+  assert.equal(h.keyCount, 3, "no fresh code");
+  assert.equal(h.clock.timers.size, 0);
+});
+
+test("a replaced code listens three minutes, while its connection holds, and never once the page follows a wallet", async () => {
+  const h = harness({ qrLifeMs: 60_000 });
+  await started(h);
+  const first = offerOf(h);
+  await h.clock.advance(60_000);
+  const second = offerOf(h);
+  await h.clock.advance(SEEN_WAIT_MS - 1);
+  assert.equal(h.links[0].closed, false, "within its three minutes");
+  await h.clock.advance(1);
+  assert.equal(h.links[0].closed, true, "its three minutes over");
+  const shown = offerOf(h);
+  h.links[0].deliver(sealedFor(first, encodeSeen(1n)), first.sid);
+  await h.clock.advance(0);
+  assert.equal(offerOf(h).sid, shown.sid, "a code that stopped listening brings nothing back");
+  assert.equal(last(h).kind, "offer");
+  // A replaced code whose connection dropped is over: it is not opened again.
+  const dials = h.dials.length;
+  h.links[1].drop();
+  await h.clock.advance(0);
+  h.links[1].deliver(sealedFor(second, encodeSeen(1n)), second.sid);
+  await h.clock.advance(0);
+  assert.equal(offerOf(h).sid, shown.sid);
+  assert.equal(h.dials.length, dials, "nothing dialed for it");
+  // The page follows the wallet that read the code it shows: a replaced code's wallet comes too late.
+  const third = { offer: parseOffer(h.phases.findLast((x) => x.kind === "offer" && b64url(parseOffer(x.text).sid) !== shown.sid && b64url(parseOffer(x.text).sid) !== second.sid && b64url(parseOffer(x.text).sid) !== first.sid).text) };
+  const thirdLink = h.links[2];
+  assert.equal(thirdLink.closed, false, "the code before the shown one still listens");
+  h.links[h.links.length - 1].deliver(sealedFor(shown, encodeSeen(1n)), shown.sid);
+  await h.clock.advance(0);
+  assert.equal(last(h).kind, "seen");
+  assert.equal(thirdLink.closed, true, "one wallet at a time: a code read ends the replaced ones");
+  thirdLink.deliver(sealedFor(third, encodeSeen(1n)), b64url(third.offer.sid));
+  await h.clock.advance(0);
+  assert.equal(offerOf(h).sid, shown.sid, "the first wallet's code stays");
+  h.session.stop();
+  assert.ok(h.links.every((l) => l.closed), "stop closes every one of them");
+  assert.equal(h.clock.timers.size, 0);
+});
+
+test("a replaced code's three minutes are its own: it ends at them, not when a fourth code pushes it out", async () => {
+  // A code of two minutes: one more is replaced behind it before its three minutes end, never three.
+  const h = harness();
+  await started(h);
+  await h.clock.advance(QR_LIFE_MS);
+  assert.equal(h.keyCount, 2);
+  await h.clock.advance(SEEN_WAIT_MS - 1);
+  assert.equal(h.keyCount, 3);
+  assert.equal(h.links[0].closed, false);
+  await h.clock.advance(1);
+  assert.equal(h.links[0].closed, true, "three minutes after it left the screen");
+  assert.equal(h.links[1].closed, false, "the one replaced after it has its own");
+  h.session.stop();
+  assert.equal(h.clock.timers.size, 0);
+});
+
+test("no more than three replaced codes listen at once, and the one a wallet read ends the others", async () => {
+  const h = harness({ qrLifeMs: QR_LIFE_MIN_MS });
+  await started(h);
+  const codes = [offerOf(h)];
+  for (let n = 1; n <= RETIRED_MAX; n++) {
+    await h.clock.advance(QR_LIFE_MIN_MS);
+    codes.push(offerOf(h));
+    assert.deepEqual(h.links.slice(0, n).map((l) => l.closed), Array(n).fill(false), `${n} replaced, all listening`);
+  }
+  await h.clock.advance(QR_LIFE_MIN_MS);
+  assert.deepEqual(h.links.map((l) => l.closed), [true, false, false, false, false], "the oldest goes for the fourth");
+  // The newest replaced code left the screen one code ago, however many listen behind it.
+  h.links[3].deliver(sealedFor(codes[3], encodeSeen(1n)), codes[3].sid);
+  await h.clock.advance(0);
+  assert.equal(offerOf(h).sid, codes[3].sid);
+  assert.equal(h.events.findLast((e) => e.event === "connect_seen").meta.behind, 1);
+  assert.deepEqual(h.links.map((l) => l.closed), [true, true, true, false, true], "the page follows one wallet: every other code is over");
+  h.session.stop();
+  assert.equal(h.clock.timers.size, 0);
+});
+
+test("while a login is checked, a replaced code's wallet changes nothing: the page follows the first", async () => {
+  const pending = [];
+  const h = harness({ qrLifeMs: 60_000, verify: () => new Promise((done) => pending.push(done)) });
+  await started(h);
+  const first = offerOf(h);
+  await h.clock.advance(60_000);
+  const second = offerOf(h);
+  // An older wallet sends no notice: its grant alone, on the code the page shows, and the check takes its time.
+  h.links[1].deliver(sealedFor(second, encodeGrant(grantFor(second.offer, h.clock.now))), second.sid);
+  await h.clock.advance(0);
+  assert.equal(last(h).kind, "checking");
+  assert.equal(h.links[0].closed, false, "the replaced code listens until the check says");
+  h.links[0].deliver(sealedFor(first, encodeSeen(1n)), first.sid);
+  await h.clock.advance(0);
+  assert.equal(last(h).kind, "checking", "the check goes on");
+  assert.deepEqual(last(h).offer.sid, second.offer.sid);
+  assert.equal(h.links[1].closed, false);
+  pending.shift()({ address: "first" });
+  await h.clock.advance(0);
+  assert.equal(last(h).kind, "connected");
+  assert.deepEqual(h.verified.length, 1);
+  assert.equal(h.links[0].closed, true, "connected: no code listens");
   h.session.stop();
   assert.equal(h.clock.timers.size, 0);
 });

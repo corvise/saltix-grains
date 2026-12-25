@@ -1,17 +1,39 @@
-// `grain publish`, `grain retire` and `grain show`: the owner's registry calls through the network's wallet interface
-// (Saltix 12-grains §3, 08-node §6: the relays' gateways, or your own node), signed with the owner's key file; and
-// what every signed registry call shares.
+// `grain publish`, `grain retire` and `grain show`: the owner's registry calls through a node's wallet interface
+// (Saltix 12-grains §3, 08-node §6: a node of your own, `--node`), signed with the owner's key file; and what every
+// signed registry call shares.
 import {
   type Manifest, type SignedManifest, type GrainCall, type NodeLike, nodeCall, grainGet, grainQuote, signGrainTx, minimumFee, callAmount, accountId, toHex,
   fromHex, type RegisteredGrain, sameContent, sameManifest,
 } from "@saltix/grain-server";
+import { UsageError } from "./args.js";
 import { publishLink } from "./publish.js";
 import { publicKeyOf } from "./project.js";
 import { notYours } from "./studio.js";
 import { type VersionStatus, windowFor } from "./versions.js";
 
+/** A registry as a command reaches it: `node`, its wallet interface's URL, and `flags`, the words that reach it again
+ *  in a command the tool suggests. */
+export interface Reach {
+  node: string;
+  flags: string;
+}
+
+/**
+ * Where a command of the registry goes: `--node URL`, a node of your own over plain HTTP — the development registry
+ * `grain dev` serves, or a node of that kind. Null where none is named: the release's network is the Salarium chain,
+ * which holds no registry and is reached another way (`reach.ts`). `--node` with `--relay` is refused: one place
+ * answers, and relays are the chain's.
+ */
+export function reachOf(flags: ReadonlyMap<string, string | true>, relays: readonly string[]): Reach | null {
+  const node = flags.get("node");
+  if (node === true) throw new UsageError("--node URL: your node's wallet interface, such as http://127.0.0.1:30334");
+  if (node === undefined) return null;
+  if (relays.length > 0) throw new UsageError("--node, or --relay: a command goes to one of them");
+  return { node, flags: ` --node ${node}` };
+}
+
 export interface Signing {
-  /** Where the network's wallet interface is: your node's URL, or the relays' gateways (`reachOf`). */
+  /** Where the registry's wallet interface is: your node's URL (`reachOf`), or a stand-in's calls (tests). */
   node: NodeLike;
   /** Refuse a node of another network. */
   genesis?: string;
@@ -33,6 +55,10 @@ export interface Sent {
 }
 
 export interface SubmitOptions {
+  /** The account as the node held it **before the call was built** (`accountNow`); read now when absent, which is
+   *  right only for a call built from nothing the registry holds. The call carries this nonce, so one built on what
+   *  the registry held before another call of the account landed is refused by the pool, never taken. */
+  account?: Account;
   /** The nonce to sign with, when it is not the account's next one: a call sent right behind another still in the pool
    *  takes the one after it (the pool takes a transaction up to 64 nonces ahead, and the chain applies them in order). */
   nonce?: number;
@@ -48,7 +74,19 @@ export function salt(units: bigint): string {
 }
 
 interface Status extends VersionStatus { genesis: string; slot: number; network: string }
-interface Account { nonce: number; salt: string }
+export interface Account { nonce: number; salt: string }
+
+/**
+ * The account of `secret` as the node holds it now: its next nonce and its SALT. **Read before the call is built**
+ * from what the registry holds, never after. Another command's call may land between the two reads. Read in this
+ * order, the call then carries a nonce that is used already: the pool refuses it, and it is built again or its
+ * command says so. Read the other way round it would carry what the registry held before under the account's new
+ * nonce, and the pool would take it — a profile sent twice at one revision, an update below the version registered
+ * (2026-12-24: two `grain profile` at once on a busy machine, the second a few seconds between its two reads).
+ */
+export async function accountNow(node: NodeLike, secret: Uint8Array): Promise<Account> {
+  return nodeCall<Account>(node, "account_get", { address: toHex(accountId(fromHex(publicKeyOf(secret), 32))) });
+}
 
 /** The call that registers `signed` with the deposit the node quotes for its slug, or updates it when its owner
  *  registered the slug before: built from what the registry holds now. */
@@ -73,7 +111,8 @@ export async function publishCall(signed: SignedManifest, node: NodeLike, secret
 
 /** Register or update `signed` (`publishCall`), signed with the key file's secret. */
 export async function publish(signed: SignedManifest, secret: Uint8Array, s: Signing): Promise<Sent> {
-  return submit(await publishCall(signed, s.node, secret), secret, s);
+  const account = await accountNow(s.node, secret);
+  return submit(await publishCall(signed, s.node, secret), secret, s, { account });
 }
 
 /** The call that closes the slug for good (the deposit returns 30 days later), once the registry says it may. */
@@ -88,7 +127,8 @@ export async function retireCall(slug: string, node: NodeLike, secret: Uint8Arra
 
 /** Retire `slug` (`retireCall`), signed with the key file's secret. */
 export async function retire(slug: string, secret: Uint8Array, s: Signing): Promise<Sent> {
-  return submit(await retireCall(slug, s.node, secret), secret, s);
+  const account = await accountNow(s.node, secret);
+  return submit(await retireCall(slug, s.node, secret), secret, s, { account });
 }
 
 export async function show(node: NodeLike, slug: string): Promise<RegisteredGrain | null> {
@@ -115,8 +155,7 @@ export async function submit(call: GrainCall, secret: Uint8Array, s: Signing, o:
   if (s.genesis !== undefined && status.genesis !== s.genesis.toLowerCase()) {
     throw new Error(`the node is on genesis ${status.genesis}, not ${s.genesis}`);
   }
-  const id = toHex(accountId(fromHex(publicKeyOf(secret), 32)));
-  const account = await nodeCall<Account>(s.node, "account_get", { address: id });
+  const account = o.account ?? await accountNow(s.node, secret);
   const fee = s.fee ?? minimumFee(call);
   const amount = callAmount(call);
   const needs = amount + fee + (o.reserve ?? 0n);

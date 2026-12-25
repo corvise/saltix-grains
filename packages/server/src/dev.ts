@@ -5,7 +5,8 @@
 //   `from`, keeps kept frames in the addressee's mailbox until a signed ack (and delivers them again on the next
 //   registration), keeps files (`file_new`, then `PUT /_file/<id>` with `X-Offset`, `GET …/status`, `POST …/done`,
 //   `GET /_file/<id>`), an app's numbers (`grain_stats`, the newest of each grain) and what an address is called
-//   (`profile_put`, the latest of each). Plain `ws://` and `http://`: loopback only.
+//   (`profile_put`, the latest of each). Its endpoint is a base, as every relay's (41-transport §18.13): the WebSocket
+//   at `/relay`, its files under it, `/relay/_file/<id>`. Plain `ws://` and `http://`: loopback only.
 // - `createDevRegistry`: what a node's wallet interface says of one grain (`node_status`, `grain_get`, `account_get`,
 //   `relay_tickets`): its owner, server keys, access and team, changed in place, each change a new beacon block; and a node's
 //   named blobs (`blob_put`, `blob_get`, 32-images §7–§8) as the node takes them: an icon the registry names, a bundle in
@@ -96,7 +97,7 @@ export interface DevRelay {
   fileGetHook: ((id: string, from: number) => number | undefined) | null;
   /** Refuse every grain alias registered from now on (`alias_refused`, detail `refused`), as a relay may. */
   refuseAliases: boolean;
-  /** The file routes on the relay's port: true when it answered. */
+  /** The file routes, under the endpoint's path on the relay's port: true when it answered. */
   handle(req: IncomingMessage, res: ServerResponse): boolean;
   /** The endpoint clients dial. */
   endpoint(): RelayEndpoint;
@@ -408,8 +409,8 @@ export function createDevRelay(options: { network?: NetworkName; port?: number; 
   const json = (res: ServerResponse, status: number, body: object) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
 
   function handle(req: IncomingMessage, res: ServerResponse): boolean {
-    const [path, query] = (req.url ?? "").split("?") as [string, string | undefined];
-    const m = /^\/_file\/([A-Za-z0-9_-]{22})(\/status|\/done)?$/.exec(path);
+    const [asked, query] = (req.url ?? "").split("?") as [string, string | undefined];
+    const m = asked.startsWith(`${path}/`) ? /^\/_file\/([A-Za-z0-9_-]{22})(\/status|\/done)?$/.exec(asked.slice(path.length)) : null;
     if (!m) return false;
     const [, id, tail] = m as unknown as [string, string, string | undefined];
     const file = files.get(id);

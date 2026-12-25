@@ -10,7 +10,8 @@
  * and finds it with `appKeyFromEnvironment`; a sealed app's bundle and
  * icon go into the network itself (`named.ts`: the checks, `bundle-upload.ts`: the server key's statement, `blobs.ts`:
  * `putBundle`, `putIcon`, `getBlob`). It finds the network's relays when it runs, never from a list it carries (41-transport
- * §18: `RelayFinder`, relay tickets, vectors/relay-tickets-v1.json). `@saltix/grain-server/web` holds the parts that run
+ * §18.5, §18.7: the chain's own client looks, hosted by `reachChain` over a directory of the relays found, `found.ts`; a
+ * relay's ticket a person hands over is read by that client too). `@saltix/grain-server/web` holds the parts that run
  * in a web page too.
  */
 export * from "./bytes.js";
@@ -43,6 +44,7 @@ export * from "./publish-link.js";
 export * from "./proposals.js";
 export * from "./chat.js";
 export * from "./upload.js";
+export * from "./pipe.js";
 export * from "./named.js";
 export * from "./bundle-upload.js";
 export * from "./blobs.js";
@@ -56,10 +58,12 @@ export * from "./key-file.js";
 export * from "./pairing.js";
 export * from "./tickets.js";
 export * from "./entry.js";
-export * from "./discovery.js";
+export * from "./endpoints.js";
 export * from "./network.js";
 export * from "./chain.js";
 export * from "./account-calls.js";
+export * from "./names.js";
+export * from "./zones.js";
 export * from "./apps.js";
 export * from "./documents.js";
 export * from "./chat-server.js";

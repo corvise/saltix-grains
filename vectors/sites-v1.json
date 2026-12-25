@@ -156,7 +156,18 @@
   {
    "text": "shop.vanya.salt",
    "host": "shop.vanya.salt",
-   "why": "zone"
+   "why": "zone",
+   "label": "shop",
+   "name": "vanya",
+   "tail": ""
+  },
+  {
+   "text": "https://My_shop.my-vanya.salt/a?b=c#d",
+   "host": "my-shop.my-vanya.salt",
+   "why": "zone",
+   "label": "my_shop",
+   "name": "my_vanya",
+   "tail": "/a?b=c#d"
   },
   {
    "text": "https://a.b.vanya.salt/x",

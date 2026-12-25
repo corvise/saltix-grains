@@ -46,9 +46,10 @@ npx grain faucet --wait          # the test network: test SALT for owner.key's a
 npx grain publish --key owner.key    # the first time; every next version: npx grain publish
 ```
 
-**The slug is the app's name on the network**: people open the app as `@<slug>`. 1 to 32 of `a-z`, `0-9` and `_`, a
-letter first — **8 characters or more**, which the first `grain publish` buys at once for 10 SALT (a shorter name is
-sold by auction, in Saltix, and `grain publish` says so). No hyphens.
+**The slug is the app's name on the network**: people open the app at its address, `my-shop.salt` for `my_shop`. 1 to
+32 of `a-z`, `0-9` and `_`, a letter first — **8 characters or more**, which the first `grain publish` buys at once for
+10 SALT (a shorter name is sold by auction, in Saltix, and `grain publish` says so). No hyphens: a name's `_` is the `-`
+of its address.
 
 **`npx grain dev` without `--check` is a server**: it serves the simulator until Ctrl-C, for a person to look at in a
 browser, and never returns. A coding agent runs it in the background (and stops it after), or not at all: it checks
@@ -130,10 +131,11 @@ for each version you publish, which waits for them in the app's chat in their Sa
    fields of the command from the app's page (`--app`, `--owner`, `--genesis`; a project paired once keeps them, and in
    the app's own project its slug alone does: the owner is read from the chain), in the background, or
    `npx grain pair --no-wait` and then `npx grain pair` to wait. **An app is paired once it exists**: while its name
-   carries none, `grain pair` says so and makes no key — the person creates the app in Saltix (My apps → New app), or
-   `npx grain publish` does from its project. **Show the person its QR code (the terminal's, or
-   `.grain/pair.html`) and the 6-digit code, and wait**: they scan it with Saltix (the phone's camera, or My apps → Pair
-   a server), check that Saltix shows the same code, keep **Add this server** and confirm. `grain pair`
+   carries none, `grain pair` says so and makes no key — the person creates the app in Saltix (Apps → Create →
+   Mini-app), or `npx grain publish` does from its project. **Show the person its QR code (the terminal's, or
+   `.grain/pair.html`) and the 6-digit code, and wait**: they scan it with Saltix (the phone's camera, or the app's
+   page there: Servers → Scan), check that Saltix shows the same code, keep **Add this server** and confirm.
+   `grain pair`
    watches the app's documents and writes `app.key` and `app.json` once they name the key, renewing the offer while
    nobody scans (no second command); the key is made on this computer and never leaves it. Paired, `grain.json`
    takes the app's own name, description and icon where the project has none — its owner gave them in Saltix —, so
@@ -165,7 +167,7 @@ for each version you publish, which waits for them in the app's chat in their Sa
    One made before keeps working until its owner pairs a server in its place, and the server says so at start. If one
    reaches you anyway, read only its public parts: `salarium-app:1:<hrp>:<genesis>:<slug>:<secret>`, `hrp` the network
    (`dsalt`: Saltix's test network, of the devnet kind; `tsalt`: a testnet; `salt`: the main network), `genesis` the
-   first 8 bytes of its genesis hash in hex, `slug` the app (`salt:grain/<slug>`). The last part, 64 hex characters, is
+   first 8 bytes of its genesis hash in hex, `slug` the app, by its name on the network. The last part, 64 hex characters, is
    the secret: never print, repeat, log or quote it, nor the whole key; `npx grain app-key --file app.key --offline`
    prints the public parts, never `cat` the file. A key pasted into the chat is in the conversation's history now: write
    it to `app.key` with `(umask 077 && cat > app.key)` without repeating it, and once the app runs ask the person to
@@ -267,8 +269,8 @@ Never set up hosting, a CDN, a domain or a certificate for a page, and never ask
 `grain publish` only, and the commands the tools suggest never name it after.
 **An app its owner made in Saltix is published by its owner's confirmation, with no key of the account on the
 computer** ([Publish from a computer, confirm in Saltix](docs/how-it-works.md#publish-from-a-computer-confirm-in-saltix)):
-the owner makes the app in Saltix (My apps → New app), the project is paired with it once (`grain pair`), and `npx
-grain publish` then proposes each version by an offer this computer's paired key signs, one way at a time. **In the
+the owner makes the app in Saltix (Apps → Create → Mini-app), the project is paired with it once (`grain pair`), and
+`npx grain publish` then proposes each version by an offer this computer's paired key signs, one way at a time. **In the
 app's chat in the owner's Saltix** (0.4.19 or later), where that chat reaches this computer — Saltix says hello to a
 computer paired with an app; where the owner's account signs with a PIN or a signing device, they tap **Introduce this phone** in the app's chat once —: the
 command says that the update waits there, and the owner taps **Review and approve**. **As a QR code** where it does not, or where `--code` asks for one — in the terminal, and
@@ -574,11 +576,23 @@ The SDK reads the switch (`grainGet(…).donations`, `grain_get`'s `donations`) 
   `miner`), **earnings**, the **work fund**, **payouts**; in Russian «пул», «оператор пула», «ключ пула», «майнер»,
   «лицензия майнера», «Заработок», «фонд WORK», «выплаты». Never the political and geographic words the protocol
   retired on 2026-10-22 (`CHANGELOG.md` names them): no node, wallet or vector answers to them.
-- **An app** is its slug — its name on the network, which people open as `@<slug>`: 1–32 of `a-z`, `0-9` and `_`, a
-  letter first, no `__` and no `_` at the end, held by the account that owns the app — and its manifest's `name` in
-  each language (English required). Saltix never shows a name alone: the slug and its mark go with it, and a slug that
-  reads like a known one (`0`/`o`, `1`/`l`/`i`, `rn`/`m`, `vv`/`w`) carries a warning
+- **An app** is its slug — its name on the network: 1–32 of `a-z`, `0-9` and `_`, a letter first, no `__` and no `_` at
+  the end, held by the account that owns the app — and its manifest's `name` in each language (English required).
+  Saltix never shows a name alone: the app's address and its mark go with it, and a slug that reads like a known one
+  (`0`/`o`, `1`/`l`/`i`, `rn`/`m`, `vv`/`w`) carries a warning
   ([22-grain-chats §5](docs/protocol/grain-chats.md#5-in-the-wallet)).
+- **An app is written by its address, an account by its name** ([sites §3](docs/protocol/sites.md#3-the-address)). One
+  name is both: `@anna` is who — whoever holds the name, in a chat, for a payment —, `anna.salt` is where — what stands
+  at it, an app or a site. What people read, type and copy of an app is its address, `my-shop.salt` for `my_shop`
+  (`appAddress(slug)`, the page's and the server's alike; a name's `_` is written `-` there), and Saltix opens it from
+  its browser's field, its Apps section and a chat. Where no Saltix may be — a page of the internet, a post, a letter —
+  give the link that carries the address, `https://saltix.io/open#my-shop.salt` (`appLink(slug)`): the app where Saltix
+  is, and where it is not a page that shows the address and says where Saltix is had. Never write an app as `@my_shop`,
+  in a page, a card, a message or a README: it says an account. A `salt:grain/…` link is what one program hands another
+  (`slugLink`, a chat's link, an invitation), never text for a person; the SDK's own words say an app by `appWritten(slug)`
+  and keep `@name` for whose a name is. Rule 13 of every project's `AGENTS.md`. What is typed is read more widely than
+  what is written: where a command takes an app's name (`--slug`, `--app`), `@my_shop` and `my-shop.salt` are read as
+  `my_shop` (`typedName`).
 - **People.** Accounts have a profile name of their own (a first and a last name, Saltix [09-relay §1.5](docs/protocol/basics.md#peoples-names)) and may hold
   usernames, but Saltix gives an app neither: a user is their grain key, a pseudonym of this app alone (`ask.key`,
   `grain.login`); only the team and a private app's members are known as accounts (`ask.member`, `SignIns`), and a page
@@ -601,14 +615,15 @@ The SDK reads the switch (`grainGet(…).donations`, `grain_get`'s `donations`) 
 - **`npm ci --ignore-scripts && npm test`** is what CI runs: no dependency's
   install script runs (esbuild's binary comes from its platform package); the build makes every package and the
   simulator, then each package's tests run. CI's actions are pinned by commit.
-- **No list of relays** (Saltix 41-transport §18, the owner's rule of 2026-11-04): the SDK finds relays when it runs
-  (`RelayFinder`), never from a list in its code or docs, and never calls `relay_list` (which leaves the public gateway
-  once Saltix reads tickets). A ticket a relay hands out is used only once an anchor (a given relay or an entry point,
-  never a cached or found one) other than its hander confirms its license; a relay counts once whatever its names (its
-  key, its host and port); the network's genesis is adopted only where two relays agree, one an anchor; every request
-  to a relay is given up at its deadline; relays are told apart by URL and pin, so no ticket moves a given relay's pin;
-  logs and errors name a relay by fingerprint (`relayName`), never by address. The release's entry points are obfuscated in `packages/server/src/entry.ts`, written
-  by Saltix's `scripts/set-network.py` from the apps' pins and held to them by its `--check`, never by hand;
+- **No list of relays** (Saltix 41-transport §18, the owner's rule of 2026-11-04): relays are found when the SDK runs,
+  never from a list in its code or docs, and it never calls `relay_list`. What finds them is the chain's own client,
+  hosted by `reachChain` over a directory of the relays found (`found.ts`): one relay counts once whatever its names,
+  a found relay is used only on a word that checks, every request to a relay is given up at its deadline — that
+  client's rules, held by its own tests; the SDK has no finder of its own (retired 2026-12-25). Relays a person gives
+  are a pinned line or a relay's ticket (`--relay`, `SALTIX_RELAYS`), read by `reachChain` and refused with the reason
+  where they are none to use. Logs and errors name a relay by fingerprint (`relayName`), never by address, and never
+  tell a ticket back. The release's entry points are obfuscated in `packages/server/src/chain-pins.ts`, written by
+  Saltix's `scripts/set-chain-pins.py` from the apps' pins and held to them by its `--check`, never by hand;
   `no-relay-list.test.mjs` fails on a public address anywhere in the SDK's code, docs, templates, examples or tests
   (they use 192.0.2.x, 198.51.100.x or 203.0.113.x).
 - **The chain's rules are the chain's own code** (2026-12-02): `vendor/salarium-client` is the chain's client, built —

@@ -40,6 +40,7 @@ function reached(relay, servers = [serverKey], slowMs = 0) {
   };
   return {
     relays: relay === null ? [] : [relay.endpoint()],
+    round: () => (relay === null ? [] : [relay.endpoint()]),
     light: {
       status: { chain: { genesis: `0x${chain.genesis}`, prefix: "dsalt" } },
       publishOfferedByText: (text) => {
@@ -159,6 +160,32 @@ test("what was proposed is kept for the next command, of its own app, and forgot
   keepProposed(dir, null);
   assert.ok(!existsSync(join(dir, PROPOSED_FILE)));
   keepProposed(dir, null);
+});
+
+test("a command's console dials in the order its chain's reach gives, not at the relays the reach began with", { timeout: 60_000 }, async () => {
+  const relay = await createDevRelay();
+  relay.apps.set("access", new Set([serverAddress]));
+  const dir = scratch("grain-console-round-");
+  // The relays the reach began with give no answer, and its round names first the relay that does.
+  const silent = { url: "ws://127.0.0.1:1/", cert_sha256: null };
+  let rounds = 0;
+  const played = {
+    ...reached(relay),
+    relays: [silent],
+    round: () => {
+      rounds += 1;
+      return [relay.endpoint(), silent];
+    },
+  };
+  try {
+    const desk = await openConsole(dir, played, key(), noHolds, new DevLog(dir, "publish", "test"));
+    assert.ok(desk !== null, "the console serves through the relay the round named");
+    desk.close();
+    assert.ok(rounds >= 1);
+    assert.ok(relay.records.has(serverAddress), "the key registered there");
+  } finally {
+    await relay.close();
+  }
 });
 
 test("a command's console serves the app for as long as it runs: the owner's hello taken, a version proposed there, the card settled", { timeout: 60_000 }, async () => {
@@ -307,7 +334,7 @@ test("another computer's pairing offer is delivered in the app's chat by a paire
   // Another app's offer, and this computer's own, are not this key's to deliver.
   const foreign = await run(dir, offerLink(offerOf({ slug: "chess" })));
   assert.equal(foreign.status, 1);
-  assert.match(foreign.said, /key is @access's, and the offer is @chess's/);
+  assert.match(foreign.said, /key is access\.salt's, and the offer is chess\.salt's/);
   const own = await run(dir, offerLink(offerOf({ secret: SERVER })));
   assert.equal(own.status, 1);
   assert.match(own.said, /of this computer's own key/);
@@ -315,7 +342,7 @@ test("another computer's pairing offer is delivered in the app's chat by a paire
   // Its owner's Saltix has not reached this computer's key yet: nothing is in the chat, and the link is said.
   const unheard = await run(dir, offerLink(offer));
   assert.equal(unheard.status, 1);
-  assert.match(unheard.said, /did not get it in the app's chat: its owner opens @access's chat in Saltix and taps «Introduce this phone»/);
+  assert.match(unheard.said, /did not get it in the app's chat: its owner opens access\.salt's chat in Saltix and taps «Introduce this phone»/);
   assert.ok(unheard.said.includes(offerLink(offer)));
 
   relay.kick(serverAddress);
@@ -352,7 +379,7 @@ test("another computer's pairing offer is delivered in the app's chat by a paire
     relay.kick(serverAddress);
     const named = await run(dir, offerLink(offer), reached(relay, [serverKey, offer.key]));
     assert.equal(named.status, 0);
-    assert.match(named.said, new RegExp(`@access names the key ${keyFingerprint(offer.key)} already: that computer is paired`));
+    assert.match(named.said, new RegExp(`access\\.salt names the key ${keyFingerprint(offer.key)} already: that computer is paired`));
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(cards().length, 2, "neither was sent");
 
@@ -371,5 +398,5 @@ test("an offer is said to reach its owner three ways, the one with no second scr
   assert.equal(ways.length, 3);
   assert.match(ways[0], /on the phone that runs Saltix: open the link below \(send it as text — a picture of the code cannot be scanned by the phone that shows it\)/);
   assert.match(ways[1], /from another screen: scan the QR code/);
-  assert.match(ways[2], /from a computer already paired with @access: grain pair --deliver 'salt:grain-pair\?o=AAAA' --relay wss:\/\/relay\.example there puts it in the app's chat/);
+  assert.match(ways[2], /from a computer already paired with access\.salt: grain pair --deliver 'salt:grain-pair\?o=AAAA' --relay wss:\/\/relay\.example there puts it in the app's chat/);
 });

@@ -932,8 +932,8 @@ test("who opens the app, said once it is published: anyone, its owner and member
   assert.match(whoOpens(SLUG, { ...phones, members: [{ account: "88".repeat(32), roles: 1 }] }, keyPath, "", "chat", dir), /^It is private: its owner and its 1 member open it in Saltix/);
   // owner.key's app: no phone holds the owner's key, so nobody opens it until a member is named. The project's owner.key
   // signs by itself as the owner, so the command names no key file: the same command whoever owns the app.
-  const said = whoOpens(SLUG, grain({}), keyPath, " --network devnet", "sealed", dir);
-  assert.match(said, /^It is private, and its owner is owner\.key's account, which no phone holds: nobody opens it in Saltix yet\. To open it in your own Saltix: grain access --slug space-game --private --member <your Saltix address>:user --network devnet \(/);
+  const said = whoOpens(SLUG, grain({}), keyPath, " --node http://127.0.0.1:30334", "sealed", dir);
+  assert.match(said, /^It is private, and its owner is owner\.key's account, which no phone holds: nobody opens it in Saltix yet\. To open it in your own Saltix: grain access --slug space-game --private --member <your Saltix address>:user --node http:\/\/127\.0\.0\.1:30334 \(/);
   // A key file elsewhere is not found by itself: the command names it.
   const elsewhere = join(scratch("grain-key-elsewhere-"), "tester.key");
   writeFileSync(elsewhere, readFileSync(keyPath), { mode: 0o600 });

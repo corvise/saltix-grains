@@ -1,7 +1,7 @@
 // The chat server from a developer key (Saltix 24-app-studio): the registry names the key, or the server does not
 // start; once the owner revokes or replaces it, the server stops; a private grain takes its owner's and members'
 // requests only, judged against the registry and the accounts' keys per tip; the numbers it reports are signed hourly.
-import test, { mock } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer as createHttpsServer } from "node:https";
 import { createHash } from "node:crypto";
@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { ed25519 } from "@noble/curves/ed25519";
 import { scratch } from "../../../scripts/scratch.mjs";
 import {
-  RelayFinder, RelayGateways, REFRESH_MS, REFIND_MIN_MS,
+  RelayGateways, endpointOf,
   ChatServer, ChatKeyNotRegistered, ChatSetupError, EXIT_CONFIG, setupCannotWork, AppKey, AppKeyError, card, toHex, fromHex, accountId, decodeChatDocument, grainStatsProblem,
   signedChatSpecProblem, signMemberProof, signChatSpecAsServer, registeredKeyStatus, memoryChatStore, ROLES, STATS_EVERY_MS,
   decodeNotification, notificationProblem, decodeSignedGrainStats, fromBase64Url, MEMBER_PROOF_AHEAD_MS,
@@ -150,62 +150,32 @@ test("a server starts only while the registry names its key, on the key's networ
     const s2 = await start(second, { log: (level, event) => events.push(event) });
     assert.ok(events.includes("chat_not_first_key"));
     s2.close();
-    // No relay known for a network the release has no entry point of, and none given or cached, nor a node.
-    await assert.rejects(ChatServer.start({ appKey: AppKey.of("mainnet", chain.genesis, "access", SERVER), spec: spec(), relayCache: null, log: quiet }),
-      setup("chat_no_relays", /no relay is known for mainnet/));
-    // A relay given that cannot be one (SALTIX_RELAYS): the setup's to fix, said at once, never a restart loop. Its
-    // address is not repeated.
+    // A developer key of another network than the release's, and nothing that names a registry: the SDK finds relays
+    // on its release's network alone, so there is no way to the key's — said at once, whatever relays are given.
+    const elsewhereKey = AppKey.of("mainnet", chain.genesis, "access", SERVER);
+    for (const relays of [undefined, ["wss://192.0.2.1:30335/#" + "ab".repeat(32)]]) {
+      await assert.rejects(ChatServer.start({ appKey: elsewhereKey, spec: spec(), relays, log: quiet }),
+        setup("chat_wrong_network", /^the server key is for mainnet .*a key of a development registry runs with node \(NODE_RPC\)/));
+    }
+    // A registry named, and no way to it: a node, or its relays.
+    await assert.rejects(ChatServer.start({ appKey: appKey(), spec: spec(), chain, log: quiet }),
+      setup("chat_no_relays", /^a registry is reached through node \(its wallet interface\) or endpoints/));
+    // Relays given (SALTIX_RELAYS) are the chain's: a registry's server reads none of them, and says so once — by
+    // their number and what named the registry, never by a relay's text.
     const said = [];
-    await assert.rejects(ChatServer.start({
-      appKey: AppKey.of("mainnet", chain.genesis, "access", SERVER), spec: spec(), relays: ["wss://192.0.2.1:30335/#abc"], relayCache: null,
-      log: (level, event, meta) => said.push({ level, event, meta }),
-    }), setup("chat_relay_refused", /^relays \(SALTIX_RELAYS\): relay 1 given: neither a relay ticket/));
-    assert.deepEqual(said.find((e) => e.event === "chat_relay_refused"), { level: "error", event: "chat_relay_refused", meta: { reason: "form", position: 1 } });
-    assert.ok(!JSON.stringify(said).includes("192.0.2"));
-    // Checked whatever reaches the network: with a node of one's own too, where the relays given go unused.
-    await assert.rejects(start(fakeChain(), { node: "http://127.0.0.1:1", wallet: undefined, relays: ["SALARIUM-RELAY:not base32!"] }),
-      setup("chat_relay_refused", /relay 1 given: relay ticket refused: not base32/));
+    const unread = await start(fakeChain(), { relays: ["wss://192.0.2.1:30335/#abc", "SALARIUM-RELAY:not base32!"], log: (level, event, meta) => said.push({ level, event, meta }) });
+    unread.close();
+    assert.deepEqual(said.filter((e) => e.event === "chat_relays_unread").map(({ level, meta }) => ({ level, given: meta.given, because: meta.because })),
+      [{ level: "warn", given: 2, because: "wallet" }]);
+    assert.ok(!/192\.0\.2|not base32/.test(JSON.stringify(said)));
+    const none = [];
+    (await start(fakeChain(), { relays: [], log: (level, event) => none.push(event) })).close();
+    assert.ok(!none.includes("chat_relays_unread"), "none given, nothing said");
     // Without a developer key, a chain given that the node contradicts.
     await assert.rejects(ChatServer.start({ slug: "access", secret: SERVER, spec: spec(), wallet: fakeChain().wallet, chain: { ...chain, genesis: "6d".repeat(32) }, log: quiet }),
       setup("chat_wrong_network", /chain: the node is on devnet/));
     assert.equal(registeredKeyStatus(second.state.grain, serverKey), null);
   } finally {
-    await relay.close();
-  }
-});
-
-test("a server that finds its relays looks again every hour while it runs, not only when they stop answering", async () => {
-  const fake = fakeChain();
-  const relay = await createDevRelay();
-  // One relay's gateway, which answers the wallet interface from the fake chain.
-  const pin = "a1".repeat(32);
-  const request = async (endpoint, verb, path, headers, body) => {
-    const { method, params } = JSON.parse(Buffer.from(body).toString());
-    const result = method === "relay_tickets" ? null : await fake.wallet.call(method, params);
-    const reply = result === null ? { error: { code: -32601, message: "not served here" } } : { result };
-    return { status: 200, body: Buffer.from(JSON.stringify({ jsonrpc: "2.0", id: 1, ...reply })) };
-  };
-  let now = Date.now();
-  let looks = 0;
-  // Two entry relays that agree on the genesis: the finder settles it, and the server signs under it.
-  const finder = new RelayFinder({
-    network: "devnet", request, now: () => now, probeMs: 500, entry: [`wss://192.0.2.1:30335/#${pin}`, `wss://192.0.2.2:30335/#${pin}`],
-    log: (level, event) => { if (event === "relays_found") looks++; },
-  });
-  mock.timers.enable({ apis: ["setInterval"] });
-  let server;
-  try {
-    server = await ChatServer.start({
-      appKey: appKey(), spec: spec(), wallet: new RelayGateways([], request, { finder }), endpoints: [relay.endpoint()], log: quiet,
-      checkEveryMs: 100 * REFRESH_MS,
-    });
-    assert.equal(looks, 1, "found when the first call was made");
-    now += REFRESH_MS;
-    mock.timers.tick(REFRESH_MS);
-    await waitFor(() => looks === 2);
-  } finally {
-    server?.close();
-    mock.timers.reset();
     await relay.close();
   }
 });
@@ -220,9 +190,9 @@ function hasOpenssl() {
 }
 
 /**
- * A relay as a server meets it: behind a self-signed certificate, the wallet interface at `POST /rpc` answered from
- * `fake`'s chain (`answering` false: HTTP 503, so a look drops it), a development relay at `/relay`. Its entry text, and
- * how many connections its relay took.
+ * A relay as a server meets it: behind a self-signed certificate, a development relay at `/relay`, and under that path,
+ * its endpoint's, the wallet interface at `POST /relay/rpc`, answered from `fake`'s chain (`answering` false: HTTP 503,
+ * so a look drops it). Its entry text, and how many connections its relay took.
  */
 async function liveRelay(fake) {
   const dir = scratch("live-relay-");
@@ -232,7 +202,7 @@ async function liveRelay(fake) {
   const state = { answering: true, upgrades: 0 };
   let relay;
   const https = createHttpsServer({ key: readFileSync(join(dir, "key.pem")), cert: readFileSync(join(dir, "cert.pem")) }, (req, res) => {
-    if (req.url !== "/rpc") {
+    if (req.url !== "/relay/rpc") {
       if (!relay.handle(req, res)) res.writeHead(404).end();
       return;
     }
@@ -256,49 +226,25 @@ async function liveRelay(fake) {
   };
 }
 
-test("a server whose wallet finds its relays signs under the genesis two agreed on, and dials only what the latest look found", { skip: !hasOpenssl() && "no openssl" }, async () => {
+test("a wallet of relays' gateways names the relays the server registers at, as they are before each round", { skip: !hasOpenssl() && "no openssl" }, async () => {
   const fake = fakeChain();
   const a = await liveRelay(fake);
   const b = await liveRelay(fake);
-  let now = Date.now();
-  let looks = 0;
-  const finder = new RelayFinder({
-    network: "devnet", genesis: chain.genesis.slice(0, 16), now: () => now, probeMs: 2_000, entry: [a.text, b.text],
-    log: (level, event) => { if (event === "relays_found") looks++; },
-  });
+  // A wallet of relays' gateways and no endpoints: the gateways' relays feed the chat connection.
+  const gateways = new RelayGateways([endpointOf(a.text)]);
   const log = [];
-  // A wallet of relays' gateways and no endpoints: its finder feeds the chat connection.
-  const server = await ChatServer.start({
-    appKey: appKey(), spec: spec(), wallet: new RelayGateways([], undefined, { finder }), checkEveryMs: 100 * REFRESH_MS,
-    log: (level, event, meta) => log.push({ event, ...meta }),
-  });
+  const server = await ChatServer.start({ appKey: appKey(), spec: spec(), wallet: gateways, log: (level, event, meta) => log.push({ event, ...meta }) });
   try {
-    // With one of them alone, no genesis is agreed: the server does not start on one relay's word.
-    const lone = new RelayFinder({ network: "devnet", genesis: chain.genesis.slice(0, 16), probeMs: 2_000, entry: [a.text] });
-    await assert.rejects(ChatServer.start({ appKey: appKey(), spec: spec(), wallet: new RelayGateways([], undefined, { finder: lone }), log: quiet }),
-      (e) => !(e instanceof ChatSetupError) && /did not agree on devnet's genesis/.test(e.message));
-    assert.equal(finder.genesis, chain.genesis, "two entry relays agreed");
-    assert.equal(server.chain.genesis, chain.genesis, "the server signs under the agreed genesis");
+    assert.equal(server.chain.genesis, chain.genesis, "the registry's own word of its network, through the relay named");
     await server.relay.ready();
-    // A drops out: a later look finds B alone, and the connection dials A no more.
+    assert.deepEqual([a.state.upgrades, b.state.upgrades], [1, 0], "registered at the gateways' relay");
+    // B is added and A drops out: the round after the lost connection reads the gateways' relays anew, and B takes it.
+    gateways.add([endpointOf(b.text)]);
     a.state.answering = false;
     await a.close();
-    now += REFIND_MIN_MS + 1;
-    const nameOfA = `cert:${a.pin.slice(0, 8)}`;
-    for (let i = 0; i < 20 && looks < 2; i++) {
-      b.relay.kick(server.address);
-      await sleep(250);
-    }
-    assert.ok(looks >= 2, "the round after a lost connection looked again");
-    await server.relay.ready();
-    const from = log.length;
-    for (let i = 0; i < 3; i++) {
-      b.relay.kick(server.address);
-      await sleep(100);
-      await server.relay.ready();
-    }
-    assert.ok(!log.slice(from).some((l) => l.event === "relay_failed" && l.relay === nameOfA), "A, which the latest look dropped, is not dialed");
-    assert.ok(log.slice(from).some((l) => l.event === "relay_registered"), "B takes the connection again");
+    for (let i = 0; i < 80 && !(b.state.upgrades > 0 && log.filter((l) => l.event === "relay_registered").length >= 2); i++) await sleep(250);
+    assert.ok(b.state.upgrades > 0, "the relay added to the gateways is dialed");
+    assert.ok(log.filter((l) => l.event === "relay_registered").length >= 2, "and takes the connection");
   } finally {
     server.close();
     await b.close();

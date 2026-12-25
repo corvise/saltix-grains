@@ -4,25 +4,54 @@
 // itself on Saltix Connect's sheet is another thing, `profile.ts`.
 //
 // Here a key's account writes its own (a program with an address of its own: `RelayClient.present`), in version 1 of
-// the format; a photo, a name of the chain's and a person's signers are the wallets'. Byte for byte the network's
-// (vectors/relay-v1.json, `profile` and `profile_name`).
+// the format, or in version 3 where it is shown by a name of the chain's or an address under one; a photo and a person's
+// signers are the wallets'. Byte for byte the network's (vectors/relay-v1.json: `profile`, `profile_name`, `profile_v3`,
+// `profile_shown_form`).
 import { ed25519 } from "@noble/curves/ed25519";
 import { ID_BYTES, accountId } from "./address.js";
 import { Reader, Writer, derive } from "./bytes.js";
+import { handleProblem } from "./handle.js";
 import { refusedChar } from "./profile.js";
 
 const DOMAIN = "Salarium profile v1";
+/** The version of a profile that says a name alone, and of one that says what its account is shown by too. */
 const VERSION = 1;
+const VERSION_SHOWN = 3;
+/** A name's or a label's characters as the chain writes them: from the left, the rest zero. */
+const SHOWN_BYTES = 32;
 /** A first or a last name, at most: characters (Unicode scalar values). */
 export const ACCOUNT_NAME_MAX = 64;
 /** A profile this old is signed again with a later time, long before relays let it go (30 days). */
 export const ACCOUNT_PROFILE_RENEW_MS = 7 * 86_400_000;
 
+/** What an account asks to be shown by: the name `anna`, which it holds, or the address `vanya.anna` — the label under
+ *  the name —, which leads to it. Without `@`. */
+export interface ShownBy {
+  name: string;
+  label?: string;
+}
+
 /** What an account is called: `lastName` absent or empty where it gives none. */
 export interface AccountName {
+  /** 1 to 64 characters; it may be empty only where the account is `shown` and gives no last name. */
   firstName: string;
   lastName?: string;
+  /** The name or the address the account is shown by. An app shows it only where it proved it: the name the account's,
+   *  or the address leading to it. */
+  shown?: ShownBy;
 }
+
+/** Whether a profile may say `shown`, by its form alone: a name of the network, and a label of the same form. A relay
+ *  refuses any other (`shown_name`); whose the name is it does not say. */
+export const shownByOk = (shown: ShownBy): boolean =>
+  handleProblem({ name: shown.name }) === null && (shown.label === undefined || handleProblem({ name: shown.label }) === null);
+
+/** `shown` as people write it: `@anna`, `@vanya.anna`. */
+export const shownWritten = (shown: ShownBy): string => `@${shown.label === undefined ? "" : `${shown.label}.`}${shown.name}`;
+
+/** Whether two names of an account say one thing. */
+export const sameAccountName = (a: AccountName, b: AccountName): boolean =>
+  a.firstName === b.firstName && (a.lastName ?? "") === (b.lastName ?? "") && a.shown?.name === b.shown?.name && a.shown?.label === b.shown?.label;
 
 /** Unicode's `White_Space`, which no name starts or ends with, and the private use characters, which every device draws
  *  its own way: code points, as ranges. */
@@ -70,12 +99,28 @@ export function accountNameOf(text: string): string | null {
  */
 export function signAccountProfile(secret: Uint8Array, name: AccountName, issuedAt: number): Uint8Array {
   const last = name.lastName ?? "";
-  if (!accountNameOk(name.firstName)) throw new TypeError("firstName: not a name an account can give itself (accountNameOk)");
+  const { shown } = name;
+  if (!accountNameOk(name.firstName, shown === undefined || last !== "")) throw new TypeError("firstName: not a name an account can give itself (accountNameOk)");
   if (!accountNameOk(last, false)) throw new TypeError("lastName: not a name an account can give itself (accountNameOk)");
+  if (shown !== undefined && !shownByOk(shown)) throw new TypeError("shown: not a name of the network, or an address under one (shownByOk)");
   const key = ed25519.getPublicKey(secret);
+  const said = new Writer().u8(shown === undefined ? VERSION : VERSION_SHOWN).fixed(accountId(key), ID_BYTES).string(name.firstName).string(last).u64(issuedAt);
   // The signer: 0, the account's own key, with no device's certificate.
-  const body = new Writer().u8(VERSION).fixed(accountId(key), ID_BYTES).string(name.firstName).string(last).u64(issuedAt).u8(0).fixed(key, 32).u8(0).done();
+  said.u8(0).fixed(key, 32).u8(0);
+  // Version 3: no photo, then what the account is shown by.
+  if (shown !== undefined) {
+    said.u8(0).fixed(shownBytes(shown.name), SHOWN_BYTES);
+    if (shown.label === undefined) said.u8(0);
+    else said.u8(1).fixed(shownBytes(shown.label), SHOWN_BYTES);
+  }
+  const body = said.done();
   return new Writer().raw(body).fixed(ed25519.sign(derive(DOMAIN, body), secret), 64).done();
+}
+
+function shownBytes(name: string): Uint8Array {
+  const bytes = new Uint8Array(SHOWN_BYTES);
+  bytes.set(new TextEncoder().encode(name));
+  return bytes;
 }
 
 /** When a profile was signed, whatever its version and its signer — what a relay that keeps a later one of the account

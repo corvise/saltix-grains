@@ -1,4 +1,4 @@
-// How a server reaches its network with a developer key alone: the relays' gateways over their pinned certificates (or a
+// How a server reaches a registry through relays it is given: their gateways over their pinned certificates (or a
 // public CA's), passed over when they fail or do not follow the account's shard, each named by fingerprint and never by
 // address, a call going over the relays as they were when it began; and a view of the chain cached per tip.
 import test from "node:test";
@@ -9,29 +9,16 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  CALL_TIMEOUT_MS, RelayGateways, ChainView, RpcError, usableEndpoint, publicGateways, nodeCall, grainGet, FAUCET, entryPoints, endpointOf,
-  obfuscateEntries, revealEntries, relayFailure, releaseGenesis, withoutAddresses,
+  CALL_TIMEOUT_MS, RelayGateways, ChainView, RpcError, nodeCall, grainGet, FAUCET, obfuscateEntries, revealEntries, relayFailure, withoutAddresses,
 } from "../dist/index.js";
 import { scratch } from "../../../scripts/scratch.mjs";
+import { hasOpenssl, tlsRelay, within } from "./tls-relay.mjs";
 
 const relay = (n) => ({ url: `wss://10.0.0.${n}:30335/`, cert_sha256: String(n).repeat(64).slice(0, 64) });
 const json = (value) => ({ status: 200, body: Buffer.from(JSON.stringify(value)) });
 
-test("the release's entry points are obfuscated pinned wss:// endpoints, the test network's for the devnet kind", () => {
-  const entries = entryPoints("devnet");
-  assert.equal(entries.length, 3);
-  for (const text of entries) {
-    const e = endpointOf(text);
-    assert.ok(e && usableEndpoint(e) && e.url.startsWith("wss://") && /^[0-9a-f]{64}$/.test(e.cert_sha256), "an entry point is a pinned endpoint");
-  }
-  assert.deepEqual(entryPoints("mainnet"), []);
-  assert.deepEqual(entryPoints("testnet"), []);
-  // With them, the genesis of the network they serve: what a command's --genesis is held to before a relay is asked.
-  assert.match(releaseGenesis("devnet"), /^[0-9a-f]{64}$/);
-  assert.equal(releaseGenesis("mainnet"), null);
-  assert.equal(releaseGenesis("testnet"), null);
-  // The blob is the lines XOR a SHAKE-256 stream of the network's name: no address reads in it, another network's stream
-  // reads nothing.
+test("entry points are written obfuscated: no address reads in the blob, and another network's stream reads nothing", () => {
+  // The lines XOR a SHAKE-256 stream of the network's name (the release's own are held by no-relay-list.test.mjs).
   const lines = ["wss://192.0.2.1:30335/#" + "ab".repeat(32), "wss://192.0.2.2:30335/#" + "cd".repeat(32)];
   const blob = obfuscateEntries("devnet", lines);
   assert.ok(!/192\.0\.2|wss:/.test(Buffer.from(blob, "base64").toString("latin1")), "nothing readable in the blob");
@@ -95,7 +82,7 @@ test("a call waits 8 s at most for a relay, and its error names each relay by fi
   assert.equal(withoutAddresses("connect ETIMEDOUT 2001:db8::7:30335 and fe80::1 at 12:30:05"), "connect ETIMEDOUT <relay> and <relay> at 12:30:05");
 });
 
-test("a call goes over the relays as they were when it began: finding them again meanwhile never moves it", async () => {
+test("a call goes over the relays as they were when it began: one added meanwhile never moves it", async () => {
   let release;
   const held = new Promise((r) => { release = r; });
   const asked = [];
@@ -107,27 +94,36 @@ test("a call goes over the relays as they were when it began: finding them again
     }
     return json({ jsonrpc: "2.0", id: 1, result: { from: endpoint.url.slice(13, 14) } });
   };
-  // A finder whose next look finds other relays: relay 9 alone.
-  let found = [relay(1), relay(2), relay(3)];
-  const finder = { report: null, stale: false, find: async () => found, refresh: async () => found };
-  const g = new RelayGateways([], answer, { finder });
+  const g = new RelayGateways([relay(1), relay(2), relay(3)], answer);
   const call = g.call("node_status");
   await new Promise((r) => setImmediate(r));
-  found = [relay(9)];
-  assert.deepEqual((await g.refreshed()).map((e) => e.url), [relay(9).url], "the list replaced while the call waits on relay 1");
+  assert.deepEqual(g.add([relay(9), relay(2)]).map((e) => e.url), [relay(9).url], "a relay added while the call waits on relay 1; one known is none new");
   release();
   assert.deepEqual(await call, { from: "2" }, "the call went on to relay 2 of its own list");
   assert.deepEqual(asked, ["1", "2"]);
-  // The relay that answered last is kept by its URL and pin: a list without it starts at its first.
-  found = [relay(2), relay(9)];
-  await g.refreshed();
+  // The relay that answered last is where the next call starts.
   asked.length = 0;
   assert.deepEqual(await g.call("node_status"), { from: "2" });
-  found = [relay(9), relay(2)];
-  await g.refreshed();
-  asked.length = 0;
-  assert.deepEqual(await g.call("node_status"), { from: "2" }, "wherever it stands in the list");
   assert.deepEqual(asked, ["2"]);
+  assert.deepEqual(g.endpoints.map((e) => e.url), [relay(1), relay(2), relay(3), relay(9)].map((e) => e.url));
+  // And where every relay it began with fails, the one added meanwhile is not asked by that call: by the next.
+  let free;
+  const waited = new Promise((r) => { free = r; });
+  const tried = [];
+  const failing = async (endpoint) => {
+    tried.push(endpoint.url.slice(13, 14));
+    if (endpoint.url === relay(9).url) return json({ jsonrpc: "2.0", id: 1, result: { from: "9" } });
+    await waited;
+    throw new Error("timeout");
+  };
+  const two = new RelayGateways([relay(1), relay(2)], failing);
+  const lost = two.call("node_status");
+  await new Promise((r) => setImmediate(r));
+  two.add([relay(9)]);
+  free();
+  await assert.rejects(lost, /node_status: no relay answered/);
+  assert.deepEqual(tried, ["1", "2"]);
+  assert.deepEqual(await two.call("node_status"), { from: "9" });
 });
 
 test("wss:// relays serve as gateways, pinned or behind a CA's certificate, each URL and pin once: a second pin never replaces the first", async () => {
@@ -142,6 +138,26 @@ test("wss:// relays serve as gateways, pinned or behind a CA's certificate, each
   assert.deepEqual(g.add([relay(1), relay(2), moved]), [relay(2), moved], "another pin for relay 1's URL: a relay of its own");
   assert.deepEqual(g.endpoints, [{ url: "wss://relay.example.net/", cert_sha256: null }, relay(1), relay(2), moved], "relay 1's pin stays");
   await assert.rejects(new RelayGateways([]).call("node_status"), /no relay to ask/);
+});
+
+test("a relay whose name was found at a checked address is called there: the name is looked up nowhere again", async () => {
+  // What a look for relays hands on: a name, and the one address it was found at and checked public. A gateway that
+  // dropped the address would have the name looked up anew at every call — and go wherever it then pointed.
+  const found = { url: "wss://relay-a.example.org:443/", cert_sha256: "a".repeat(64), key: "b".repeat(64), address: "192.0.2.34" };
+  const dialed = [];
+  const request = async (endpoint) => {
+    dialed.push([endpoint.url, endpoint.address ?? null]);
+    return json({ jsonrpc: "2.0", id: 1, result: { ok: true } });
+  };
+  const given = new RelayGateways([found], request);
+  assert.deepEqual(given.endpoints, [found], "kept with its address, as it was given");
+  await given.call("node_status");
+  const added = new RelayGateways([relay(1)], async (endpoint, ...rest) => (endpoint.url === relay(1).url ? { status: 429, body: Buffer.alloc(0) } : request(endpoint, ...rest)));
+  assert.deepEqual(added.add([found]), [found]);
+  await added.call("node_status");
+  assert.deepEqual(dialed, [[found.url, "192.0.2.34"], [found.url, "192.0.2.34"]]);
+  // A relay named with no address is dialed by its name, as before.
+  assert.deepEqual(new RelayGateways([relay(2)]).endpoints, [relay(2)]);
 });
 
 test("the chain's view asks again only on a new tip", async () => {
@@ -204,28 +220,11 @@ test("a faucet's refusal is final, except a node that runs none: another relay's
   assert.deepEqual(order, ["1", "2"], "the second's refusal ends it: every node counts the address the same way");
 });
 
-test("the network's relays are found when the first call is made: the test network's from its entry points, none known elsewhere", async () => {
-  const devnet = publicGateways("devnet");
-  assert.ok(devnet.finds);
-  assert.deepEqual(devnet.endpoints, [], "nothing until a call looks");
-  assert.equal(devnet.report, null);
-  assert.throws(() => publicGateways("mainnet"), /no relay is known for mainnet/);
-  assert.throws(() => publicGateways("testnet"), /no relay is known for testnet/);
-  assert.ok(publicGateways("mainnet", undefined, { given: ["wss://192.0.2.1:30335/#" + "ab".repeat(32)] }).finds, "unless one is given");
-  // The registry's reads take a node's URL or any wallet interface.
+test("the registry's reads take a node's URL or any wallet interface", async () => {
   const wallet = { call: async (method, params) => ({ grain: { slug: params.slug, via: method }, deposit: "5" }) };
   assert.deepEqual(await grainGet(wallet, "chess"), { slug: "chess", via: "grain_get" });
   assert.deepEqual(await nodeCall(wallet, "grain_get", { slug: "x" }), { grain: { slug: "x", via: "grain_get" }, deposit: "5" });
 });
-
-function hasOpenssl() {
-  try {
-    execFileSync("openssl", ["version"], { stdio: "pipe" });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 test("a gateway is trusted by its certificate's hash alone: another certificate is sent nothing", { skip: !hasOpenssl() && "no openssl" }, async () => {
   const dir = scratch("gateway-tls-");
@@ -259,32 +258,6 @@ test("a gateway is trusted by its certificate's hash alone: another certificate 
   }
 });
 
-
-/** `promise`, or a failure naming `what` it waited for once `ms` pass. */
-function within(ms, promise, what) {
-  let timer;
-  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`waited ${ms} ms for ${what}`)), ms); });
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
-}
-
-/** A relay behind a self-signed certificate that `handle`s each request: its pinned endpoint and how many sockets it
- *  has open. */
-async function tlsRelay(handle) {
-  const dir = scratch("relay-tls-");
-  execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "1", "-subj", "/CN=relay",
-    "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem")], { stdio: "pipe" });
-  const pin = createHash("sha256").update(execFileSync("openssl", ["x509", "-in", join(dir, "cert.pem"), "-outform", "DER"])).digest("hex");
-  const https = createServer({ key: readFileSync(join(dir, "key.pem")), cert: readFileSync(join(dir, "cert.pem")) }, handle);
-  let open = 0;
-  https.on("secureConnection", (socket) => { open++; socket.on("close", () => open--); });
-  await new Promise((r) => https.listen(0, "127.0.0.1", r));
-  return {
-    endpoint: { url: `wss://127.0.0.1:${https.address().port}/`, cert_sha256: pin },
-    open: () => open,
-    close: () => { https.closeAllConnections?.(); https.close(); },
-  };
-}
-
 test("a relay silent after the handshake is given up on the pinned socket too, and a request's signal destroys it at once", { skip: !hasOpenssl() && "no openssl", timeout: 10_000 }, async () => {
   const { relayRequest } = await import("../dist/index.js");
   const silent = await tlsRelay(() => {});
@@ -303,6 +276,28 @@ test("a relay silent after the handshake is given up on the pinned socket too, a
     assert.equal(silent.open(), 0, "every socket closed");
   } finally {
     silent.close();
+  }
+});
+
+test("a relay's routes are asked under its endpoint's path, whatever it is", { skip: !hasOpenssl() && "no openssl", timeout: 10_000 }, async () => {
+  // A relay's second entry stands under a path only its record says and answers 404 past it (Saltix 41-transport §18.13).
+  const path = "/0123456789abcdef0123456789abcdef";
+  const { relayRequest } = await import("../dist/index.js");
+  const relay = await tlsRelay((req, res) => {
+    req.resume();
+    if (!req.url.startsWith(`${path}/`)) return res.writeHead(404).end();
+    if (req.url === `${path}/rpc`) return res.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { network: "devnet" } }));
+    res.end(req.url.slice(path.length));
+  });
+  const { url, cert_sha256 } = relay.endpoint;
+  const entry = { url: `${url.slice(0, -1)}${path}/`, cert_sha256 };
+  try {
+    assert.deepEqual(await new RelayGateways([entry]).call("node_status"), { network: "devnet" });
+    const file = "/_file/0a?account=dsalt1q";
+    assert.equal((await relayRequest(entry, "GET", file)).body.toString(), file, "its query with it");
+    assert.equal((await relayRequest(relay.endpoint, "GET", file)).status, 404, "past the path");
+  } finally {
+    relay.close();
   }
 });
 
@@ -416,41 +411,6 @@ test("a relay that trickles its answer is cut at the request's deadline, its soc
     for (const t of timers) clearInterval(t);
     http.closeAllConnections?.();
     http.close();
-  }
-});
-
-test("a one-shot look lets the process exit at once: probes it no longer waits for are given up", { timeout: 20_000 }, async () => {
-  const { createServer: netServer } = await import("node:net");
-  const { execFile } = await import("node:child_process");
-  // Mute relays: they take the connection and never shake hands.
-  const sockets = new Set();
-  const mute = netServer((socket) => { sockets.add(socket); socket.on("close", () => sockets.delete(socket)); });
-  await new Promise((r) => mute.listen(0, "127.0.0.1", r));
-  const index = new URL("../dist/index.js", import.meta.url).href;
-  const port = mute.address().port;
-  const script = `
-    import { RelayFinder } from ${JSON.stringify(index)};
-    const pin = "ab".repeat(32);
-    const answering = async (e, verb, path, headers, body, options) => {
-      if (e.url.includes(":${port}/")) return (await import(${JSON.stringify(index)})).relayRequest(e, verb, path, headers, body, options);
-      return { status: 200, body: Buffer.from(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { network: "devnet", genesis: "5a".repeat(32) } })) };
-    };
-    const entry = ["wss://192.0.2.1:30335/#" + pin, "wss://192.0.2.2:30335/#" + pin, "wss://192.0.2.3:30335/#" + pin,
-      ...[0, 1, 2, 3].map((n) => "wss://127.0.0.1:${port}/" + n + "#" + pin)];
-    const f = new RelayFinder({ network: "devnet", request: answering, probeMs: 4000, entry });
-    const found = await f.find();
-    console.log(found.length);
-  `;
-  try {
-    const started = Date.now();
-    const out = await new Promise((resolve, reject) => {
-      execFile(process.execPath, ["--input-type=module", "-e", script], { timeout: 15_000 }, (error, stdout, stderr) => (error ? reject(new Error(stderr || error.message)) : resolve(stdout)));
-    });
-    assert.equal(out.trim(), "3");
-    assert.ok(Date.now() - started < 3_000, `exited ${Date.now() - started} ms after start, well before the mute relays' 4 s`);
-  } finally {
-    for (const s of sockets) s.destroy();
-    mute.close();
   }
 });
 

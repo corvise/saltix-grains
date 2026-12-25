@@ -2,7 +2,8 @@
 // In the SDK's public repository: copy the golden vectors its tests read from a checkout of corvise/saltix into
 // vectors/, and record that checkout's commit and each file's git blob id in vectors/SOURCE. CI holds the copies to those
 // ids byte for byte (scripts/check-vectors.mjs), so a vector edited here by hand fails. The files are the ones the tests
-// read (scripts/vectors.mjs: vectorNames), taken from the commit itself, never from the checkout's working tree: what
+// read (scripts/vectors.mjs: vectorNames), each from the directory of corvise/saltix that is its kind's (sourcePath: the
+// protocol's, or the apps' own formats'), taken from the commit itself, never from the checkout's working tree: what
 // SOURCE names is what was copied, whatever is being edited there. A copy no test reads any more goes.
 //
 //   node scripts/sync-vectors.mjs <path to a checkout of corvise/saltix>
@@ -13,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PROTOCOL_VECTORS, SDK, inProtocolRepository, vectorNames } from "./vectors.mjs";
+import { PROTOCOL_VECTORS, SDK, inProtocolRepository, sourcePath, vectorNames } from "./vectors.mjs";
 
 /** A vector may be megabytes of images. */
 const MAX_BYTES = 256 * 1024 * 1024;
@@ -35,9 +36,9 @@ export function syncVectors({ source, into, names }) {
   const files = names.map((name) => {
     let id;
     try {
-      id = git("rev-parse", "--verify", `${commit}:${PROTOCOL_VECTORS}/${name}`).toString().trim();
+      id = git("rev-parse", "--verify", `${commit}:${sourcePath(name)}`).toString().trim();
     } catch {
-      throw new Error(`${name}: a test reads it, and corvise/saltix ${commit.slice(0, 12)} has no ${PROTOCOL_VECTORS}/${name}`);
+      throw new Error(`${name}: a test reads it, and corvise/saltix ${commit.slice(0, 12)} has no ${sourcePath(name)}`);
     }
     return { name, id, bytes: git("cat-file", "blob", id) };
   });
@@ -52,7 +53,7 @@ export function syncVectors({ source, into, names }) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
   const [arg, ...rest] = process.argv.slice(2);
   if (arg === "--paths" && rest.length === 0) {
-    for (const name of vectorNames()) console.log(`${PROTOCOL_VECTORS}/${name}`);
+    for (const name of vectorNames()) console.log(sourcePath(name));
   } else if (arg === undefined || arg.startsWith("-") || rest.length > 0) {
     console.error("usage: scripts/sync-vectors.mjs <path to a checkout of corvise/saltix> | --paths");
     process.exit(2);

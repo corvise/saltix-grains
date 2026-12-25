@@ -361,7 +361,7 @@ test("init --chat makes a chat-only grain with a spec to build on", async () => 
   assert.match(made.stdout, /^next: npm install, then npm test: the chat runs under test on this computer \(testChat\)/m);
   assert.doesNotMatch(made.stdout, /grain configure|grain app-key|grain cert/, "no command of the registry is named as the next step");
   const lint = await run(["lint"], dir);
-  assert.match(lint.stdout, /@coach: no errors; not published from here yet; left: grain publish .*; rewrite connect\.json for this app/);
+  assert.match(lint.stdout, /coach\.salt: no errors; not published from here yet; left: grain publish .*; rewrite connect\.json for this app/);
   const spec = JSON.parse(readFileSync(join(dir, "chat.json"), "utf8"));
   assert.equal(spec.slug, "coach");
   assert.ok(readFileSync(join(dir, ".gitignore"), "utf8").includes("app.key"));

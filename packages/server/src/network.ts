@@ -1,7 +1,7 @@
-// How a grain's server reaches its network with no node of its own (Saltix 24-app-studio §3): through the relays, each
-// trusted only with the certificate its ticket pins (09-relay §10.7: every relay serves the node's wallet interface at
-// `POST /rpc` on its client port), found when the SDK runs and never from a list it carries (41-transport §18:
-// `RelayFinder`), and a view of the chain the server reads its grain's registry record and its members' keys from,
+// How a grain's server reaches its network with no node of its own (Saltix 24-app-studio §3): through the relays it is
+// given, each trusted only with the certificate it is pinned by (09-relay §10.7: every relay serves a node's interface
+// at `POST /rpc` on its client port) — never found here: what finds relays is the chain's client (`chain.ts`,
+// `found.ts`) —, and a view of the chain the server reads its grain's registry record and its members' keys from,
 // cached per tip.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -10,8 +10,6 @@ import { type NetworkName, networkOf } from "./address.js";
 import { toHex } from "./bytes.js";
 import type { Reached } from "./chain.js";
 import { heldOf, openedHolding } from "./documents.js";
-import { type RelayCache, type RelayReport, RelayFinder } from "./discovery.js";
-import { entryPoints } from "./entry.js";
 import { type Controller, type SignedMemberProof, encodeSignedMemberProof, holdsButSigner, keyStandsFor } from "./member.js";
 import { RpcError, nodeOnly, rpc } from "./node.js";
 import type { RegisteredGrain } from "./registry.js";
@@ -35,15 +33,6 @@ export function nodeInterface(url: string): WalletInterface {
 
 type Request = typeof relayRequest;
 
-/** How `RelayGateways` finds relays besides those it starts from. */
-export interface GatewayOptions {
-  /**
-   * The relays found when the first call is made, fastest first, and found again (at most once a minute) when every one
-   * of them stops answering, and in the background every hour: what `publicGateways` gives.
-   */
-  finder?: RelayFinder;
-}
-
 /** One relay a call could not use, named by its fingerprint (`relayName`), and why. */
 interface Failure {
   relay: string;
@@ -63,18 +52,15 @@ function described(failures: readonly Failure[]): string {
  * answer is final, except where it is that node's alone (it does not follow the account's shard, it runs no faucet:
  * another relay's node may); a relay that does not answer, shows another certificate than its pin (nothing is sent to
  * it), or answers with an HTTP error (`429`, say), is passed over. A call goes over the relays as they were when it
- * began: finding them again meanwhile never moves it.
+ * began: one added meanwhile (`add`) never moves it.
  */
 export class RelayGateways implements WalletInterface {
   private list: RelayEndpoint[] = [];
   /** The relay that answered last, by its URL and pin (`relayId`): a call starts there. */
   private good: string | null = null;
-  private readonly finder: RelayFinder | null;
-  private found = false;
 
-  constructor(endpoints: readonly RelayEndpoint[], private readonly request: Request = relayRequest, options: GatewayOptions = {}) {
+  constructor(endpoints: readonly RelayEndpoint[], private readonly request: Request = relayRequest) {
     this.add(endpoints);
-    this.finder = options.finder ?? null;
   }
 
   /** The relays it calls. */
@@ -82,56 +68,15 @@ export class RelayGateways implements WalletInterface {
     return [...this.list];
   }
 
-  /** What its finder did last (where the relays came from, which answered and how fast), or null. */
-  get report(): RelayReport | null {
-    return this.finder?.report ?? null;
-  }
-
-  /** The network's genesis as its finder settled it (two relays agreeing, one of them an anchor), or null: never one
-   *  relay's word. */
-  get genesis(): string | null {
-    return this.finder?.genesis ?? null;
-  }
-
-  /** The relays found now, fastest first (`NoRelayAnswered`, naming everything tried, when none answers); the endpoints
-   *  it was given when it has no finder. */
-  async ready(): Promise<RelayEndpoint[]> {
-    if (this.finder && !this.found) {
-      this.replace(await this.finder.find());
-      this.found = true;
-    }
-    return this.endpoints;
-  }
-
-  /** Whether it finds its relays by itself (a finder). */
-  get finds(): boolean {
-    return this.finder !== null;
-  }
-
-  /** The relays its finder knows now, found again when the last look is over a minute old: what a relay connection
-   *  tries in its next round, and what a server's hourly look refreshes. */
-  async refreshed(): Promise<RelayEndpoint[]> {
-    if (!this.finder) return this.endpoints;
-    try {
-      this.replace(await this.finder.refresh());
-    } catch {
-      // None answers now: the connection tries those it knows, and asks again in its next round.
-    }
-    return this.endpoints;
-  }
-
-  private replace(endpoints: readonly RelayEndpoint[]): void {
-    this.list = [];
-    this.add(endpoints);
-  }
-
   /** Relays to call besides: `wss://` ones, pinned or behind a CA's certificate, each URL and pin once — a second pin
-   *  for a known URL is a relay of its own, tried beside it, and never replaces the first. The endpoints that were new. */
+   *  for a known URL is a relay of its own, tried beside it, and never replaces the first. An endpoint whose name was
+   *  found at a checked address keeps it: a call goes there, and the name is looked up nowhere again (`relayRequest`).
+   *  The endpoints that were new. */
   add(endpoints: readonly RelayEndpoint[]): RelayEndpoint[] {
     const added: RelayEndpoint[] = [];
     for (const e of endpoints) {
       if (!e.url.startsWith("wss://") || !usableEndpoint(e)) continue;
-      const one: RelayEndpoint = { url: e.url, cert_sha256: e.cert_sha256?.toLowerCase() ?? null, ...(e.key ? { key: e.key } : {}) };
+      const one: RelayEndpoint = { url: e.url, cert_sha256: e.cert_sha256?.toLowerCase() ?? null, ...(e.key ? { key: e.key } : {}), ...(e.address ? { address: e.address } : {}) };
       if (this.list.some((x) => relayId(x) === relayId(one))) continue;
       this.list.push(one);
       added.push(one);
@@ -146,28 +91,11 @@ export class RelayGateways implements WalletInterface {
   }
 
   async call<T>(method: string, params: object = {}): Promise<T> {
-    await this.ready();
-    if (this.finder?.stale) void this.finder.refresh().then((found) => this.replace(found), () => {});
     const relays = this.inTurn();
     if (relays.length === 0) throw new Error(`${method}: no relay to ask`);
     const failures: Failure[] = [];
     const answer = await this.ask<T>(method, params, relays, failures);
     if (answer.ok) return answer.value;
-    if (this.finder) {
-      // Every relay it found stopped answering: find again (at most once a minute), then try those it has not.
-      let found: RelayEndpoint[] = [];
-      try {
-        found = await this.finder.refresh();
-      } catch {
-        failures.push({ relay: "found again", why: `none of ${this.finder.report?.tried.length ?? 0} answered` });
-      }
-      const fresh = found.filter((e) => !relays.some((x) => relayId(x) === relayId(e)));
-      if (fresh.length > 0) {
-        this.replace(found);
-        const again = await this.ask<T>(method, params, fresh, failures);
-        if (again.ok) return again.value;
-      }
-    }
     throw new Error(`${method}: no relay answered (${described(failures)})`);
   }
 
@@ -211,32 +139,6 @@ export class RelayGateways implements WalletInterface {
     }
     return { ok: false };
   }
-}
-
-/** Where `publicGateways` starts from besides the release's entry points. */
-export interface PublicOptions {
-  /** Tickets or endpoints the developer gave (`--relay`): tried first. */
-  given?: readonly string[];
-  /** The relays that answered in earlier runs (`projectRelayCache`). */
-  cache?: RelayCache | null;
-  /** The network's genesis hash or its first 16 hex digits, when known. */
-  genesis?: string | null;
-  log?: ConstructorParameters<typeof RelayFinder>[0]["log"];
-  now?: () => number;
-}
-
-/**
- * The wallet interface of `network` with no node of its own: the relays found when the first call is made (41-transport
- * §18.5) — what was given, the cache, then the release's entry points, probed at once; then the tickets the fastest hand
- * out, each confirmed by a second relay. Throws for a network with nothing to start from.
- */
-export function publicGateways(network: NetworkName, request: Request = relayRequest, options: PublicOptions = {}): RelayGateways {
-  const finder = new RelayFinder({
-    network, request, given: options.given ?? [], cache: options.cache ?? null, entry: entryPoints(network),
-    genesis: options.genesis ?? null, log: options.log, now: options.now,
-  });
-  if (!finder.hasCandidates) throw new Error(`no relay is known for ${network}: pass a relay ticket or your own node's wallet interface`);
-  return new RelayGateways([], request, { finder });
 }
 
 /** What `node_status` says, as far as a grain's server reads it. */

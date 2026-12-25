@@ -2,6 +2,193 @@
 
 ## [Unreleased]
 
+- build: **each package's build starts from an empty `dist`** (`prebuild`; Saltix's docs/decisions.md, 2026-12-25).
+  The compiler removes nothing, so a module whose source was gone stayed built — `discovery.js` after the change below
+  — and went into every copy made of `dist`, while a test of a removed module could still pass where it had been built
+  before. Nothing changes in what a build of a fresh checkout holds.
+- server, cli: **the SDK's own finder of relays is retired** (Saltix 41-transport §18.7; docs/decisions.md and
+  docs/agents/sdk.md, 2026-12-25). Relays are found by the chain's own client alone (`reachChain`, `found.ts`). The
+  finder the SDK had for the network before read tickets of version 1, which no relay of the chain writes, towards
+  relays nobody runs: every way into it ended in *has not moved yet* or in silence. **Removed** from
+  `@saltix/grain-server`: `RelayFinder` and `FinderOptions`, `RelayReport`, `RelayTry`, `RelaySource`, `TicketDrop`,
+  `NoRelayAnswered`, `releaseBehind`, `TICKET_ADVICE`, the caches (`RelayCache`, `memoryRelayCache`, `fileRelayCache`,
+  `projectRelayCache`: a project's `.grain/relays.json` is read and written no more, and may be deleted),
+  `publicGateways` and `PublicOptions`, `GatewayOptions` with `RelayGateways`' `ready`, `finds`, `refreshed`, `report`
+  and `genesis` (its third argument is gone: it calls the relays given, and one added by `add`), `checkGivenRelay` and
+  `GivenRelayRefused`, `endpointText`, `pinMismatch`, `entryPoints` and `releaseGenesis` with the entry points of the
+  network before, `ticketsKey`, `sealTicketsAnswer`, `openTicketsAnswer` and `TICKETS_SEAL_DOMAIN`, the finder's
+  constants, and `ChatServerOptions.relayCache`. `PROBE_TIMEOUT_MS` is `NAME_LOOKUP_MS`. **`grain`**: `--network` is
+  gone; a command of the registry goes to `--node` — a development registry's — or says what has not moved, whatever
+  relays are named (`--relay` is the chain's, and `--node` with it is refused); `grain doctor --node --json` gives no
+  `relays`. The help says what `--relay` takes since the change before this one — a pinned line or an access code —,
+  where it still said the chain's commands took the pinned form alone and that `grain doctor --json` printed tickets.
+  **`ChatServer` on a registry** (`node`, `wallet`, `endpoints`): the registry's own word is its network's; `relays`
+  given are read by nobody there and said once (`chat_relays_unread`, a warning: their number and what named the
+  registry), where they were checked and then passed over; a developer key of another network with nothing that names
+  a registry refuses the start at once (`chat_wrong_network`, 78), and a registry named with no way to it is
+  `chat_no_relays`. What stays of the finder's file is `endpoints.ts` (`endpointOf`, `publicHost`, `vettedEndpoints`,
+  `systemLookup`); `relaysFromEnvironment` and `updateAdvice` stand in `chain.ts`; tickets of version 1 are still read
+  where a registry's own node names its relays by them (`relaysOfNode`). The protocol page of relays says who finds
+  them now, and the Connect page where a site's proxy takes its relays from (`.grain/chain.json`).
+- server, cli: **a relay's ticket taken from a person** (Saltix 41-transport §18.6, §18.7; docs/decisions.md,
+  2026-12-25). A computer whose network blocks the release's entry points and that found no relay yet — a project
+  cloned there, a server set up there — had no way to its first look. `--relay SALARIUM-RELAY:…`, `SALTIX_RELAYS` and
+  `ReachOptions.relays` take an access code now, the text Saltix shows in its network settings: the chain's client
+  reads it with nothing asked (`Light.relayTicket`), its relay is kept before the others found and the start begins
+  by it (`FoundRelays.given`; `ChainEvent`'s `relays_given`, counts), and the look behind the first task proves its
+  license or lets it go. A ticket names a relay found: beside it the lines given stand, and with it alone the
+  release's entry points. One that is none to use stops the start by its place and why (`ChainRelayRefused.reason`:
+  `form`, the client's `encoding`, `signature`, `network`, …, or `endpoint`, `pinned`, `private`; exit 78,
+  `chat_relay_refused` with the reason), and no error, log or suggested command carries a ticket — `relayWords`
+  leaves them out, a command keeping the relay in `.grain/chain.json` at once. `ChainRelayRefused`'s message for a
+  text that is neither form names both.
+- server, cli: **an old start behind a found relay has its witnesses** (Saltix 41-transport §18.5, *a blocked client's
+  witnesses*; §18.7). Behind a network that blocks the release's entry points the SDK read the chain through a found
+  relay, and a start older than the network's weak-subjectivity period — a project opened again after days away, an
+  app's server that was down — was refused there (`witnesses`): a found relay is no witness, and the entry points,
+  which are, could not be asked. They are asked through the found relay's pipe now (`pipe.ts`, `pipe`: `GET /_pipe` at
+  the found relay under its pin, `transport_open` naming the entry point by its node's key; the TLS inside is the
+  SDK's own with the entry point, under the entry point's pin, so the relay between reads nothing and answers nothing
+  in its place) and, where the pipe gave no answer, by themselves — one relay is one witness whichever way it is asked
+  (`pipedAsk`). The release's entry lines carry each relay's node key for it (`…#<pin>=<node key>`; `chain-pins.ts`,
+  written by Saltix's set-chain-pins script), `ReachOptions.relays` takes the same form, and `reachChain` gives each
+  found relay's place the entry points as that relay carries the computer to them (the client's `FoundPlace.pins`).
+  `relayRequest` carries a request through another relay's pipe where its endpoint says so (`RelayEndpoint.through`):
+  one connection to a piped relay under the node key its pipe was asked by, kept for the next question, the pin of
+  each of the two checked before a byte of a request is written; a pipe that gave no connection is `PipeRefused`, with
+  the relay's word for it. How an entry
+  point stands through a found relay is told once until it changes (`ChainEvent`'s `pin_piped`, its `refusal` where
+  the pipe gave no answer), and a command's log has it as `chain_pin_piped`. Nothing changes where an entry point
+  answers. Not built: a ticket taken from a person.
+- server: **a program with an account of its own is shown by a name of the network, or by an address under one** —
+  `@helper.anna` in the place of a bare address (Saltix 09-relay §1.5, a profile's version 3;
+  [docs/protocol/relays.md](docs/protocol/relays.md#what-an-address-is-called-profile_put)):
+  `RelayClient.present({ firstName, shown: { name, label } })`. The first name may be empty there, since the address
+  says who it is. `shownByOk` says whether a relay takes it, by its form alone: that the name is the account's, or that
+  the address leads to it, each app proves for itself and shows nothing it could not. A profile that names none is
+  byte for byte what it was.
+- server: **no relay's word ends a program, and no relay's clock cuts it off from the others**. A relay's first words
+  that were none (`hello` with a key or a nonce that is not base64), a frame that was no object (`null`), or a refusal
+  dated by no number ended the program that heard them: an app's server, or an agent. And the first relay's clock dated
+  the address's record, its aliases' and its profile for as long as the program ran, so that a relay whose clock was
+  wrong, or that lied, left them dated where every other relay refuses them. Such a hello is no relay's now and the next
+  one is taken, such a frame is passed over, and a date a relay gave counts only where the clock of the relay being
+  registered at would take it: elsewhere the record is signed anew by that relay's own time.
+- server: **a server gives addresses under a name** — `vanya.my_shop` to a customer, with no transaction and no fee
+  (Saltix 59-zones; [docs/protocol/addresses.md](docs/protocol/addresses.md)). `giveAddress` signs an address by the
+  secret of the name's zone, puts it at a relay and gives back the count to keep beside it; `null` in a target's place
+  takes it back. `readAddress` asks two relays, believes the later record, and answers null, never "nothing", where
+  nobody gave an answer that holds. The key is the server's own, the one it was paired by: the app's owner lets it give
+  the addresses in Saltix, on the name's page, and nothing is copied. `zoneKey` is the public key a key file's account
+  names (`set_zone`).
+- connect: **a code the page replaced is still heard** (Saltix 19-connect §14.1, *A replaced code listens on*). The
+  page learns that Saltix read its code from one notice. Where that was lost on its way, the code changed under a
+  person who was already signing — with a signing device the signature alone takes longer than a page's minute —, the
+  client closed and forgot the old slot, the relay kept it parked and told the wallet *delivered*, and the wallet
+  waited for a page that could not answer. A code replaced unread now listens on for 3 minutes (`SEEN_WAIT_MS`; three
+  codes at most, `RETIRED_MAX`; in the server-held mode within the offer's life at the server), and the wallet's word
+  on it makes it the page's code again: a `seen` event with that code, then the login. A code read ends every other
+  replaced one; a refusal, `renew()` and `stop()` close them all. Nothing to change in a page that draws what the
+  events say; the dialog draws the code of its `seen` event, which it left as the last `offer` had it. Telemetry: `connect_seen {replaced, behind}`, `connect_offer_expired {listening}`,
+  `connect_payload_ignored {replaced}`.
+- server, cli: **`grain publish` buys the app's name with nobody told which before it is bought** (Saltix 55-issuers
+  §5.6; from protocol version 16). Whoever heard of a free name — the relay asked whether it is free, or whoever read
+  the purchase on its way — could buy it first. Whether a name is free is looked up here now, among the marks of the
+  names that are not (`freeName`); its price is paid for a commitment that says no name, and the name is taken a minute
+  and a half later. The purchase is kept in `.grain/purchases.json` until it ends, so a run cut short is finished by the
+  next and pays nothing twice, and a name another account took meanwhile gives its price back. `grain show` and
+  `grain doctor` say of a free name that it is free with no relay asked by it. Before the version names are bought as
+  they were.
+- server, cli: **an app's server connects where its chain's reads go** (Saltix 41-transport §18.5, *a pin
+  comes first*; §18.7). The SDK read the chain through the relays found beyond the release's entry points, and its
+  messenger's connection still dialed the entry points alone: behind a network that blocks them an app's server
+  knew the chain and served nobody, and `grain publish`'s console gave up after its eight seconds and went on by a
+  code. A reach says the order now (`Reached.round`): the entry points in an order drawn anew, then the found relays —
+  and the found ones first, the one that reads at their head, while a found relay reads the chain: the entry points'
+  silence is waited for once, by the chain's reads. `RelayClient` takes its first endpoints from a function asked
+  before each round (`RelayOptions.preferred`), and an app's server of the chain (`ChatServer`) and the console dial
+  by the reach's. Nothing changes where the entry points answer, or where relays were given: those alone are dialed.
+  The agent's own connection takes this with its next copy of the SDK.
+- server: **a gateway call goes to the address its relay's name was checked at** (Saltix 41-transport §18.5: a name
+  found at a public address is dialed there, and looked up nowhere again). `RelayGateways.add` built each endpoint
+  anew from its URL, its pin and its key, and left out `address` — what a look for relays checked the name at —, so
+  every call of the wallet interface through a relay found by a ticket had the name looked up again and went
+  wherever it then pointed. The address is kept, as `RelayClient` and the chain's reads keep it; an endpoint given
+  with none is dialed by its name, as before.
+- server, cli: **the chain is read through the relays found beyond the release's entry points** (Saltix 41-transport
+  §18.5, *On the new chain*). A computer whose network blocks the entry points had no way to the chain:
+  `grain publish`, an app's server and the agent asked them alone. `reachChain` now hosts the look of the chain's own
+  client (`found.ts`, `FoundRelays`): beside a read that came, once a day, it asks the relay that reads for other
+  members' relays, each proven by its license's record, and keeps them with what the client holds — inside what
+  `Reached.save` gives, so `.grain/chain.json` and a server's kept chain carry them with no caller changed, and an SDK
+  of before reads such a file as a client's state that does not read and starts from its checkpoint. They are read
+  through only where no entry point answers, and never beside relays a person gave (`--relay`, `SALTIX_RELAYS`): those
+  alone are asked. A relay is read at an endpoint that names a public address — a name looked up as the answer is
+  taken, every address of it public, dialed where it was found (`vettedEndpoints`, the finder's rule in one function)
+  —, its pin read as the chain's client writes one, `0x` first, and kept as the SDK's endpoints carry it, bare (a pin
+  written any other way is no pin; the reading is held to the answer the client's own vector gives a look,
+  `client-tasks-v1.json`, which the public repository now carries a copy of); an endpoint two relays name is one
+  place; the relay last read through begins the next start, so the entry points' silence is waited for once; a look is
+  made again an hour on while a found relay reads. `Reached.place()` is no number where a found relay reads,
+  `Reached.found()` gives their endpoints, and `Reached.others()` is the reach `grain publish` opens an app back
+  through — the other entry points, the found ones behind them (it built that reach itself, of the entry points
+  alone). The app's relay passes a path's query, which a look's `/_tickets?key=` needs. Not built: witnesses by a
+  found relay's pipes (a start older than the period behind such a network has no witness), a ticket taken from a
+  person, and the messenger's connection, which dials the entry points as before.
+- cli: **a call with a key file carries the nonce read before the registry.** It read the registry first and the account
+  second, so a call of another command that landed between the two was sent under the new nonce with what the registry
+  held before — a profile twice at one revision. The account is read first now (`accountNow`), in `sendSettled`,
+  `publish` and `retire` alike: such a call is refused by the pool for its nonce and built again. `serial.test.mjs`
+  holds the moment on purpose; it was met by chance, two `grain profile` at once on a busy machine. The registry's
+  commands only (`--node`).
+- cli, server, docs: **the words name the screens Saltix has.** Where a command says what to do in Saltix it says it as
+  the app is today: an app is made by **Apps → Create → Mini-app** (it said "My apps → New app"), a computer's code is
+  scanned on the app's page, **Servers → Scan** ("My apps → Pair a server"), and an app is deleted there, **Danger zone
+  → Delete for good** ("My apps → the app → Retire"); members and who may use an app are the page's **People**. So say
+  `grain pair`, `publish`, `status`, `retire`, the help, the `AGENTS.md` a new project gets, a server's refusals
+  (`ChatKeyNotRegistered`'s remedy on the chain of names) and the guides; `first-app.md` shows what `grain pair` prints
+  today. The guides of payments, chats and support (`docs/payments.md`, `docs/chats.md`, `docs/support.md`) open with
+  *What is on the network today*, as `first-app.md` does: no payment yet; an app's chat and its console work, a key
+  named in the app's own documents where a guide says "registered"; the Connect profile and its support contact being
+  moved. No command, flag, field or code changed. The words of the registry's commands are as they were.
+- grain, server, cli, docs: **an app is written by its address, an account by its name** (Saltix 67-sites §3, §3.1).
+  One name is both: `@anna` is who, `anna.salt` is where. New in the page's module and in the server's package alike:
+  `appAddress(name, start?)` — `my-shop.salt` for `my_shop` — and `appLink(name, start?)`, the link that carries the
+  address where no Saltix may be, `https://saltix.io/open#my-shop.salt`: the app where Saltix is, and where it is not a
+  page that shows the address and says where Saltix is had; the address stands after the `#`, so no server is told
+  it. Every word the SDK prints says an app so (`appWritten`): `grain init`, `status`, `pair`, `publish`, `console`
+  and a server's refusals — `published: my-shop.salt v3 …`, where it said `@my_shop` —, and `@name` stays where the
+  sentence is of the name as a holding: whose it is, that it is free, that it carries no app. `grain publish` ends
+  with the address and its link. A project's page gives `appLink(SLUG)` with the address as the link's text, where it
+  gave `slugLink(SLUG)`. **Nothing a project calls is taken away**: `slugLink`, `chatLink` and every `salt:grain/…`
+  form are read by every Saltix as before, and are what one program hands another. A script that read `@name` out of
+  a command's words — a `detail` of `grain status --json` among them — reads the address there now; no field and no
+  code changed. And a command reads what it shows: `--slug` and `--app` take `@my_shop` and `my-shop.salt` as the name
+  `my_shop` (`typedName`). Rule 13 of a project's `AGENTS.md` and the brief Saltix copies for a coding agent say the rule. Saltix
+  for Android writes an app by its address and takes the link from 0.4.92. The link is held to its own vectors,
+  `address-links-v1.json`, by which Saltix and its site read it: a format the apps share, which this repository now
+  carries a copy of beside the protocol's (`scripts/vectors.mjs`'s `APP_FORMATS`).
+- vendor: the chain's client of Saltix `b0530fc43` — it finds relays beyond the ones a release pins and reads a relay's
+  ticket (`Chain.relays`, `Light.relayTicket`), lists an account's names, each proven its own (`Chain.names`), and
+  judges what is public over IPv6 as the nodes do. The operations of a protected account's data and of its recovery
+  changed form; the SDK calls none of them. The SDK's own look for relays still reads the first tickets' form: its move
+  onto the client's is the change after this one.
+- server: **`publicHost` is the node's rule as it stands** (Saltix 41-transport §18.4), held to the hosts of
+  `relay-tickets-v2.json` as the node's own writing of it is. Of IPv6 a host is public only where the registry gives
+  its address out to be reached from anywhere — 2000::/3 without 2001::/23, 2001:db8::/32 and 3fff::/20: the rule had
+  named what is not public, so a translator's local prefix (64:ff9b:1::/48), Teredo and all of IPv6 that has no
+  meaning yet passed for public, and a ticket naming such an address would have been probed. A name with a `%` is no
+  public host either, as the node has held since its endpoints' rule. The SDK had read the first tickets' list alone,
+  written before both.
+- server, cli: **a name's address is one function**, `saltHost(name)` — `my-shop.salt` for `my_shop` (Saltix 67-sites
+  §3) —, for whatever tells people where an app or a site opens. `grain init` and `grain publish` say the address of an
+  app as they said a site's: Saltix 0.4.90 and later opens either there.
+- server: **a relay's endpoint is a base** (Saltix 41-transport §18.13): each request to a relay goes under its
+  endpoint's own path. Every relay's endpoint has the path `/` today, so nothing changes with them; a relay's second
+  entry, for networks that let out the web's ports alone, stands under a path only its record says and answers `404`
+  past it. The path is a secret of whoever was given the record: no log line and no error carries it. The development
+  relay keeps the same rule: its files stand under its endpoint, `/relay/_file/<id>`, where they stood at the root of
+  its port. Whoever asks them by the endpoint `endpoint()` gives, as the SDK does, changes nothing.
 - server: **a call of an app's is read back once** — `publishApp`, `fundApp` and `retireApp` read the record straight
   after their call applied, by the chain's client, which shows what it saw applied whichever relay reads then; the loop
   that asked the record again every second is gone. A record that does not show the call is refused as before,

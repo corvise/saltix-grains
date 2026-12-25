@@ -14,7 +14,8 @@ const DEVICE = "Salarium device certificate v1";
 const RECORD = "Salarium address record v1";
 const ACK = "Salarium mailbox ack v1";
 /** How far ahead of a checker's clock a record may be issued. */
-const FUTURE_SKEW_MS = 10 * 60_000;
+/** How far past its reader's clock a record may be dated (09-relay §1): a relay takes none dated later. */
+export const FUTURE_SKEW_MS = 10 * 60_000;
 const MAX_CERT_LIFETIME_MS = 400 * 86_400_000;
 
 /** The account's messaging key for an epoch, signed by the account key (§1.2). */

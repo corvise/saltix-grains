@@ -17,6 +17,8 @@
  *   applied, which its sender's record settles, never a node's word.
  * - `app(name)`: what a name names, whole and checked — its record and the chain's clock proven, its manifest, icon,
  *   bundle and documents asked of the `relay` it reads through, each held to what names it.
+ * - `namesFree(names)`: whether names are free, no node told which.
+ * - `relays(known)`: relays beyond the ones the host's release pins, by the tickets that relay hands out, each proven.
  *
  * **A client that slept** (§5.7): where its clock is further from the newest header it holds than the network trusts
  * a start for, each leg of its way on — an answer's passages, or a header — is its own only once two other relays
@@ -41,7 +43,7 @@ import { Light } from "./light.js";
 import type { Module } from "./module.js";
 import { Node } from "./node.js";
 import type { Relay } from "./relay.js";
-import type { AccountPast, AccountRead, AppHolds, BankPage, BroughtPackage, CheckedHeader, Checkpoint, DeviceKey, Hex, KeepersCount, KeyForm, Incoming, Memberships, OpenedApp, Outcome, ReadRecords, Sent, SharedPage, SignerVerdict, Started, TopsBoard, TopsPage, ZoneAnswer, ZoneReading } from "./types.js";
+import type { AccountPast, AccountRead, AppHolds, BankPage, BroughtPackage, CheckedHeader, Checkpoint, DeviceKey, Hex, KeepersCount, KeyForm, Incoming, KnownRelays, Memberships, NameMarksTaken, Names, NamesFree, OpenedApp, Outcome, ReadRecords, RelaysFound, Sent, SharedPage, SignerVerdict, Started, TopsBoard, TopsPage, ZoneAnswer, ZoneReading } from "./types.js";
 export interface ChainOptions {
     module: Module;
     /** The node it reads from. */
@@ -155,6 +157,12 @@ export declare class Chain {
     /** How many of the keepers the network gives `pack` hold its core, as the relay it reads through says: one ask,
      * the relay's word. */
     kept(name: string, pack: Hex): Promise<KeepersCount>;
+    /** Relays beyond the ones the host's release pins (specs/58-node-interface.md §5.7, *relays found*): the tickets the
+     * host keeps and those the relay it reads through hands out, each shown only where its license's record names its
+     * node key: what the host keeps from now on, in place of what it kept — which of them, the client says, and no host
+     * chooses. A found relay is one more way to the network, never in a pin's place, and no witness of what a node
+     * answers. */
+    relays(known: KnownRelays): Promise<RelaysFound>;
     /** The transactions `address` sent or was called by before this client knew them, the newest first
      * (specs/58-node-interface.md §5.7): a full node's list of them is where to look, and each row is shown by its own
      * proof — or, where nothing proved it, as a row there is and nothing more. A node that keeps no history refuses it
@@ -184,6 +192,19 @@ export declare class Chain {
      * only where its own record, proven under a header of height `provenFrom` at the least where it is given, holds that
      * offer and it has not run out by the chain's clock of the read. **A node's list is only where to look.** */
     incoming(to: string, count: number, after?: string, provenFrom?: number): Promise<Incoming>;
+    /** The names `owner` holds, a page of them: a full node's list of its names after the name `after`, `count` at the
+     * most, each shown only where its own record, proven under a header of height `provenFrom` at the least where it is
+     * given, is that account's by the chain's clock of the read (specs/58-node-interface.md §5.7). **A node's list is
+     * only where to look**: what it leaves out nobody can tell, what it adds is never shown. */
+    names(owner: string, count: number, after?: string, provenFrom?: number): Promise<Names>;
+    /** Whether each of `names` is free, no node told which (specs/55-issuers.md §5.6, A1, A2): a name whose mark the client
+     * holds is another's, and nothing more is asked; for one whose mark it does not hold, it brings its marks to where
+     * the chain is — of a full node, which is asked what turned and no name — and looks again. */
+    namesFree(names: readonly string[]): Promise<NamesFree>;
+    /** The client's marks of the names that are not free, brought to where the chain is: what turned since its own, or the
+     * whole set where it holds none younger than a month — or `anew`, which its host asks of another node than the last,
+     * since changes never mend what a node left out or added. A host keeps `light.saveMarks()` for its next start. */
+    nameMarks(anew?: boolean): Promise<NameMarksTaken>;
     /** A page of the pools `holder` ever had shares in, from its list's place `from`, `count` of its places and a
      * hundred at the most: those whose share is above zero, each by its own words proven — under a header of height
      * `provenFrom` at the least where it is given. */

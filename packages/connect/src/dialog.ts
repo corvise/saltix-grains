@@ -193,9 +193,12 @@ export function openConnectDialog(connect: SaltixConnect, o: DialogOptions = {})
       show(offer);
       say(refusal);
     });
-    on("seen", () => {
-      // A wallet read the code: a new attempt, whatever the last one's reason was.
+    on("seen", (offer) => {
+      // A wallet read the code: a new attempt, whatever the last one's reason was. The code it read is the one drawn:
+      // it may be one that had left the screen (a replaced code listens on, 19-connect §14.1), and the code that
+      // stood in its place is dead.
       refusal = null;
+      show(offer);
       count(null);
       say(words.seen);
     });

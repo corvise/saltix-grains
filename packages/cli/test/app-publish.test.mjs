@@ -6,16 +6,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ed25519 } from "@noble/curves/ed25519";
 import { keyOf, readAddress } from "@salarium/client";
-import { AppKey, CHAIN, DocumentRefused, ROLES, chainModule, madePackage } from "@saltix/grain-server";
+import { AppKey, CHAIN, DocumentRefused, NotPublished, ROLES, chainModule, madePackage } from "@saltix/grain-server";
 import { UsageError } from "../dist/args.js";
 import {
-  KEEPING_SOON_DAYS, accessSaid, appNameOf, draftApp, lintApp, ownWordsChanged, publishedFindings, readAppProject, recordInManifest, saltOfWei, serversSaid,
-  signingOf, wordsFor, wordsWith,
+  KEEPING_SOON_DAYS, PURCHASES_FILE, accessSaid, appNameOf, draftApp, heldPurchases, holdPurchase, lintApp, ownWordsChanged, publishedFindings, readAppProject,
+  recordInManifest, refusalWords, saltOfWei, serversSaid, signingOf, stepWords, unfinishedWords, wordsFor, wordsWith,
 } from "../dist/app-publish.js";
 import { makeBundle } from "../dist/bundle.js";
 import { chainKeyState } from "../dist/status.js";
@@ -91,10 +91,10 @@ test("lint takes the network's own word with nothing asked of it: the package by
   const path = join(dir, "grain.json");
   const network = `the test network ${CHAIN.genesis.slice(0, 16)}`;
   // Nothing published from here: said with what is left, never "ready".
-  assert.deepEqual(await lintApp(path), { error: null, line: "@notes2026: no errors; not published from here yet; left: grain publish (grain doctor says what a first publish takes)" });
+  assert.deepEqual(await lintApp(path), { error: null, line: "notes2026.salt: no errors; not published from here yet; left: grain publish (grain doctor says what a first publish takes)" });
   // connect.json still grain init's words: what to do about it, after the publish that is left.
   writeFileSync(join(dir, "connect.json"), connectJson("notes2026", "Notes", false));
-  assert.equal((await lintApp(path)).line, "@notes2026: no errors; not published from here yet; left: grain publish (grain doctor says what a first publish takes); " +
+  assert.equal((await lintApp(path)).line, "notes2026.salt: no errors; not published from here yet; left: grain publish (grain doctor says what a first publish takes); " +
     "rewrite connect.json for this app (docs/agents/app.md: the Connect profile): it still holds grain init's words, which grain profile refuses");
   rmSync(join(dir, "connect.json"));
   // What grain publish keeps of the package the network took from here.
@@ -107,11 +107,11 @@ test("lint takes the network's own word with nothing asked of it: the package by
     }));
   };
   published({});
-  assert.equal((await lintApp(path)).line, `@notes2026: no errors; published from here as it is, v3 on ${network}, its keeping paid through 2027-01-11 ` +
+  assert.equal((await lintApp(path)).line, `notes2026.salt: no errors; published from here as it is, v3 on ${network}, its keeping paid through 2027-01-11 ` +
     "(grain doctor asks the chain now). A change to public/ or grain.json is its next version: grain publish");
   // The page changed since, or grain.json's own words did: the next version is left, in doctor's words.
   writeFileSync(join(dir, "public", "index.html"), "<!doctype html><title>Notes 2</title>");
-  const changed = `@notes2026: no errors; v3 was published from here on ${network}; left: public/ or grain.json changed since v3: grain publish sets v4`;
+  const changed = `notes2026.salt: no errors; v3 was published from here on ${network}; left: public/ or grain.json changed since v3: grain publish sets v4`;
   assert.equal((await lintApp(path)).line, changed);
   writeFileSync(join(dir, "public", "index.html"), "<!doctype html><title>Notes</title>");
   assert.match((await lintApp(path)).line, /published from here as it is, v3/);
@@ -159,11 +159,11 @@ test("lint takes the network's own word with nothing asked of it: the package by
   }));
   const asIs = await grain(["lint"], page);
   assert.equal(asIs.code, 0, asIs.stdout + asIs.stderr);
-  assert.match(asIs.stdout, /^@pagenotes26: no errors; published from here as it is, v1 on the test network [0-9a-f]{16}, its keeping paid through 2027-01-11 \(grain doctor asks the chain now\); left: rewrite connect\.json for this app/m);
+  assert.match(asIs.stdout, /^pagenotes26\.salt: no errors; published from here as it is, v1 on the test network [0-9a-f]{16}, its keeping paid through 2027-01-11 \(grain doctor asks the chain now\); left: rewrite connect\.json for this app/m);
   writeFileSync(join(page, "public", "index.html"), readFileSync(join(page, "public", "index.html"), "utf8") + "<!-- changed -->\n");
   const linted = await grain(["lint"], page);
   assert.equal(linted.code, 0, linted.stdout + linted.stderr);
-  assert.match(linted.stdout, /^@pagenotes26: no errors; v1 was published from here on the test network [0-9a-f]{16}; left: public\/ or grain\.json changed since v1: grain publish sets v2; rewrite connect\.json for this app/m);
+  assert.match(linted.stdout, /^pagenotes26\.salt: no errors; v1 was published from here on the test network [0-9a-f]{16}; left: public\/ or grain\.json changed since v1: grain publish sets v2; rewrite connect\.json for this app/m);
   assert.doesNotMatch(linted.stdout, /ready to|registry|registering/);
 });
 
@@ -206,7 +206,7 @@ test("grain draft checks the project as lint does, and publishes nothing", async
   rmSync(join(page, "owner.key"));
   const made = await grain(["draft"], page);
   assert.equal(made.code, 0, made.stdout + made.stderr);
-  assert.match(made.stdout, /^@pagedraft26: a draft of \d+ bytes in .*\.grain.draft, as grain publish would bring it; nothing was published$/m);
+  assert.match(made.stdout, /^pagedraft26\.salt: a draft of \d+ bytes in .*\.grain.draft, as grain publish would bring it; nothing was published$/m);
   assert.equal(existsSync(join(page, ".grain", "draft", "manifest")), true);
   assert.equal(existsSync(join(page, ".grain", "published.json")), false);
   const elsewhere = await grain(["draft", "--out", "shown"], page);
@@ -261,7 +261,7 @@ test("doctor calls an app published only where it is paid for and every keeper h
   const app = (left, keepers) => publishedFindings({ name: "notes2026", version: 3, left, until: "2027-01-11", keepers });
   const all = { keepers: 8, of: 8 };
   // Paid well ahead and held by all: published, nothing to do.
-  assert.deepEqual(app(30, all), [{ ok: true, what: "publish", detail: "published: @notes2026 v3, 8 of 8 keepers hold it, kept through 2027-01-11" }]);
+  assert.deepEqual(app(30, all), [{ ok: true, what: "publish", detail: "published: notes2026.salt v3, 8 of 8 keepers hold it, kept through 2027-01-11" }]);
   assert.deepEqual(app(KEEPING_SOON_DAYS + 1, all).map((f) => f.ok), [true]);
   // Within a week of its last paid day: published still, and something to do — paying for it, which anyone may.
   assert.equal(KEEPING_SOON_DAYS, 7);
@@ -269,7 +269,7 @@ test("doctor calls an app published only where it is paid for and every keeper h
     const [held, keeping] = app(left, all);
     assert.equal(held.ok, true);
     assert.deepEqual([keeping.ok, keeping.waiting, keeping.what, keeping.next], [false, undefined, "keeping", "grain fund (30 days more; anyone may pay)"]);
-    assert.equal(keeping.detail, `@notes2026's keeping is paid through 2027-01-11: ${left} day${left === 1 ? "" : "s"} more`);
+    assert.equal(keeping.detail, `notes2026.salt's keeping is paid through 2027-01-11: ${left} day${left === 1 ? "" : "s"} more`);
   }
   // Past it: never "published" — the nodes keep it a week longer, and paying is what is left.
   for (const left of [0, -3]) {
@@ -295,6 +295,10 @@ test("misuse and what a project lacks are said before any relay is asked", async
     [["publish", "--timeout", "soon"], 2, /--timeout S/],
     [["publish", "--wallet"], 2, /takes no --wallet/],
     [["show", "--slug", "My-App"], 2, /"My-App" is no name of the network/],
+    // A name is read as it is shown, too — `@name`, its address —: such a command goes on to the relay it was given.
+    [["show", "--slug", "My-Shop.salt", "--relay", "wss://10.0.0.1:30335/"], 78, /relay 1 given/],
+    [["show", "--slug", "@my_shop", "--relay", "wss://10.0.0.1:30335/"], 78, /relay 1 given/],
+    [["show", "--slug", "my-shop.com", "--relay", "wss://10.0.0.1:30335/"], 2, /"my-shop.com" is no name of the network/],
     [["fund", "--days", "0"], 2, /--days N: the days of keeping to pay for, 1 or more/],
     [["fund", "--days", "a year"], 2, /--days N/],
     [["fund", "--days"], 2, /--days N/],
@@ -319,6 +323,8 @@ test("misuse and what a project lacks are said before any relay is asked", async
     assert.match(r.stderr, pattern, args.join(" "));
   }
   assert.match(readFileSync(join(dir, ".grain", "log.jsonl"), "utf8"), /"reason":"relay_given_form"/);
+  // A text that begins as a relay's ticket does and is none: the reason is its reader's, the chain's client's.
+  assert.match(readFileSync(join(dir, ".grain", "log.jsonl"), "utf8"), /"reason":"relay_given_encoding"/);
   // A key file named that is not there: said, and nothing was asked of the network. (With none named, who sets
   // the name's record is read off the chain: the rehearsal against real members lives that.)
   const keyless = project();
@@ -420,6 +426,22 @@ test("a slug is one thing to every part of the SDK: the page's own rule is the s
   const samples = ["a", "go", "chess", "my_app", "chess-bot", "9lives", "9x", "a-", "-a", "_a", "a_", "a__b", "Chess", "", "x".repeat(32), "x".repeat(33),
     "x".repeat(31) + "_", "ab-", "a-b", "1", "12", "123", "a1", "заметки", "a b", "a.b"];
   for (const slug of samples) assert.equal(linked(slug), slugOk(slug), JSON.stringify(slug));
+  // And an app's address: the page's own and the server's take the same names and the same starts, and write the same.
+  const server = await import("@saltix/grain-server");
+  const page = await import("@saltix/grain");
+  const written = (of, ...words) => {
+    try {
+      return `${of.appAddress(...words)} ${of.appLink(...words)}`;
+    } catch {
+      return null;
+    }
+  };
+  for (const slug of samples) {
+    for (const start of [undefined, "room-7", "a b", "", "x".repeat(64), "x".repeat(65)]) {
+      assert.equal(written(page, slug, start), written(server, slug, start), JSON.stringify([slug, start]));
+    }
+    assert.equal(written(page, slug) !== null, server.handleProblem({ name: slug }) === null, JSON.stringify(slug));
+  }
   assert.ok(samples.filter(slugOk).length >= 8 && samples.filter((slug) => !slugOk(slug)).length >= 8);
   for (const not of [undefined, null, 7, {}]) assert.equal(slugOk(not), false);
 });
@@ -466,7 +488,7 @@ test("an app's server keys are said by their own words, whole: a key file's word
   assert.equal(named.key, `0x${serverKey}`);
   assert.ok(ed25519.verify(Buffer.from(named.proof.slice(2), "hex"), message("notes2026", `0x${appKey}`), Buffer.from(serverKey, "hex")), "the key's own word, for this name and this app key");
   assert.deepEqual([said.said.servers.category, said.same], [4, false]);
-  assert.match(said.line, new RegExp(`^@notes2026's server keys: ${serverKey.slice(0, 16)}…; category games$`));
+  assert.match(said.line, new RegExp(`^notes2026\\.salt's server keys: ${serverKey.slice(0, 16)}…; category games$`));
   // A server elsewhere gave its word: named as it was given, with nothing of its key here.
   const word = `${"CD".repeat(32)}:${"EF".repeat(64)}`;
   const given = serversSaid(reached, "notes2026", standing(null), [word], undefined);
@@ -500,7 +522,7 @@ test("who may use an app is said whole, its members by addresses the chain's own
   const said = accessSaid(module, "notes2026", open, false, [`${ann.address}:developer`, `${ben.hex}:user+viewer`]);
   assert.deepEqual(said.said, { access: { public: false, members: [{ account: ann.address, roles: ROLES.developer }, { account: ben.address, roles: ROLES.user | ROLES.viewer }] } });
   assert.equal(said.same, false);
-  assert.equal(said.line, `@notes2026 is its owner's and its members' alone; members: ${ann.address} (developer), ${ben.address} (user+viewer)`);
+  assert.equal(said.line, `notes2026.salt is its owner's and its members' alone; members: ${ann.address} (developer), ${ben.address} (user+viewer)`);
   // What stands, in any order and either written form: nothing to change.
   const stood = { public: false, members: [{ account: ben.hex.toUpperCase().replace("0X", "0x"), roles: 5 }, { account: ann.hex, roles: 2 }] };
   assert.equal(accessSaid(module, "notes2026", standing(stood), false, [`${ann.address}:2`, `${ben.address}:5`]).same, true);
@@ -513,7 +535,7 @@ test("who may use an app is said whole, its members by addresses the chain's own
   assert.equal(accessSaid(module, "notes2026", standing({ public: true, members: [] }), true, []).same, true);
   assert.equal(accessSaid(module, "notes2026", standing({ public: true, members: [] }, { kind: 2, lapsed: true }), true, []).same, false);
   assert.equal(accessSaid(module, "notes2026", standing({ public: true, members: [] }, { kind: 2, lapsed: false }, [2]), true, []).same, false);
-  assert.equal(accessSaid(module, "notes2026", open, true, []).line, "@notes2026 is open to anyone; no members");
+  assert.equal(accessSaid(module, "notes2026", open, true, []).line, "notes2026.salt is open to anyone; no members");
   // Refused before anything is signed: a member with no roles, roles the network has none of, an address of no
   // account or of another network.
   const other = keyOf(module, `0x${"61".repeat(32)}`, CHAIN.prefix === "dsalt" ? "tsalt" : "dsalt").address;
@@ -525,6 +547,56 @@ test("who may use an app is said whole, its members by addresses the chain's own
   }
 });
 
+test("a purchase begun is kept whole until it ends, each name's and each network's its own, its owner's alone to read, and a file that cannot be read is never taken for none", () => {
+  const dir = scratch("grain-purchases-");
+  const path = join(dir, PURCHASES_FILE);
+  const of = (name, byte) => ({ name, buyer: "tsalt1qme", issuer: `0x${"ee".repeat(20)}`, secret: `0x${byte.repeat(32)}` });
+  const [notes, other] = [of("notes2026", "07"), of("other2026", "08")];
+  assert.deepEqual(heldPurchases(dir), []);
+  holdPurchase(dir, "notes2026", notes);
+  assert.deepEqual(heldPurchases(dir), [notes]);
+  if (process.platform !== "win32") assert.equal(statSync(path).mode & 0o777, 0o600);
+  // The project's slug changed meanwhile: the first name's price is with the network still, and its purchase stays.
+  holdPurchase(dir, "other2026", other);
+  holdPurchase(dir, "notes2026", null);
+  assert.deepEqual(heldPurchases(dir), [other]);
+  // So does another network's, of the very name, which says nothing here.
+  const elsewhere = { genesis: "00", ...notes };
+  writeFileSync(path, JSON.stringify([elsewhere]));
+  assert.deepEqual(heldPurchases(dir), []);
+  holdPurchase(dir, "notes2026", notes);
+  holdPurchase(dir, "notes2026", null);
+  assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), [elsewhere]);
+  // What cannot be read may be paid for: it is said, and nothing is bought over it.
+  for (const bytes of ["{", "null", "{}", "[null]", JSON.stringify([{ genesis: CHAIN.genesis, ...notes, secret: "0x07" }]), JSON.stringify([{ ...notes }])]) {
+    writeFileSync(path, bytes);
+    assert.throws(() => heldPurchases(dir), undefined, bytes);
+    assert.throws(() => holdPurchase(dir, "other2026", other), undefined, bytes);
+    assert.equal(readFileSync(path, "utf8"), bytes);
+  }
+  writeFileSync(path, JSON.stringify([{ genesis: CHAIN.genesis, ...notes }]));
+  holdPurchase(dir, "notes2026", null);
+  assert.equal(existsSync(path), false);
+  holdPurchase(dir, "notes2026", null);
+  // A project that cannot be written to pays for no name.
+  writeFileSync(join(dir, "a file"), "");
+  assert.throws(() => holdPurchase(join(dir, "a file"), "notes2026", notes));
+  assert.match(unfinishedWords("other2026"), /"other2026" was begun from here and has not ended.*thirty days/);
+});
+
+test("a name's purchase is said at each step and each end, its price as SALT and never its secret", () => {
+  const step = (more) => stepWords({ step: "name", ...more }, "notes2026", 0);
+  assert.equal(step({ state: "paid", price: "10000000000000000000", waits: 90 }),
+    "name     10 SALT paid: @notes2026 comes in 90 seconds — until then nobody sees which name is bought, so nobody can be first");
+  assert.match(step({ state: "paid", waits: 12 }), /^name     paid for: @notes2026 comes in 12 seconds/);
+  assert.equal(step({ state: "bought" }), "name     @notes2026 bought");
+  assert.equal(step({ state: "bought", price: "10000000000000000000" }), "name     @notes2026 bought for 10 SALT");
+  const refused = (why, detail) => refusalWords(new NotPublished(why, detail), "notes2026", "tsalt1qme", "");
+  assert.match(refused("name_taken", { returned: "true" }), /was bought by another account a moment before, and its price is back with tsalt1qme/);
+  assert.match(refused("name_waits", {}), /is paid for.*pays nothing twice/);
+  assert.match(refused("name_paid", { buyer: "tsalt1qother" }), /paid for by tsalt1qother/);
+});
+
 test("who sets a name's record is read off the chain: a key file named or the name's own, nobody, or its owner's Saltix through this computer's paired key", async () => {
   const module = await chainModule();
   const genesis = CHAIN.genesis;
@@ -534,7 +606,10 @@ test("who sets a name's record is read off the chain: a key file named or the na
   /** A chain reached, played: the name's record as `held` says it, and its app as the client's task opens one. */
   const reachedOf = (held, servers = []) => ({
     module,
-    light: { status: { chain: { prefix: CHAIN.prefix, genesis: `0x${genesis}` } } },
+    light: {
+      status: { chain: { prefix: CHAIN.prefix, genesis: `0x${genesis}` } },
+      namesFree: (names) => ({ height: null, names: names.map((name) => ({ name, free: null, why: "no_marks" })) }),
+    },
     run: (task) => task({
       records: async (keys) => ({
         height: 9, header: { height: 9, version: 5, slot: 77, base_fee: "1000" },
@@ -591,7 +666,7 @@ test("who sets a name's record is read off the chain: a key file named or the na
   assert.equal(state.next, who.server.next);
   state = await status({ owner: other, version: 4, kept: null });
   assert.equal(state.status, "unpaired");
-  assert.match(state.detail, /carries no app yet: its owner makes it in Saltix first \(My apps → New app\), and this computer is paired then$/);
+  assert.match(state.detail, /carries no app yet: its owner makes it in Saltix first \(Apps → Create → Mini-app\), and this computer is paired then$/);
   assert.equal(state.next, "grain pair --app notes2026 --relay x, once the app is made");
   for (const held of [null, { owner: mine.hex, version: 2, kept }]) {
     state = await status(held);
@@ -610,7 +685,7 @@ test("who sets a name's record is read off the chain: a key file named or the na
   assert.deepEqual([(await signing(null, false)).by, (await signing(null, false)).account], ["nobody", null]);
   // Another app's key, another network's, and a file that is no key: each said, with the command that pairs anew.
   for (const [text, why] of [
-    [AppKey.of(CHAIN.network, genesis, "chess2026", serverSecret).reveal(), /app\.key is the server key of @chess2026, and this project is @notes2026/],
+    [AppKey.of(CHAIN.network, genesis, "chess2026", serverSecret).reveal(), /app\.key is the server key of chess2026\.salt, and this project is notes2026\.salt/],
     [AppKey.of(CHAIN.network, "ab".repeat(32), "notes2026", serverSecret).reveal(), /app\.key is for .* abababababababab, and this release of the SDK is of/],
     ["not a key", /app\.key is not a server key/],
   ]) {
