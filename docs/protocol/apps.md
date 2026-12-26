@@ -62,8 +62,10 @@ package = H("Salarium app manifest v1", borsh(Manifest))        what the name's 
 - **Sealed**: the bundle's files — one ZIP in the form the network keeps, at most 16 MiB, at most 4 096 files, no
   comment, nothing encrypted — served by the wallet itself from an origin of its own, reaching only the manifest's
   `connect` origins. That origin is `https://<name>.grain.invalid`, each `_` of the name written `-` (a host's name
-  takes no `_` and a name no `-`, so every name has its own): it is the `origin` a page's sign-in names and the one
-  origin your server answers CORS for (`sealedOrigin(name)`). **Hosted**: pages from the HTTPS origins the manifest
+  takes no `_` and a name no `-`, so every name has its own): it is the `origin` a page's sign-in names
+  (`sealedOrigin(name)`). **Answer CORS for any origin** (`access-control-allow-origin: *`), and take no cookie: in Saltix's
+  web version the page asks from an origin of that browser's own, and the header proves nothing of who asks — the
+  sign-in's signature and your session's token do. **Hosted**: pages from the HTTPS origins the manifest
   names. **Chat**: no page; such an app asks for notifications alone.
 - A manifest is at most 16 KiB, in its one encoding: one that does not encode back to its own bytes is no manifest.
 - **The SDK never encodes a manifest itself.** The chain's client makes the package of an app's words and bytes
