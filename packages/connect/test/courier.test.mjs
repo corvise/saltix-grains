@@ -262,7 +262,7 @@ test("the server keeps an offer 5 minutes, which outlives the longest code a ser
 
 function harness(opts = {}) {
   const clock = opts.clock ?? new Clock();
-  const h = { clock, phases: [], links: [], refused: [], events: [], connected: [], offers: 0, takes: [] };
+  const h = { clock, phases: [], links: [], dials: [], refused: [], events: [], connected: [], offers: 0, takes: [] };
   const serverOffer = () => {
     const boxSecret = crypto.getRandomValues(new Uint8Array(32));
     return { sid: crypto.getRandomValues(new Uint8Array(32)), boxKey: x25519.getPublicKey(boxSecret), page: ed25519.getPublicKey(crypto.getRandomValues(new Uint8Array(32))), origin: ORIGIN, name: "Example shop" };
@@ -279,10 +279,12 @@ function harness(opts = {}) {
     },
   };
   h.session = new ConnectSession({
-    relays: ["/saltix/r/1/"],
+    relays: opts.relays ?? ["/saltix/r/1/"],
     networkKind: "devnet",
     origin: ORIGIN,
-    dial: async () => {
+    dial: async (base) => {
+      h.dials.push(base);
+      if (opts.failDial?.(base)) throw new Error("unreachable");
       const link = new FakeLink(RELAY_KEY, "devnet", opts.answer ?? answering);
       h.links.push(link);
       return link;
@@ -347,6 +349,104 @@ test("the server's word drives the phases: checking only for the grant, each ref
   assert.ok(h.events.some((e) => e.event === "connect_refused" && e.meta.reason === "unchecked" && e.meta.kind === "busy" && e.meta.told === false));
   assert.equal(h.links[2].closed, true);
   assert.equal(h.clock.timers.size, 0, "nothing runs after");
+});
+
+test("a read code past its wait is not replaced while what the relay held for it is with the server", async () => {
+  // The wallet read the code, the page was unloaded, the person signed in Saltix and came back four minutes later: the
+  // relay hands over the reply and the grant it held, and the server's word on them comes before any new code.
+  const keep = new MemoryStorage();
+  const first = harness({ keep, take: () => ({ kind: "seen" }) });
+  await started(first);
+  const sid = sidOf(first);
+  first.links[0].deliver(new Uint8Array(60).fill(1), sid);
+  await first.clock.advance(0);
+  assert.equal(first.phases.at(-1).kind, "seen");
+  first.session.stop();
+  await first.clock.advance(SEEN_WAIT_MS + 60_000);
+  const words = [];
+  const held = [2, 3].map((n) => ({ type: "link_payload", sid, payload: b64url(new Uint8Array(60).fill(n)) }));
+  const again = harness({
+    keep, clock: first.clock,
+    answer: (f) => (f.type === "link_open" ? { type: "link_opened", sid: f.sid, relay: b64url(RELAY_KEY), then: held } : answering(f)),
+    take: () => new Promise((word) => words.push(word)),
+  });
+  await again.session.start();
+  await again.clock.advance(0);
+  assert.deepEqual(kinds(again), ["opening", "seen"]);
+  assert.equal(again.takes.length, 1, "one payload at a time");
+  assert.equal(again.offers, 0, "no new code while the server has the wallet's payloads");
+  words.shift()({ kind: "reply" });
+  await again.clock.advance(0);
+  assert.deepEqual(kinds(again), ["opening", "seen", "checking"]);
+  words.shift()(CONNECTED);
+  await again.clock.advance(0);
+  assert.deepEqual(again.connected, [{ address: ADDRESS }]);
+  assert.equal(again.offers, 0);
+  assert.ok(!again.events.some((e) => e.event === "connect_seen_expired"));
+  // Had the relay held nothing of the wallet's, the server's word on it brings the new code at once.
+  const keepJunk = new MemoryStorage();
+  const one = harness({ keep: keepJunk, take: () => ({ kind: "seen" }) });
+  await started(one);
+  const junkSid = sidOf(one);
+  one.links[0].deliver(new Uint8Array(60).fill(1), junkSid);
+  await one.clock.advance(0);
+  one.session.stop();
+  await one.clock.advance(SEEN_WAIT_MS + 60_000);
+  const junkWords = [];
+  const two = harness({
+    keep: keepJunk, clock: one.clock,
+    answer: (f) => (f.type === "link_open" ? { type: "link_opened", sid: f.sid, relay: b64url(RELAY_KEY), then: [{ type: "link_payload", sid: junkSid, payload: b64url(new Uint8Array(60).fill(9)) }] } : answering(f)),
+    take: () => new Promise((word) => junkWords.push(word)),
+  });
+  await two.session.start();
+  await two.clock.advance(0);
+  assert.equal(two.offers, 0);
+  junkWords.shift()({ kind: "ignored" });
+  await two.clock.advance(0);
+  assert.deepEqual(kinds(two), ["opening", "seen", "opening", "offer"]);
+  assert.equal(two.offers, 1);
+  assert.notEqual(sidOf(two), junkSid);
+  two.session.stop();
+});
+
+test("a server-held slot ends with its offer at the server: a read code whose relay stays away gives way to a fresh one then", async () => {
+  // The wallet read the code, the page was loaded again, and the code's relay answers no more. The same code stays
+  // while the server would still take its login — a relay away for a moment hands over what it parked —, and no longer.
+  let down = false;
+  const relays = ["/saltix/r/1/", "/saltix/r/2/"];
+  const keep = new MemoryStorage();
+  const first = harness({ keep, relays, take: () => ({ kind: "seen" }) });
+  await started(first);
+  const sid = sidOf(first);
+  first.links[0].deliver(new Uint8Array(60).fill(1), sid);
+  await first.clock.advance(30_000);
+  first.session.stop();
+  down = true;
+  const again = harness({ keep, relays, clock: first.clock, failDial: (base) => down && base === relays[0], take: () => ({ kind: "ignored" }) });
+  await again.session.start();
+  await again.clock.advance(0);
+  assert.deepEqual(kinds(again), ["opening", "seen"]);
+  assert.equal(sidOf(again), sid, "the code the wallet holds");
+  await again.clock.advance(SERVER_OFFER_LIFE_MS - 30_000 - 1);
+  assert.deepEqual(kinds(again), ["opening", "seen"], "no new code while the server would take this one's login");
+  assert.equal(again.offers, 0);
+  assert.ok(again.dials.every((base) => base === relays[0]), "the slot is at its own relay alone");
+  await again.clock.advance(1);
+  assert.deepEqual(kinds(again), ["opening", "seen", "opening", "offer"]);
+  assert.equal(again.offers, 1);
+  assert.equal(again.dials.at(-1), relays[1]);
+  assert.notEqual(sidOf(again), sid);
+  again.session.stop();
+  // A slot kept past its offer's life is not opened again at all: the server would take nothing for it.
+  const late = harness({ keep, relays, clock: again.clock, take: () => ({ kind: "ignored" }) });
+  await again.clock.advance(SERVER_OFFER_LIFE_MS);
+  const kept = sidOf(again);
+  await late.session.start();
+  await late.clock.advance(0);
+  assert.notEqual(sidOf(late), kept);
+  assert.equal(late.offers, 1);
+  assert.ok(!late.links.some((link) => link.sent.some((f) => f.type === "link_open" && f.sid === kept)));
+  late.session.stop();
 });
 
 test("a server that holds no such offer makes the page ask for a fresh one; one that cannot be reached leaves the login unchecked", async () => {

@@ -500,11 +500,15 @@ Vectors: `reply`, `confirm`, `refused_confirms`, `refusals` and `refused_refusal
 
 From Continue, within 40 seconds at most: **Connected** (the page's confirmation); **Refused** (the page's refusal:
 why, and for a refusal by its list the address to send its owner); **Login sent** (delivered, no answer within 10
-seconds: go back to the site; if it does not show you signed in, reload it and scan its new code); **Not delivered**
+seconds: go back to the site; if it does not show you signed in, reload it and sign in again); **Not delivered**
 (30 seconds and the relay never found the slot: scan the code the page shows now); **Failed** (could not sign, no
 relay, the relay refused). Delivery is tried again every 2.5 seconds while the relay finds no slot, for 30 seconds in
 all. The wallet records the page in its list of connected sites when the sheet ends Connected or Login sent, never
-Refused; a refused sheet is done with, so the same code read again opens a new one.
+Refused; a refused sheet is done with, so the same code read again opens a new one. A sign-in another app on the
+same phone asked for by a link ends in that app: the wallet steps behind it the moment the relay took the login, while
+it is still the app right behind, and a sheet that ends Connected or Login sent then leaves by itself (2026-12-27) — a
+page hidden behind the wallet takes the login when it is seen again. A link is read once, however often the system
+hands it back to the wallet.
 
 ### 14.4. The profile check has one reading
 

@@ -54,7 +54,7 @@ export const SEEN_WAIT_MS = 3 * 60_000;
 /** The slot is opened again this often, so it never goes idle (5 minutes, 09-relay §10.3). */
 export const KEEP_MS = 60_000;
 /** A slot lives this long in all; the page gives up waiting then (09-relay §10.3). A server's offer lives less
- *  (`SERVER_OFFER_LIFE_MS`, §15.4). */
+ *  (`SERVER_OFFER_LIFE_MS`, §15.4), and a server-held page's slot with it. */
 export const SLOT_LIFE_MS = 30 * 60_000;
 /** How many replaced codes go on listening at once (`ConnectSession.retired`): the three a code of a minute's life
  *  leaves behind within `SEEN_WAIT_MS`. More would be connections held for codes nobody reads. */
@@ -185,6 +185,9 @@ interface KeptSlot {
   name: string;
   opened: number;
   seen: boolean;
+  /** When the wallet read the code, where it did: the wait for its login counts from then, however often the page is
+   *  loaded again. */
+  seenAt?: number;
   held: boolean;
 }
 
@@ -252,6 +255,9 @@ export class ConnectSession<T> {
   private readonly keep: KeptSlotStore | null;
   /** How long an unseen code is shown (`qrLifeMs`). */
   private readonly qrLife: number;
+  /** How long a slot is of use from its opening: the relay's half hour, and in the server-held mode the offer's life at
+   *  the server — past it the server takes no login for it, so the page neither waits on it nor opens it again. */
+  private readonly life: number;
   /** The visitor took the offer to the wallet on this phone: it stays until the slot's end. */
   private held = false;
   /** When the code was last shown as read: the wait for its login counts from it (`SEEN_WAIT_MS`). */
@@ -282,6 +288,7 @@ export class ConnectSession<T> {
     this.userAgent = o.userAgent ?? (typeof navigator === "undefined" ? "" : navigator.userAgent);
     this.keep = o.keep === undefined ? defaultKeep() : o.keep;
     this.qrLife = qrLifeOf(o.qrLifeMs, !!o.courier);
+    this.life = o.courier ? SERVER_OFFER_LIFE_MS : SLOT_LIFE_MS;
   }
 
   get current(): Phase {
@@ -324,12 +331,20 @@ export class ConnectSession<T> {
         opened?.link.close();
         return;
       }
-      if (opened && opened.link.network === this.o.networkKind && equal(opened.relay, fromB64Loose(kept.relay) ?? new Uint8Array())) {
-        const offer: Offer = { relay: opened.relay, sid: keys.sid, boxKey: keys.boxKey, page: keys.page, origin: this.o.origin, name: kept.name };
+      const relay = fromB64Loose(kept.relay)!;
+      // No answer, and the wallet holds this code — it read it, or the visitor took it to Saltix on this phone: its
+      // login is at this slot or on its way to it, so the slot stays the page's, its connection down and opened again
+      // as a dropped one is (`reopen`). A phone back from the wallet has no network for a moment, and a relay counts a
+      // connection that died unseen as the slot's holder for a minute and a half (`sid_taken`, 09-relay §3): a fresh
+      // code there would leave the login parked for nobody. A code nobody holds gives way to a fresh one at once.
+      const waited = !opened && (kept.seen || kept.held);
+      if (waited || (opened && opened.link.network === this.o.networkKind && equal(opened.relay, relay))) {
+        const offer: Offer = { relay, sid: keys.sid, boxKey: keys.boxKey, page: keys.page, origin: this.o.origin, name: kept.name };
         this.seen = kept.seen;
+        this.seenAt = kept.seenAt ?? this.now();
         this.held = kept.held;
-        this.place(kept.base, keys, offer, kept.opened, opened.link, opened.early);
-        this.o.events.telemetry("connect_resumed", { relay: this.o.relays.indexOf(kept.base) + 1, ms: this.now() - kept.opened, held: kept.held });
+        this.place(kept.base, keys, offer, kept.opened, opened?.link ?? null, opened?.early);
+        this.o.events.telemetry("connect_resumed", { relay: this.o.relays.indexOf(kept.base) + 1, ms: this.now() - kept.opened, held: kept.held, seen: kept.seen, link: !!opened });
         return;
       }
       opened?.link.close();
@@ -376,8 +391,9 @@ export class ConnectSession<T> {
     this.fail("no_relay");
   }
 
-  /** The slot is held: its offer shown, kept across a reload, kept open, and its times set. */
-  private place(base: string, keys: SessionKeys, offer: Offer, opened: number, link: RelayLink, early: Frame[] = []): void {
+  /** The slot is held: its offer shown, kept across a reload, kept open, and its times set. `link` is null for a kept
+   *  slot whose relay did not answer on the page's load: its connection is opened as a dropped one is. */
+  private place(base: string, keys: SessionKeys, offer: Offer, opened: number, link: RelayLink | null, early: Frame[] = []): void {
     const text = offerText(offer);
     this.slot = { base, keys, offer, text, link: offerLink(offer), app: offerAppLink(offer, this.userAgent), opened, link_: link, reply: null, queue: [], forwarding: false, replied: false };
     this.remember();
@@ -392,11 +408,15 @@ export class ConnectSession<T> {
 
   /** The slot's connection listened to and kept open, and the slot's times set: when its code is replaced if nobody
    *  read it, and its own end. */
-  private watch(slot: Slot, link: RelayLink, early: Frame[] = []): void {
-    this.attach(link, early);
+  private watch(slot: Slot, link: RelayLink | null, early: Frame[] = []): void {
+    if (link) this.attach(link, early);
+    else {
+      this.o.events.reconnecting(true);
+      void this.reopen();
+    }
     this.every(KEEP_MS, () => this.keepOpen());
     this.after(Math.max(0, slot.opened + this.qrLife - this.now()), () => this.expire());
-    this.after(Math.max(0, slot.opened + SLOT_LIFE_MS - this.now()), () => {
+    this.after(Math.max(0, slot.opened + this.life - this.now()), () => {
       if (this.phase.kind !== "connected" && this.phase.kind !== "checking") void this.start({ fresh: true });
     });
   }
@@ -482,8 +502,9 @@ export class ConnectSession<T> {
     const sound =
       typeof kept === "object" && kept !== null && typeof kept.base === "string" && this.o.relays.includes(kept.base) && typeof kept.opened === "number" &&
       typeof kept.name === "string" && [kept.relay, kept.sid, kept.boxKey, kept.page].every(key) &&
-      (this.o.courier ? kept.boxSecret === undefined : key(kept.boxSecret));
-    if (!sound || this.now() - kept.opened >= SLOT_LIFE_MS || this.now() < kept.opened) {
+      (this.o.courier ? kept.boxSecret === undefined : key(kept.boxSecret)) &&
+      (kept.seenAt === undefined || (typeof kept.seenAt === "number" && kept.seenAt >= kept.opened && kept.seenAt <= this.now()));
+    if (!sound || this.now() - kept.opened >= this.life || this.now() < kept.opened) {
       this.forget();
       return null;
     }
@@ -495,7 +516,7 @@ export class ConnectSession<T> {
     if (!this.keep || !slot) return;
     const kept: KeptSlot = {
       base: slot.base, relay: b64url(slot.offer.relay), sid: b64url(slot.keys.sid), boxKey: b64url(slot.keys.boxKey), page: b64url(slot.keys.page),
-      name: slot.offer.name, opened: slot.opened, seen: this.seen, held: this.held,
+      name: slot.offer.name, opened: slot.opened, seen: this.seen, held: this.held, ...(this.seen ? { seenAt: this.seenAt } : {}),
       ...(slot.keys.boxSecret ? { boxSecret: b64url(slot.keys.boxSecret) } : {}),
     };
     try {
@@ -632,7 +653,7 @@ export class ConnectSession<T> {
 
   private keepOpen(): void {
     const slot = this.slot;
-    if (!slot || !slot.link_ || this.now() - slot.opened >= SLOT_LIFE_MS) return;
+    if (!slot || !slot.link_ || this.now() - slot.opened >= this.life) return;
     slot.link_.send({ type: "link_open", sid: b64url(slot.keys.sid) });
   }
 
@@ -709,8 +730,10 @@ export class ConnectSession<T> {
     if (payload.kind === "reply") {
       // Where the wallet waits for the page's word: kept for the grant that follows (§14.2 step 3). Anyone who saw the
       // QR could deliver one, so it counts only for the grant whose login it names.
+      const first = slot.reply === null;
       slot.reply = payload.reply;
       this.o.events.telemetry("connect_reply");
+      if (first) this.replied();
       return;
     }
     if (this.phase.kind === "checking" || this.phase.kind === "connected") return;
@@ -730,28 +753,43 @@ export class ConnectSession<T> {
   private read(slot: Slot, meta: { replaced?: boolean; behind?: number } = {}): void {
     this.endRetired();
     this.seen = true;
+    this.seenAt = this.now();
     this.remember();
     this.o.events.telemetry("connect_seen", { ms: this.now() - slot.opened, ...meta });
     this.setPhase({ kind: "seen", offer: slot.offer, text: slot.text, link: slot.link, app: slot.app });
     this.awaitLogin();
   }
 
-  /** The code was read: its login is waited for `SEEN_WAIT_MS` from now. */
+  /** The code was read at `seenAt`: its login is waited for `SEEN_WAIT_MS` from then — a page loaded again counts on
+   *  from the reading it kept, so loading it again and again does not put the new code off. */
   private awaitLogin(): void {
-    const at = (this.seenAt = this.now());
-    this.after(SEEN_WAIT_MS, () => this.loginLate(at));
+    const at = this.seenAt;
+    this.after(Math.max(0, at + SEEN_WAIT_MS - this.now()), () => this.loginLate(at));
   }
 
-  /** A read code whose login did not come: a new one, once the page is in front with its slot connected and no grant
-   *  is being checked; until then it looks again every minute. A refused grant waited for afresh ends this wait. */
+  /** The wallet said where it waits for the page's word, for the first time on this code: it has approved, and its
+   *  grant is right behind. The wait for the login begins anew, so the code is not replaced between the two. Once a
+   *  code: whoever saw it can send a reply too, and must not hold a read code on the screen for as long as it likes. */
+  private replied(): void {
+    if (!this.seen) return;
+    this.seenAt = this.now();
+    this.remember();
+    this.awaitLogin();
+  }
+
+  /** A read code whose login did not come: a new one, once the page is in front with its slot connected, nothing of it
+   *  on its way to the server and no grant being checked; until then it looks again every minute. What the relay handed
+   *  over goes first: the server's word on it brings this back (`forward`). A wait begun anew ends the one before. */
   private loginLate(at: number): void {
     const kind = this.phase.kind;
-    if (this.seenAt !== at || (kind !== "seen" && kind !== "checking")) return;
-    if (kind === "checking" || !this.visible() || !this.slot?.link_) {
+    const slot = this.slot;
+    if (this.seenAt !== at || !slot || (kind !== "seen" && kind !== "checking")) return;
+    if (slot.forwarding) return;
+    if (kind === "checking" || !this.visible() || !slot.link_) {
       this.after(KEEP_MS, () => this.loginLate(at));
       return;
     }
-    this.o.events.telemetry("connect_seen_expired");
+    this.o.events.telemetry("connect_seen_expired", { ms: this.now() - at });
     void this.start({ fresh: true });
   }
 
@@ -854,6 +892,8 @@ export class ConnectSession<T> {
       }
     } finally {
       slot.forwarding = false;
+      // A read code past its wait held its place while its payloads were with the server.
+      if (this.slot === slot && !this.stopped && this.phase.kind === "seen" && this.now() >= this.seenAt + SEEN_WAIT_MS) this.loginLate(this.seenAt);
     }
   }
 
@@ -869,11 +909,14 @@ export class ConnectSession<T> {
         if (!this.seen) this.noticed(slot, true);
         else if (checking) this.setPhase(this.backPhase(slot));
         return;
-      case "reply":
+      case "reply": {
+        const first = !slot.replied;
         slot.replied = true;
         this.o.events.telemetry("connect_reply", { ms });
         if (checking) this.setPhase(this.backPhase(slot));
+        if (first) this.replied();
         return;
+      }
       case "refused":
         // The server's refusal, and what it sealed for the wallet; an offer it no longer holds is told to nobody.
         this.refused(slot, answer.reason, { ms }, answer.confirm ?? null);

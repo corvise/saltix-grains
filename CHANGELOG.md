@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- connect: **a page loaded again in the middle of a sign-in keeps to it** (Saltix 19-connect §14.1; docs/agents/sdk.md,
+  2026-12-27). `connect.offer()` resolves on a resumed read code — its session begins with `seen`, and the promise
+  waited for an `offer` that never came. The 3 minutes a read code waits for its login count from the reading, not
+  from each load, and begin anew once at the wallet's reply; a code past them is not replaced while what the relay
+  handed over is with the server. A kept code the wallet holds stays the page's where its relay does not answer on
+  the load (`reconnecting`, opened as a dropped slot is) instead of giving way to a fresh one at the first failure,
+  and a server-held slot lives its offer's 5 minutes at the server, not the relay's 30. Telemetry:
+  `connect_resumed {seen, link}`, `connect_seen_expired {ms}`.
 - grain: **a write counts against the app's allowance from its opening** (`AppFolder`; Saltix 65-cloud §7.2). Several
   writes opened at once each passed as the only one, in Saltix on Android and in the folder `grain dev` plays; now the
   one that no longer fits is refused `4100` with `needs`, and `grain.files.usage()`'s `room` says what is left beside

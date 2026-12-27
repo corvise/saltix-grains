@@ -223,6 +223,9 @@ export function createConnect(o: ConnectOptions): SaltixConnect {
       case "seen":
         current = view(p, null);
         emit("seen", current);
+        // A page loaded again while the wallet holds its code begins here, with no `offer` before it: whoever asked
+        // for the offer has it now.
+        settle(current);
         return;
       case "checking":
         emit("checking", {});

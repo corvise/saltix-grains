@@ -146,6 +146,28 @@ Tests import `dist/`: build the package before running its tests by path, and ag
 
 ## Decisions
 
+- **2026-12-27, a page loaded again in the middle of a sign-in** (`session.ts`, `client.ts`; Saltix 19-connect §14.1;
+  docs/decisions.md of that day; after the owner's sign-in at salarium.io that stood on a running edge):
+  - **`connect.offer()` resolves on a resumed read code.** Such a session's first event is `seen` with no `offer`
+    before it, and the promise was settled by `offer` alone: `await connect.offer()` on the load never returned, and a
+    page that drew its code from the `offer` event alone showed nothing. Rejected: an `offer` event before the `seen`
+    (a page would show a countdown for a code that has none).
+  - **The wait for a read code's login counts from its reading** (`seenAt`, kept with the slot), not from the load:
+    loading the page again and again put the new code off three minutes each time. It begins anew once a code, at the
+    wallet's reply — the wallet has approved, its grant is right behind, and a code replaced between the two loses a
+    signed login. Once, since whoever saw the code can send a reply. And a read code past its wait is not replaced
+    while what the relay handed over is with the server (`forward`): a relay hands a parked slot's payloads over in
+    their order now (09-relay §10.3 step 6a), the notice and the reply before the grant, and the page says *checking*
+    only for the last.
+  - **A kept code the wallet holds outlives a relay that does not answer on the load.** It was forgotten for a fresh
+    code at the first failure — the login then parked for nobody, the wallet told *delivered*. Now it is the page's
+    slot with its connection down, opened as a dropped one is. Rejected: a fixed number of attempts and then a fresh
+    code (with no network at all the fresh code fails too, and the slot that held the login is gone); trying another
+    relay (the code names its relay). A code nobody holds still gives way at once.
+  - **A server-held slot lives as long as its offer at the server** (`SERVER_OFFER_LIFE_MS`, 5 minutes), not the
+    relay's 30: past it the server takes no login for it, so the page neither waits on it nor opens it again after a
+    reload.
+
 - **2026-12-25, the SDK's own finder of relays is retired** (Saltix 41-transport §18.7; docs/decisions.md of that
   day): relays are found by the chain's own client alone (`reachChain` over `FoundRelays`), and what the entries of
   2026-11-04 below decided — one relay counted once, anchors alone confirming, the genesis by agreement — is that

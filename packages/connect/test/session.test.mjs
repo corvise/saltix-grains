@@ -600,23 +600,64 @@ test("a read code waits while the page is hidden or its slot reconnects, so a lo
   assert.equal(last(cancelled).kind, "offer");
   assert.equal(cancelled.keyCount, 2);
   cancelled.session.stop();
-  // A read code kept across a reload waits for its login the same way.
+  // A read code kept across a reload waits for its login from its reading, not from the reload: a page loaded again a
+  // minute after the wallet read its code shows a new one two minutes later.
   const keep = new MemoryStorage();
   const before = harness({ keep });
   await started(before);
   const k = offerOf(before);
   before.links[0].deliver(sealLinkPayload(k.offer.boxKey, k.offer.sid, k.offer.page, encodeSeen(1n)), k.sid);
-  await before.clock.advance(0);
+  await before.clock.advance(60_000);
   before.session.stop();
   const resumed = harness({ keep, clock: before.clock });
   await resumed.session.start();
   await resumed.clock.advance(0);
   assert.equal(last(resumed).kind, "seen");
   assert.equal(resumed.keyCount, 0, "the same slot");
-  await resumed.clock.advance(SEEN_WAIT_MS);
+  await resumed.clock.advance(SEEN_WAIT_MS - 60_000 - 1);
+  assert.equal(last(resumed).kind, "seen");
+  await resumed.clock.advance(1);
   assert.equal(last(resumed).kind, "offer");
   assert.equal(resumed.keyCount, 1);
+  assert.equal(resumed.events.find((e) => e.event === "connect_seen_expired").meta.ms, SEEN_WAIT_MS);
   resumed.session.stop();
+  // Loaded again past the wait, with nothing held at the relay: the new code at once, however often it is loaded.
+  const longAgo = harness({ keep: new MemoryStorage() });
+  await started(longAgo);
+  const la = offerOf(longAgo);
+  longAgo.links[0].deliver(sealLinkPayload(la.offer.boxKey, la.offer.sid, la.offer.page, encodeSeen(1n)), la.sid);
+  await longAgo.clock.advance(0);
+  longAgo.session.stop();
+  await longAgo.clock.advance(SEEN_WAIT_MS + 5_000);
+  const reloaded = harness({ keep: longAgo.session["keep"], clock: longAgo.clock });
+  await reloaded.session.start();
+  await reloaded.clock.advance(0);
+  assert.deepEqual(kinds(reloaded), ["opening", "seen", "opening", "offer"]);
+  assert.notEqual(offerOf(reloaded).sid, la.sid);
+  reloaded.session.stop();
+});
+
+test("the wallet's reply begins the wait for its login anew, once a code", async () => {
+  const h = harness();
+  await started(h);
+  const { offer, sid } = offerOf(h);
+  const grant = grantFor(offer, h.clock.now);
+  h.links[0].deliver(sealedFor({ offer }, encodeSeen(1n)), sid);
+  // The wallet approved a second before the wait's end: its grant is right behind, and the code stays for it.
+  await h.clock.advance(SEEN_WAIT_MS - 1_000);
+  h.links[0].deliver(replyFor(offer, grant), sid);
+  await h.clock.advance(2_000);
+  assert.equal(last(h).kind, "seen");
+  assert.equal(h.keyCount, 1);
+  // A second reply — whoever saw the code can send one — renews nothing: the wait ends three minutes after the first.
+  await h.clock.advance(SEEN_WAIT_MS - 3_000);
+  h.links[0].deliver(replyFor(offer, grant), sid);
+  await h.clock.advance(999);
+  assert.equal(last(h).kind, "seen");
+  await h.clock.advance(1);
+  assert.equal(last(h).kind, "offer");
+  assert.equal(h.keyCount, 2);
+  h.session.stop();
 });
 
 test("an offer the visitor took to Saltix on this phone stays", async () => {
@@ -942,6 +983,70 @@ test("a payload the relay held for the slot, sent right after link_opened on res
   await again.clock.advance(0);
   assert.deepEqual(again.connected, ["account ed25519"]);
   assert.deepEqual(again.phases.map((p) => p.kind), ["opening", "offer", "checking", "connected"]);
+});
+
+test("a kept slot the wallet holds stays the page's while its relay does not answer on the page's load", async () => {
+  // The wallet read the code, the page was unloaded, and on its load the relay cannot be reached — a phone back from
+  // the wallet with no network yet: the same code, shown as read, its connection opened as a dropped one is.
+  let up = true;
+  const keep = new MemoryStorage();
+  const first = harness({ keep, failDial: () => !up });
+  await started(first);
+  const { offer, sid } = offerOf(first);
+  first.links[0].deliver(sealedFor({ offer }, encodeSeen(1n)), sid);
+  await first.clock.advance(0);
+  first.session.stop();
+  up = false;
+  const grant = grantFor(offer, first.clock.now);
+  const held = [replyFor(offer, grant), sealedFor({ offer }, encodeGrant(grant))].map((payload) => ({ type: "link_payload", sid, payload: b64url(payload) }));
+  const again = harness({
+    keep, clock: first.clock, failDial: () => !up,
+    answer: (_base, f) => (f.type === "link_open" ? { type: "link_opened", sid: f.sid, relay: b64url(RELAY_KEY), then: held } : answering(true)(_base, f)),
+  });
+  await again.session.start();
+  await again.clock.advance(0);
+  assert.deepEqual(kinds(again), ["opening", "seen"]);
+  assert.equal(offerOf(again).sid, sid, "the code the wallet holds");
+  assert.equal(again.keyCount, 0);
+  assert.deepEqual(again.reconnecting, [true]);
+  const resumed = again.events.find((e) => e.event === "connect_resumed").meta;
+  assert.deepEqual([resumed.seen, resumed.link], [true, false]);
+  assert.ok(!named(again, "connect_resume_failed"));
+  // The relay answers: the slot is opened again, and what it held — the reply, then the grant — is taken in order.
+  up = true;
+  await again.clock.advance(1_000);
+  assert.deepEqual(again.reconnecting, [true, false]);
+  assert.deepEqual(again.connected, ["account ed25519"]);
+  assert.deepEqual(kinds(again), ["opening", "seen", "checking", "connected"]);
+  await again.clock.advance(CONFIRM_DELIVERED_MS);
+  assert.deepEqual(confirms(again), ["delivered"]);
+  // A code taken to Saltix on this phone, not yet read, is held the same way.
+  const keepHeld = new MemoryStorage();
+  const one = harness({ keep: keepHeld, failDial: () => !up });
+  await started(one);
+  const heldSid = offerOf(one).sid;
+  one.session.handOff();
+  one.session.stop();
+  up = false;
+  const two = harness({ keep: keepHeld, clock: one.clock, failDial: () => !up });
+  await two.session.start();
+  await two.clock.advance(0);
+  assert.equal(last(two).kind, "offer");
+  assert.equal(offerOf(two).sid, heldSid);
+  two.session.stop();
+  // A code nobody holds gives way to a fresh one at once, as before: here no relay answers, so the session fails.
+  const keepIdle = new MemoryStorage();
+  up = true;
+  const idle = harness({ keep: keepIdle, failDial: () => !up });
+  await started(idle);
+  idle.session.stop();
+  up = false;
+  const gone = harness({ keep: keepIdle, clock: idle.clock, failDial: () => !up });
+  await gone.session.start();
+  await gone.clock.advance(0);
+  assert.equal(gone.events.find((e) => e.event === "connect_resume_failed")?.meta.kind, "unreachable");
+  assert.deepEqual(last(gone), { kind: "failed", reason: "no_relay" });
+  assert.equal(keepIdle.getItem(KEPT_SLOT_KEY), null);
 });
 
 test("a hidden page dials nothing while its connection is down, and opens the slot the moment it is in front", async () => {

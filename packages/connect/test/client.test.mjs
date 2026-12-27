@@ -105,6 +105,24 @@ test("an offer, the wallet's notice and a grant: connected, kept, restored, disc
   assert.ok(!again.events.some((e) => /[0-9a-f]{16}/.test(e)), "telemetry names no account");
 });
 
+test("a page loaded again while the wallet holds its code has its offer: the promise resolves on the notice it kept", async () => {
+  const keep = new MemoryStorage();
+  const t = setup({ options: { keep } });
+  t.lastOffer = await t.connect.offer();
+  deliver(t, encodeSeen(1n));
+  assert.equal(t.connect.phase, "seen");
+  // The reload: a new page over what the first kept. Its session's first word is `seen`, with no `offer` before it.
+  const again = setup({ options: { keep } });
+  const offer = await again.connect.offer();
+  assert.equal(offer.text, t.lastOffer.text, "the code the wallet read");
+  assert.equal(offer.expiresAt, null, "read: it waits for the login, not for its time");
+  assert.equal(again.connect.phase, "seen");
+  assert.deepEqual(again.seen.map(([e]) => e), ["seen"]);
+  assert.equal(await again.connect.offer(), offer);
+  t.connect.cancel();
+  again.connect.cancel();
+});
+
 test("a grant for another origin or out of time is refused, and each refusal ends its code: a fresh one at once", async () => {
   const t = setup();
   t.lastOffer = await t.connect.offer();

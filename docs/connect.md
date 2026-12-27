@@ -173,7 +173,10 @@ signs the origin, so the account claims the site.
   code less time: saltix.io's own sign-in page shows each code for a minute (`qrLifeMs: 60_000`). A code the wallet
   read waits 3 minutes for its login (`SEEN_WAIT_MS`; afresh after a refused grant): when none comes — the person
   cancelled in Saltix or put the phone down — a new code comes by itself, once the page is in front with its slot
-  connected and no grant is being checked, so a login the relay held for a page in the background is taken first.
+  connected, nothing the relay handed over still on its way to your server and no grant being checked, so a login the
+  relay held for a page in the background is taken first. The 3 minutes count from the reading, however often the
+  page is loaded again; they begin anew once, when the wallet says where it waits for the page's word — it has
+  approved then, and its grant is right behind.
   Show no button for a new code, as the dialog shows none: `connect.renew()` (a new code at once) is rarely needed — a
   page's own *Try again* after a failure, when there is no code to wait for.
 - **A code that changed is still heard.** The page learns that Saltix read a code from one notice, and a notice can
@@ -541,8 +544,15 @@ on it has only to render what the client tells it.
    the slot again (09-relay §10.3 step 6a; the client takes what comes right after `link_opened`). While the page is
    hidden (a phone's browser behind Saltix has no network) the client dials nothing — each attempt would fail and
    count — and opens the slot the moment the page is in front again (`connect.wake()` on `visibilitychange`).
-   `connect.offer()` on load resumes; `connect.renew()` is fresh. Telemetry `connect_resumed`,
-   `connect_resume_failed {kind}`.
+   `connect.offer()` on load resumes; `connect.renew()` is fresh. A code the wallet holds — read, or taken to Saltix
+   on this phone — stays the page's code **even where its relay does not answer on the load** (a phone back from the
+   wallet has no network for a moment; a relay counts a connection that died unseen as the slot's holder for a minute
+   and a half): the client shows it, says `reconnecting`, and opens the slot as it opens a dropped one, until the
+   slot's end — the relay's 30 minutes, and in the server-held mode the offer's 5 at your server, past which a kept
+   slot is not opened again at all. A code nobody holds gives way to a fresh one at once. **On a resumed read code the
+   session's first event is `seen`, with no `offer` before it**, and the promise of `connect.offer()` resolves with
+   that code (`expiresAt: null`): draw the code from either. Telemetry `connect_resumed {held, seen, link}` (`link`:
+   whether the relay answered on the load), `connect_resume_failed {kind}`.
 5. **The confirmation is the client's.** When the grant checks, the client sends the wallet's reply slot a
    `ConnectConfirm` sealed to the wallet's key (the reply the wallet delivered right before the grant names the slot,
    the key and the login; in the server-held mode the server seals it and the client delivers it), waits up to 5
@@ -565,7 +575,7 @@ on it has only to render what the client tells it.
 |---|---|
 | A login's time | within 10 minutes of the page's clock |
 | A connection kept | 30 days, or until the visitor disconnects |
-| An offer shown | 2 minutes unseen (`qrLifeMs`: 30 seconds to 10 minutes; 3 at most in the server-held mode), and 3 minutes read with no login (`SEEN_WAIT_MS`), then a new slot and new keys by itself; the slot is kept open every minute, 30 minutes in all |
+| An offer shown | 2 minutes unseen (`qrLifeMs`: 30 seconds to 10 minutes; 3 at most in the server-held mode), and 3 minutes read with no login (`SEEN_WAIT_MS`), then a new slot and new keys by itself; the slot is kept open every minute, 30 minutes in all (in the server-held mode the offer's 5 at the server) |
 | An offer replaced unread | heard 3 minutes more (`SEEN_WAIT_MS`), three at most at once (`RETIRED_MAX`), in the server-held mode within the offer's 5 minutes at the server; the wallet's word on it makes it the page's code again |
 | An offer at a server (the server-held mode) | 5 minutes from its making, then dropped with its keys; one grant per offer (`sid` spent with it); 10 000 offers kept at most, the oldest dropped first |
 | An offer's name | 1–40 bytes; its origin at most 128 bytes |
