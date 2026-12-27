@@ -438,11 +438,13 @@ reaches nothing else of the cloud, but files the person picks for it (`grain_clo
   view carries no binary messages answers `grain_files_put` `4200`.
 - **A read** is the page's own: a file of the folder at its origin's reserved path `/.well-known/saltix-files/<path>`
   (each name percent-encoded), which the wallet serves — `200` with its type, `206` to a `Range`, `404` where nothing
-  stands, `504` where its bytes could not be brought. `grain_files_get` first brings the bytes to the device where they
+  stands, `504` where its bytes could not be brought —, under a sealed app's own headers: a page or a worker made of a
+  file there reaches the manifest's origins and no other. `grain_files_get` first brings the bytes to the device where they
   are not.
 - **The allowance**: an app holds 100 MiB of the person's storage with nothing asked; past it a write is `4100` with
   `data.needs`, and `grain_files_allow`, from a tap, asks the person on the wallet's own sheet for 1, 2 or 5 GiB or all
-  that is left. Every device of the person holds the app to the answer. Past the person's own storage a write is `4507`.
+  that is left. A write counts whole from its opening until it ends, and a page that begins ends the writes of the one
+  before it. Every device of the person holds the app to the answer. Past the person's own storage a write is `4507`.
 
 **The person's database** (`grain.db`, version 5). The SDK's, on the files: collections of records under ids the page
 chooses (1–128 bytes), each record an object of JSON of at most 256 KiB; indexes declared by fields; `get`, `put`,

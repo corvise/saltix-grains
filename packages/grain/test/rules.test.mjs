@@ -278,6 +278,24 @@ test("a listing comes a page at a time, a write left alone is ended, and the all
   assert.equal(folder.allow("all").allowance, folder.used + FILE_MAX_BYTES);
 });
 
+test("a write counts from its opening until it ends", () => {
+  const folder = new AppFolder(() => FILE_MAX_BYTES);
+  const half = FILES_UNASKED / 2;
+  const { write } = folder.put({ path: "a", size: half }, 0);
+  assert.equal(folder.usage().room, half);
+  assert.ok("write" in folder.put({ path: "b", size: half }, 0));
+  assert.deepEqual(folder.usage(), { used: 0, allowance: FILES_UNASKED, room: 0 });
+  assert.equal(folder.put({ path: "c", size: 1 }, 0).needs, 1, "of several opened at once none passes as the only one");
+  assert.ok("write" in folder.put({ path: "a", size: half }, 0), "one more at the same path is one file in the end");
+  assert.equal(folder.usage().room, 0);
+  assert.equal(folder.piece(pieceOf(write, 5, new Uint8Array([1])), 0).refuse, -32602);
+  assert.ok("write" in folder.put({ path: "c", size: 1 }, FILE_WRITE_IDLE_MS + 1), "left alone, they are ended");
+  const little = new AppFolder(() => 100);
+  little.put({ path: "d", size: 60 }, 0);
+  assert.equal(little.put({ path: "e", size: 41 }, 0).refuse, STORAGE_FULL);
+  assert.ok("write" in little.put({ path: "e", size: 40 }, 0));
+});
+
 test("a move takes an entry with what it holds; a removal is for good", () => {
   const folder = new AppFolder();
   folder.place("a/b/c.txt", new Uint8Array([1]), "text/plain", 0);

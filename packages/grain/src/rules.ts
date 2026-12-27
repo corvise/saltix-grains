@@ -284,11 +284,11 @@ export function filePath(path: unknown): { names: string[] } | Refusal {
 
 /** What the app's folder and the person's storage hold, as `grain_files_put` is judged against them. */
 export interface FilesRoom {
-  /** The bytes of the app's folder. */
+  /** The bytes of the app's folder, with what the writes open now add to it: each is counted from its opening. */
   used: number;
   /** The app's allowance: `FILES_UNASKED`, or what the person allowed. */
   allowance: number;
-  /** What the person's storage has room for now. */
+  /** What the person's storage has room for now, beside those writes. */
   free: number;
 }
 
@@ -387,7 +387,17 @@ export class AppFolder {
 
   usage(): { used: number; allowance: number; room: number } {
     const used = this.used;
-    return { used, allowance: this.allowance, room: Math.max(0, Math.min(this.allowance - used, this.free())) };
+    return { used, allowance: this.allowance, room: Math.max(0, Math.min(this.allowance - used, this.free()) - this.opened()) };
+  }
+
+  /** What the writes open now add to the folder as they end, but those at `path`: each is counted from its opening, or of
+   *  several opened at once every one would pass as the only one; of two at one path the larger. */
+  private opened(path?: string): number {
+    const at = new Map<string, number>();
+    for (const open of this.writes.values()) if (open.path !== path) at.set(open.path, Math.max(open.size, at.get(open.path) ?? 0));
+    let n = 0;
+    for (const [one, size] of at) n += size - (this.entries.get(one)?.bytes.length ?? 0);
+    return n;
   }
 
   /** A folder's entries, by name, a page of `FILES_PAGE` at a time after the name `after`. */
@@ -415,7 +425,9 @@ export class AppFolder {
   put(params: { path?: unknown; size?: unknown; type?: unknown }, now: number): { write: string } | (Refusal & { needs?: number }) {
     const at = this.entries.get(params.path as string);
     if (at?.kind === "folder") return { refuse: -32602, message: "path: a folder stands there" };
-    const refused = filePutRule(params, { used: this.used, allowance: this.allowance, free: this.free() }, at?.bytes.length ?? 0);
+    this.expire(now);
+    const opened = this.opened(params.path as string);
+    const refused = filePutRule(params, { used: this.used + opened, allowance: this.allowance, free: this.free() - opened }, at?.bytes.length ?? 0);
     if (refused) return refused;
     const names = (params.path as string).split("/");
     for (let i = 1; i < names.length; i++) {

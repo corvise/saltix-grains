@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- grain: **a write counts against the app's allowance from its opening** (`AppFolder`; Saltix 65-cloud §7.2). Several
+  writes opened at once each passed as the only one, in Saltix on Android and in the folder `grain dev` plays; now the
+  one that no longer fits is refused `4100` with `needs`, and `grain.files.usage()`'s `room` says what is left beside
+  the writes under way. And a file of the folder read at its reserved path carries what the bundle's files do, the
+  Content-Security-Policy with it: a page or a worker made of one reaches the manifest's origins alone.
 - cli, grain: **a site is read by the reader Saltix opens it by** (Saltix 67-sites §3 to §5; docs/decisions.md,
   2026-12-25, *One reader of the network's sites*). `grain dev` and `grain lint` ask the chain's client what an address
   under `.salt`, a site's mark and a path are, and `grain dev` what every file of a sealed app is served as and with.
