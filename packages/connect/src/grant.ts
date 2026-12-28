@@ -15,6 +15,8 @@ export const GRANT_VERSION = 1;
 export const SEEN_TAG = 0;
 /** A `ConnectReply`'s first byte: where the page confirms (19-connect §14.2). */
 export const REPLY_TAG = 2;
+/** A `ConnectDecline`'s first byte: the person said no on the phone (19-connect §4 step 3). */
+export const DECLINE_TAG = 7;
 /** A `ConnectConfirm`'s first byte. */
 export const CONFIRM_VERSION = 1;
 /** A `ConnectRefusal`'s first byte: the page's other answer at the reply slot (§14.2). */
@@ -110,6 +112,7 @@ export type ConnectAnswer = { kind: "confirm"; confirm: ConnectConfirm } | { kin
 
 export type ConnectPayload =
   | { kind: "seen"; at: bigint }
+  | { kind: "declined"; at: bigint }
   | { kind: "grant"; grant: ConnectGrant; bytes: Uint8Array }
   | { kind: "reply"; reply: ConnectReply };
 
@@ -161,6 +164,8 @@ export function encodeGrant(g: ConnectGrant): Uint8Array {
 }
 
 export const encodeSeen = (at: bigint): Uint8Array => new Writer().u8(SEEN_TAG).u64(at).done();
+
+export const encodeDecline = (at: bigint): Uint8Array => new Writer().u8(DECLINE_TAG).u64(at).done();
 
 export const encodeReply = (r: ConnectReply): Uint8Array =>
   new Writer().u8(REPLY_TAG).fixed(r.relay, 32).fixed(r.sid, 32).fixed(r.key, 32).fixed(r.login, 32).done();
@@ -275,14 +280,14 @@ export function checkConfirm(c: ConnectConfirm, login: Uint8Array, nowMs: number
  *  a reply by its first byte 2. */
 export function decodePayload(bytes: Uint8Array): ConnectPayload {
   if (bytes.length === 0) throw new ConnectError("encoding", "empty");
-  if (bytes[0] !== SEEN_TAG && bytes[0] !== GRANT_VERSION && bytes[0] !== REPLY_TAG) throw new ConnectError("version", String(bytes[0]));
+  if (bytes[0] !== SEEN_TAG && bytes[0] !== GRANT_VERSION && bytes[0] !== REPLY_TAG && bytes[0] !== DECLINE_TAG) throw new ConnectError("version", String(bytes[0]));
   const r = new Reader(bytes);
   try {
     const first = r.u8();
-    if (first === SEEN_TAG) {
+    if (first === SEEN_TAG || first === DECLINE_TAG) {
       const at = r.u64();
       r.end();
-      return { kind: "seen", at };
+      return { kind: first === SEEN_TAG ? "seen" : "declined", at };
     }
     if (first === REPLY_TAG) {
       const reply: ConnectReply = { relay: r.fixed(32), sid: r.fixed(32), key: r.fixed(32), login: r.fixed(32) };

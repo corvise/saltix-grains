@@ -7,7 +7,7 @@ import { ed25519, x25519 } from "@noble/curves/ed25519";
 import { decodeSignedProfile, encodeAddress, fromHex, policyOf, profileToJson, toHex, verifyByDeviceKey } from "@saltix/grain-server/web";
 import {
   ConnectError, LINK_PREFIX, RefusalReason, b64url, checkAccount, checkAnswer, checkConfirm, checkGrant, checkSiteProfileDocument, decodeAnswer, decodeConfirm,
-  decodePayload, encodeConfirm, encodeGrant, encodeLogin, encodeRefusal, encodeReply, encodeSeen, fromB64url, isAndroid, loginMessage, makeRefusal,
+  decodePayload, encodeConfirm, encodeDecline, encodeGrant, encodeLogin, encodeRefusal, encodeReply, encodeSeen, fromB64url, isAndroid, loginMessage, makeRefusal,
   offerAppLink, offerIntentLink, offerLink, offerText, openLinkPayload, parseOffer, readSiteProfile, refusalMoment, refusalReasonOf, sealLinkPayload,
 } from "../dist/index.js";
 import { goldenVectors } from "../../../scripts/vectors.mjs";
@@ -101,6 +101,17 @@ test("the wallet's seen notice opens", () => {
   assert.equal(b64url(sealed), v.seen.payload);
   const plain = openLinkPayload(boxSecret, session.sid, session.page, fromB64url(v.seen.payload));
   assert.deepEqual(decodePayload(plain), { kind: "seen", at: BigInt(v.seen.at) });
+});
+
+test("the wallet's decline opens as itself, under its own first byte", () => {
+  assert.equal(toHex(encodeDecline(BigInt(v.declined.at))), v.declined.borsh_hex);
+  assert.equal(v.declined.borsh_hex.slice(0, 2), "07");
+  const sealed = sealLinkPayload(x25519.getPublicKey(boxSecret), session.sid, session.page, encodeDecline(BigInt(v.declined.at)), fromHex(v.declined.one_time_secret_hex));
+  assert.equal(b64url(sealed), v.declined.payload);
+  const plain = openLinkPayload(boxSecret, session.sid, session.page, fromB64url(v.declined.payload));
+  assert.deepEqual(decodePayload(plain), { kind: "declined", at: BigInt(v.declined.at) });
+  // The same nine bytes under the notice's byte are a notice: the first byte alone tells them apart.
+  assert.deepEqual(decodePayload(Uint8Array.of(0, ...plain.subarray(1))), { kind: "seen", at: BigInt(v.declined.at) });
 });
 
 test("every refused grant is refused for its reason", () => {

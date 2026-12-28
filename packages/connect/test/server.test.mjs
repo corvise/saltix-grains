@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { ed25519, x25519 } from "@noble/curves/ed25519";
 import { accountId, encodeAddress, fromHex, toHex } from "@saltix/grain-server/web";
 import {
-  NodeUnreachable, b64url, checkConfirm, decodeConfirm, decodePayload, encodeGrant, encodeReply, encodeSeen, fromB64url, loginMessage, openLinkPayload,
+  NodeUnreachable, b64url, checkConfirm, decodeConfirm, decodePayload, encodeDecline, encodeGrant, encodeReply, encodeSeen, fromB64url, loginMessage, openLinkPayload,
   sealLinkPayload,
 } from "../dist/index.js";
 import { MAX_PAYLOAD_BYTES, OFFER_LIFE_MS, createServerConnect, makeServerKeys } from "../dist/server.js";
@@ -73,6 +73,10 @@ test("an offer hands the page nothing secret; the notice, the reply and the gran
   assert.equal(offer.name, "Example shop");
   assert.equal(t.connect.size, 1);
   assert.deepEqual(await t.connect.take(forwarded(offer, encodeSeen(1n))), { outcome: "seen" });
+  // The person's no (§4 step 3) is the page's to judge — whoever saw the code can send one —, so the offer stays as it
+  // is, and a login that follows is taken.
+  assert.deepEqual(await t.connect.take(forwarded(offer, encodeDecline(1n))), { outcome: "declined" });
+  assert.equal(t.connect.size, 1);
   const grant = grantFor(offer, t.clock.now);
   assert.deepEqual(await t.connect.take(forwarded(offer, replyFor(grant))), { outcome: "reply" });
   assert.equal(await t.connect.confirm(offer.sid), null, "no grant taken yet");
@@ -106,7 +110,7 @@ test("an offer hands the page nothing secret; the notice, the reply and the gran
   assert.equal(t.connect.size, 1, "a spent offer is held until its time, so its slot stays spent");
   assert.deepEqual(
     t.events.filter((e) => e.event === "connect_server_take").map((e) => e.meta.outcome),
-    ["seen", "reply", "connected", "refused", "refused", "refused"],
+    ["seen", "declined", "reply", "connected", "refused", "refused", "refused"],
   );
   for (const { meta } of t.events) for (const v of Object.values(meta ?? {})) assert.ok(String(v).length < 20, `telemetry names no key, slot or account: ${v}`);
 });

@@ -1,4 +1,4 @@
-corvise/saltix e139d1ac6a3264915c0b603d87252bacbf899194
+corvise/saltix ec5e47fde9cc48a28643633222a43c6ded398ac0
 access-v1.json 1fed646a7a3fbbe845e3295278560404f3cf0106
 accounts-v1.json 8f6aada1798b383e321b2ba03f3d349a8b6a6829
 address-links-v1.json 1c34ab97aaf4bbbfe13bfd9798781771b568d0ae
@@ -8,7 +8,7 @@ client-tasks-v1.json f911a113755bf26289a2518bb219263858a68d7d
 client-views-v1.json 3217488827564bf699aa45474a6e6b6b687737f0
 cloud-names-v1.json e25c6e2aac7ea7ed2c4291eb8aff83f2c5e2b99f
 connect-profiles-v1.json f576a0c66619f47a365f3cfd39336f762212da95
-connect-v1.json b5c05474e14370f799ee51f17edd23479c7dead1
+connect-v1.json cc148528ebb838d4d105286895411f41cd7e9c7a
 crypto-v1.json 1c2ab1d7821f0bd362e602d18e09a3d8be929e56
 file-pieces-v1.json 65f55f61e1429fb68b883ca404b632b5cb2e30ce
 grain-chats-v1.json dd8c7adc021249d70ce20b0bd70f72207ad1ad53

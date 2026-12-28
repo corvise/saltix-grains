@@ -71,7 +71,9 @@ https://saltix.io/connect#salarium-connect:1:…          Saltix's link: the sam
    then shows "approve on your phone". Anyone who saw the QR could send one, so it moves nothing but the page's screen.
 3. **It shows the request** on the Connect sheet (§12): the site's identity and profile, fetched from the offer's origin
    (§11.3), the origin's host in large type, and the account (its address) the page would see. A wallet with several
-   accounts lets the user pick one. Cancelling sends nothing.
+   accounts lets the user pick one. Cancelling tells the page that heard the notice: `ConnectDecline { tag: u8 = 7,
+   at: u64 (Unix ms) }`, sealed and delivered as the notice is, naming no account. The page that showed the code as
+   read, and has no reply of the wallet's yet, shows a fresh code at once; anywhere else it is ignored (2026-12-28).
 4. **It signs the login** with a key of the account (§5) and delivers the grant to the slot (`link_deliver`); it shows
    "connected" once the relay says the grant was delivered.
 5. **It keeps a list** of the pages it connected (origin, time, account): Saltix's Settings → Connected apps and sites.
@@ -112,8 +114,8 @@ ciphertext = XChaCha20-Poly1305(key, nonce = 24 zero bytes, aad = sid ‖ P, pla
 payload    = base64url(E ‖ ciphertext)
 ```
 
-The plaintext's first byte tells the two apart: `0` a `ConnectSeen`, `1` a grant (its version); anything else is
-refused. It is one Borsh value with nothing after it.
+The plaintext's first byte tells them apart: `0` a `ConnectSeen`, `1` a grant (its version), `7` a `ConnectDecline`;
+a byte the reader does not know is refused. It is one Borsh value with nothing after it.
 
 **The page takes a grant** when:
 
@@ -129,8 +131,8 @@ refused. It is one Borsh value with nothing after it.
      yet, so no login until its first transaction.
 
 The address the page then shows is kind 0 for an empty log or a log whose origin is a key (an upgraded account), kind
-5 for a log whose origin is a root. A payload that does not open for the slot, or decodes to neither a grant nor a
-`ConnectSeen`, is ignored: anyone who saw the QR code can deliver to the slot.
+5 for a log whose origin is a root. A payload that does not open for the slot, or decodes to none of these, is
+ignored: anyone who saw the QR code can deliver to the slot.
 
 The page keeps `{account, address, grant}` in the browser's storage for its origin until the visitor disconnects or
 `CONNECT_LIFE` (30 days) passes. Anyone who saw the QR code could deliver a grant of their own account, so the page

@@ -212,9 +212,10 @@ export function createServerConnect(o: ServerConnectOptions): ServerConnect {
         telemetry("connect_server_take", { outcome: "ignored", reason: e instanceof ConnectError ? e.reason : "encoding", ms: now() - started });
         return { outcome: "ignored" };
       }
-      if (decoded.kind === "seen") {
-        telemetry("connect_server_take", { outcome: "seen", ms: now() - started });
-        return { outcome: "seen" };
+      // The wallet's words that move only the page's screen: the offer stays as it is, and the page judges them.
+      if (decoded.kind === "seen" || decoded.kind === "declined") {
+        telemetry("connect_server_take", { outcome: decoded.kind, ms: now() - started });
+        return { outcome: decoded.kind };
       }
       if (decoded.kind === "reply") {
         held.reply = decoded.reply;

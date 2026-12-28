@@ -4,8 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ed25519 } from "@noble/curves/ed25519";
 import {
-  CONFIRM_DELIVERED_MS, ConnectError, ConnectSession, KEEP_MS, KEPT_SLOT_KEY, QR_LIFE_MAX_MS, QR_LIFE_MIN_MS, QR_LIFE_MS, RETIRED_MAX, RefusalReason, SEEN_WAIT_MS,
-  SERVER_QR_LIFE_MAX_MS, SLOT_LIFE_MS, b64url, checkAnswer, checkConfirm, decodeAnswer, decodeConfirm, encodeGrant, encodeReply, encodeSeen, fromB64url,
+  ALIVE_MS, CONFIRM_DELIVERED_MS, ConnectError, ConnectSession, KEEP_MS, KEPT_SLOT_KEY, QR_LIFE_MAX_MS, QR_LIFE_MIN_MS, QR_LIFE_MS, RETIRED_MAX, RefusalReason, SEEN_WAIT_MS,
+  SERVER_QR_LIFE_MAX_MS, SLOT_LIFE_MS, b64url, checkAnswer, checkConfirm, decodeAnswer, decodeConfirm, encodeDecline, encodeGrant, encodeReply, encodeSeen, fromB64url,
   loginMessage, offerText, openLinkPayload, parseOffer, qrLifeOf, refusalReasonOf, sealLinkPayload,
 } from "../dist/index.js";
 import { x25519 } from "@noble/curves/ed25519";
@@ -90,7 +90,7 @@ test("a slot is opened and offered with the relay's key, the page's origin and n
   await started(h);
   assert.deepEqual(kinds(h), ["opening", "offer"]);
   const { offer, sid } = offerOf(h);
-  assert.deepEqual(h.links[0].sent[0], { type: "link_open", sid });
+  assert.deepEqual(h.links[0].sent[0], { type: "link_open", sid, guard: true });
   assert.deepEqual(offer.relay, RELAY_KEY);
   assert.equal(offer.origin, ORIGIN);
   assert.equal(offer.name, "Example DEX");
@@ -112,7 +112,7 @@ test("the slot is kept open every minute, for 30 minutes at most", async () => {
   await h.clock.advance(SLOT_LIFE_MS - KEEP_MS * 3);
   // At 30 minutes a new slot replaces it.
   assert.equal(h.keyCount, 2);
-  assert.deepEqual(h.links[1].sent, [{ type: "link_open", sid: offerOf(h).sid }]);
+  assert.deepEqual(h.links[1].sent, [{ type: "link_open", sid: offerOf(h).sid, guard: true }]);
   h.session.stop();
 });
 
@@ -269,7 +269,7 @@ test("a code of the page's own life is replaced at it, never once the wallet rea
   assert.equal(offerOf(held).sid, heldSid, "the same code");
   assert.equal(held.keyCount, 1, "no new keys");
   assert.equal(held.links.length, 2, "its slot opened again at once, on a new connection");
-  assert.deepEqual(held.links[1].sent[0], { type: "link_open", sid: heldSid }, "the same slot");
+  assert.deepEqual(held.links[1].sent[0], { type: "link_open", sid: heldSid, guard: true, after: 0 }, "the same slot");
   assert.deepEqual(held.reconnecting, [true, false]);
   held.session.stop();
   h.session.stop();
@@ -559,7 +559,7 @@ test("a read code waits while the page is hidden or its slot reconnects, so a lo
   h.session.wake();
   await h.clock.advance(0);
   const again = h.links.at(-1);
-  assert.deepEqual(again.sent[0], { type: "link_open", sid: o.sid });
+  assert.deepEqual(again.sent[0], { type: "link_open", sid: o.sid, guard: true, after: 0 });
   again.deliver(sealLinkPayload(o.offer.boxKey, o.offer.sid, o.offer.page, encodeGrant(grantFor(o.offer, h.clock.now))), o.sid);
   await h.clock.advance(0);
   assert.equal(h.connected.length, 1);
@@ -580,7 +580,7 @@ test("a read code waits while the page is hidden or its slot reconnects, so a lo
   reachable = true;
   await flaky.clock.advance(30_000);
   const back = flaky.links.at(-1);
-  assert.deepEqual(back.sent[0], { type: "link_open", sid: f.sid }, "the same slot");
+  assert.deepEqual(back.sent[0], { type: "link_open", sid: f.sid, guard: true, after: 0 }, "the same slot");
   back.deliver(sealLinkPayload(f.offer.boxKey, f.offer.sid, f.offer.page, encodeGrant(grantFor(f.offer, flaky.clock.now))), f.sid);
   await flaky.clock.advance(0);
   assert.equal(flaky.connected.length, 1);
@@ -660,6 +660,99 @@ test("the wallet's reply begins the wait for its login anew, once a code", async
   h.session.stop();
 });
 
+// The owner's sign-in of 2026-12-27: he cancelled the sheet on the phone, and the page said "continue in Saltix" for three
+// minutes more. The wallet says so now (19-connect §4 step 3), and the code it read ends at once.
+test("the person's no on the phone ends the code the wallet read at once: the page told, nothing kept, a fresh code", async () => {
+  const store = new MemoryStorage();
+  const h = harness({ keep: store });
+  await started(h);
+  const first = offerOf(h);
+  // On a code nobody read a decline is nothing: the code is still good to scan.
+  h.links[0].deliver(sealedFor(first, encodeDecline(1n)), first.sid);
+  assert.deepEqual(kinds(h), ["opening", "offer"]);
+  // The code waits on the screen before the wallet reads it: that wait is no part of the person's look at the request.
+  await h.clock.advance(3_000);
+  h.links[0].deliver(sealedFor(first, encodeSeen(1n)), first.sid);
+  assert.equal(last(h).kind, "seen");
+  // What does not open for this code is anyone's.
+  h.links[0].deliver(sealLinkPayload(first.offer.boxKey, new Uint8Array(32), first.offer.page, encodeDecline(1n)), first.sid);
+  await h.clock.advance(7_000);
+  assert.equal(last(h).kind, "seen");
+  assert.deepEqual(h.refused, []);
+  h.links[0].deliver(sealedFor(first, encodeDecline(2n)), first.sid);
+  await h.clock.advance(0);
+  assert.deepEqual(kinds(h), ["opening", "offer", "seen", "opening", "offer"], "a fresh code at once");
+  assert.deepEqual(h.refused, ["declined"]);
+  assert.equal(h.keyCount, 2, "a new slot and new keys");
+  assert.notEqual(offerOf(h).sid, first.sid);
+  assert.equal(h.links[0].closed, true, "the declined code's slot is closed");
+  assert.equal(h.links[0].sent.filter((f) => f.type === "link_deliver").length, 0, "the wallet said it: nothing is told back");
+  assert.equal(JSON.parse(store.getItem(KEPT_SLOT_KEY)).sid, offerOf(h).sid, "a reload opens the fresh code's slot");
+  assert.equal(JSON.parse(store.getItem(KEPT_SLOT_KEY)).seen, false);
+  // Counted as the person's word with how long they looked at the request, never as a grant refused.
+  assert.deepEqual(h.events.filter((e) => e.event === "connect_declined").map((e) => e.meta), [{ ms: 7_000 }]);
+  assert.ok(!named(h, "connect_refused"));
+  assert.deepEqual(h.events.filter((e) => e.event === "connect_payload_ignored").map((e) => e.meta), [{ reason: "declined" }]);
+  // The fresh code has its own life, and the wait for the old one's login is over with it.
+  await h.clock.advance(SEEN_WAIT_MS);
+  assert.ok(!named(h, "connect_seen_expired"));
+  h.session.stop();
+});
+
+test("a decline takes no login that is on its way: after the wallet's reply, and while its grant is checked, it is nothing", async () => {
+  let check;
+  const h = harness({ verify: () => new Promise((done) => { check = done; }) });
+  await started(h);
+  const { offer, sid } = offerOf(h);
+  const grant = grantFor(offer, h.clock.now);
+  h.links[0].deliver(sealedFor({ offer }, encodeSeen(1n)), sid);
+  // The wallet approved: where it waits for the page's word came. A wallet declines before Continue, never after —
+  // this decline is whoever else saw the code's.
+  h.links[0].deliver(replyFor(offer, grant), sid);
+  h.links[0].deliver(sealedFor({ offer }, encodeDecline(2n)), sid);
+  await h.clock.advance(0);
+  assert.equal(last(h).kind, "seen");
+  h.links[0].deliver(sealedFor({ offer }, encodeGrant(grant)), sid);
+  await h.clock.advance(0);
+  assert.equal(last(h).kind, "checking");
+  h.links[0].deliver(sealedFor({ offer }, encodeDecline(3n)), sid);
+  await h.clock.advance(0);
+  assert.equal(last(h).kind, "checking");
+  check("account");
+  await h.clock.advance(0);
+  assert.equal(last(h).kind, "connected");
+  assert.deepEqual(h.refused, []);
+  assert.equal(h.keyCount, 1);
+  assert.equal(h.events.filter((e) => e.event === "connect_payload_ignored" && e.meta.reason === "declined").length, 2);
+  assert.ok(!named(h, "connect_declined"));
+});
+
+test("a decline brings no replaced code back: it stays listening, and ends once it is the code the wallet read", async () => {
+  const h = harness({ qrLifeMs: 60_000 });
+  await started(h);
+  const first = offerOf(h);
+  await h.clock.advance(60_000);
+  const second = offerOf(h);
+  h.links[0].deliver(sealedFor(first, encodeDecline(1n)), first.sid);
+  await h.clock.advance(0);
+  assert.equal(last(h).kind, "offer");
+  assert.equal(offerOf(h).sid, second.sid, "the page stays on the code it shows");
+  assert.deepEqual(h.events.filter((e) => e.event === "connect_payload_ignored").map((e) => e.meta), [{ reason: "declined", replaced: true }]);
+  assert.equal(h.links[0].closed, false, "the replaced code listens on");
+  // The wallet's notice on it brings it back as ever, and the person's no then ends it.
+  h.links[0].deliver(sealedFor(first, encodeSeen(1n)), first.sid);
+  await h.clock.advance(0);
+  assert.equal(offerOf(h).sid, first.sid);
+  h.links[0].deliver(sealedFor(first, encodeDecline(2n)), first.sid);
+  await h.clock.advance(0);
+  assert.equal(last(h).kind, "offer");
+  assert.deepEqual(h.refused, ["declined"]);
+  assert.equal(h.keyCount, 3);
+  assert.ok(offerOf(h).sid !== first.sid && offerOf(h).sid !== second.sid);
+  assert.equal(h.links[0].closed, true);
+  h.session.stop();
+});
+
 test("an offer the visitor took to Saltix on this phone stays", async () => {
   const h = harness();
   await started(h);
@@ -686,7 +779,7 @@ test("a dropped connection opens the same slot again at the same relay, and a gr
   await h.clock.advance(0);
   assert.deepEqual(h.reconnecting, [true, false]);
   const again = h.links[h.links.length - 1];
-  assert.deepEqual(again.sent[0], { type: "link_open", sid });
+  assert.deepEqual(again.sent[0], { type: "link_open", sid, guard: true, after: 0 });
   assert.equal(offerOf(h).sid, sid);
   again.deliver(sealLinkPayload(offer.boxKey, offer.sid, offer.page, encodeGrant(grantFor(offer, h.clock.now))), sid);
   await h.clock.advance(0);
@@ -906,7 +999,7 @@ test("a page unloaded on the way to Saltix opens the same slot again on its retu
   const again = harness({ keep, clock });
   await again.session.start();
   await clock.advance(0);
-  assert.deepEqual(again.links[0].sent[0], { type: "link_open", sid });
+  assert.deepEqual(again.links[0].sent[0], { type: "link_open", sid, guard: true, after: 0 });
   assert.equal(again.keyCount, 0, "no new keys");
   assert.equal(last(again).kind, "offer");
   assert.equal(last(again).text, offerOf(first).offer && offerText(offer));
@@ -1063,7 +1156,200 @@ test("a hidden page dials nothing while its connection is down, and opens the sl
   h.session.wake();
   await h.clock.advance(0);
   assert.equal(h.dials.length, 2);
-  assert.deepEqual(h.links[1].sent[0], { type: "link_open", sid });
+  assert.deepEqual(h.links[1].sent[0], { type: "link_open", sid, guard: true, after: 0 });
   assert.deepEqual(h.reconnecting, [true, false]);
+  h.session.stop();
+});
+
+// ── The opener's word (09-relay §10.3 steps 6b–6c): the slot is the page's by a word of the relay's, not by a connection ─
+
+const WORD = new Uint8Array(32).fill(0x77);
+/** A relay that gives a slot its word, and with the opening `then`: what it holds for the connection that takes it. */
+const worded = (f, then = []) => (f.type === "link_open" ? { type: "link_opened", sid: f.sid, relay: b64url(RELAY_KEY), token: b64url(WORD), then } : null);
+const numbered = (sid, payloads) => payloads.map(([seq, payload]) => ({ type: "link_payload", sid, payload: b64url(payload), seq }));
+
+test("a connection that died with no close is let go, and the slot taken on a new one by its word, after the last payload the page has", async () => {
+  // The owner's sign-in on one phone: the browser goes behind the wallet, its socket dies with nothing said, and the
+  // relay counts it the slot's holder for a minute and a half — the wallet's reply and grant went into it.
+  let silent = false;
+  let held = [];
+  const keep = new MemoryStorage();
+  const h = harness({ keep, answer: (_base, f) => (f.type === "link_deliver" ? { type: "link_delivered", sid: f.sid, delivered: true } : silent && h.links.length === 1 ? null : worded(f, held)) });
+  await started(h);
+  const { offer, sid } = offerOf(h);
+  assert.deepEqual(h.links[0].sent[0], { type: "link_open", sid, guard: true }, "the first opening asks for the word");
+  assert.equal(JSON.parse(keep.getItem(KEPT_SLOT_KEY)).word, b64url(WORD), "kept with the slot");
+  assert.equal(h.events.find((e) => e.event === "connect_open").meta.word, true);
+  const seen = sealedFor({ offer }, encodeSeen(1n));
+  h.links[0].onFrame({ type: "link_payload", sid, payload: b64url(seen), seq: 1 });
+  await h.clock.advance(0);
+  assert.equal(last(h).kind, "seen");
+  // An answer to the opening that keeps the slot says its connection lives: nothing more happens.
+  await h.clock.advance(KEEP_MS + ALIVE_MS);
+  assert.equal(h.dials.length, 1);
+  assert.ok(!named(h, "connect_link_silent"));
+  // Behind the wallet the connection dies. In front again the page asks over it at once, and hears nothing.
+  silent = true;
+  const grant = grantFor(offer, h.clock.now);
+  held = numbered(sid, [[2, replyFor(offer, grant)], [3, sealedFor({ offer }, encodeGrant(grant))]]);
+  h.session.wake();
+  await h.clock.advance(ALIVE_MS - 1);
+  assert.equal(h.dials.length, 1, "the relay has its time to answer");
+  await h.clock.advance(1);
+  assert.ok(h.links[0].closed);
+  assert.deepEqual(h.events.find((e) => e.event === "connect_link_silent").meta, { word: true, hidden: false });
+  // The new connection brings the word and the number of the notice, the last the page took; the relay gives what
+  // came after it.
+  assert.deepEqual(h.links[1].sent[0], { type: "link_open", sid, guard: true, token: b64url(WORD), after: 1 });
+  assert.deepEqual(h.reconnecting, [true, false]);
+  assert.deepEqual(h.events.find((e) => e.event === "connect_reconnect").meta, { ok: true, given: 2 });
+  assert.deepEqual(h.connected, ["account ed25519"]);
+  assert.deepEqual(kinds(h), ["opening", "offer", "seen", "checking", "connected"]);
+  await h.clock.advance(CONFIRM_DELIVERED_MS);
+  assert.deepEqual(confirms(h), ["delivered"]);
+});
+
+test("a wait for the relay's answer that ends long past its time was the page's own sleep, and is asked again", async () => {
+  let silent = false;
+  const h = harness({ answer: (_base, f) => (silent ? null : worded(f)) });
+  await started(h);
+  silent = true;
+  h.session.wake();
+  await h.clock.advance(0);
+  // The page is frozen with the question out: its timer runs half a minute late, before anything the socket held is
+  // read.
+  const [id, timer] = [...h.clock.timers].find(([, t]) => t.at === h.clock.now + ALIVE_MS);
+  h.clock.timers.delete(id);
+  h.clock.now += 30_000;
+  silent = false;
+  timer.f();
+  await h.clock.advance(ALIVE_MS);
+  assert.equal(h.dials.length, 1, "asked again, and answered: the connection stays");
+  assert.ok(!named(h, "connect_link_silent"));
+  assert.equal(h.links[0].sent.filter((f) => f.type === "link_open").length, 3);
+  h.session.stop();
+});
+
+test("a page loaded again takes its slot by the word it kept and is given all the slot holds, in their order", async () => {
+  // The page before it took the wallet's notice, its reply and its grant, and was unloaded as it checked the grant:
+  // the code is kept as read, the reply and the grant are in no storage. The relay may still count that page's
+  // connection the slot's holder.
+  const keep = new MemoryStorage();
+  const first = harness({ keep, answer: (_base, f) => worded(f) });
+  await started(first);
+  const { offer, sid } = offerOf(first);
+  const seen = sealedFor({ offer }, encodeSeen(1n));
+  first.links[0].onFrame({ type: "link_payload", sid, payload: b64url(seen), seq: 1 });
+  await first.clock.advance(0);
+  first.session.stop();
+  const grant = grantFor(offer, first.clock.now);
+  const held = numbered(sid, [[1, seen], [2, replyFor(offer, grant)], [3, sealedFor({ offer }, encodeGrant(grant))]]);
+  const again = harness({ keep, clock: first.clock, answer: (_base, f) => (f.type === "link_deliver" ? { type: "link_delivered", sid: f.sid, delivered: true } : worded(f, held)) });
+  await again.session.start();
+  await again.clock.advance(0);
+  assert.deepEqual(again.links[0].sent[0], { type: "link_open", sid, guard: true, token: b64url(WORD), after: 0 });
+  assert.equal(again.events.find((e) => e.event === "connect_resumed").meta.given, 3);
+  assert.deepEqual(kinds(again), ["opening", "seen", "checking", "connected"]);
+  await again.clock.advance(CONFIRM_DELIVERED_MS);
+  assert.deepEqual(confirms(again), ["delivered"]);
+  // A kept word that is no word is no kept slot.
+  const bad = new MemoryStorage();
+  const one = harness({ keep: bad, answer: (_base, f) => worded(f) });
+  await started(one);
+  one.session.stop();
+  bad.setItem(KEPT_SLOT_KEY, JSON.stringify({ ...JSON.parse(bad.getItem(KEPT_SLOT_KEY)), word: "short" }));
+  const two = harness({ keep: bad, clock: one.clock });
+  await started(two);
+  assert.equal(two.keyCount, 1, "a fresh code");
+  two.session.stop();
+});
+
+test("the connection a slot was taken from by its word shows a code of its own, and tells the relay nothing of the slot", async () => {
+  // A duplicated tab has this one's kept slot, its word with it: it took the slot, and the relay refuses this one's
+  // next opening as any other's.
+  const h = harness({ answer: (_base, f) => worded(f) });
+  await started(h);
+  const { sid } = offerOf(h);
+  h.links[0].onFrame({ type: "error", message: "sid_taken", detail: "link_open" });
+  await h.clock.advance(0);
+  assert.ok(named(h, "connect_slot_lost"));
+  assert.ok(h.links[0].closed);
+  assert.ok(!h.links[0].sent.some((f) => f.type === "link_close"));
+  assert.equal(h.dials.length, 2);
+  assert.notEqual(offerOf(h).sid, sid);
+  assert.equal(last(h).kind, "offer");
+  // While a grant is checked the page follows it: the refusal changes nothing.
+  h.session.stop();
+});
+
+test("a slot that ends is closed at the relay; one the page may open again is not", async () => {
+  const closes = (link) => link.sent.filter((f) => f.type === "link_close").map((f) => f.sid);
+  // A replaced code listens on for its time, then ends: the relay is told, and a wallet that comes later hears that
+  // nobody waits there.
+  const h = harness({ qrLifeMs: QR_LIFE_MIN_MS, answer: answering(true) });
+  await started(h);
+  const first = offerOf(h);
+  await h.clock.advance(QR_LIFE_MIN_MS);
+  const second = offerOf(h);
+  assert.notEqual(second.sid, first.sid);
+  assert.deepEqual(closes(h.links[0]), [], "it listens on");
+  // The new code is read: the page follows that wallet, and the replaced one stops listening.
+  h.links[1].deliver(sealedFor(second, encodeSeen(1n)), second.sid);
+  await h.clock.advance(0);
+  assert.deepEqual(closes(h.links[0]), [first.sid]);
+  assert.ok(h.links[0].closed);
+  // The sign-in is done: the confirmation goes on the slot's connection, then the slot ends.
+  const grant = grantFor(second.offer, h.clock.now);
+  h.links[1].deliver(replyFor(second.offer, grant), second.sid);
+  h.links[1].deliver(sealedFor(second, encodeGrant(grant)), second.sid);
+  await h.clock.advance(CONFIRM_DELIVERED_MS);
+  assert.deepEqual(h.connected, ["account ed25519"]);
+  assert.deepEqual(h.links[1].sent.slice(-2).map((f) => f.type), ["link_deliver", "link_close"]);
+  assert.deepEqual(closes(h.links[1]), [second.sid]);
+  // A replaced code the wallet read is the page's again, and the code that stood in its place ends.
+  const back = harness({ qrLifeMs: QR_LIFE_MIN_MS });
+  await started(back);
+  const held = offerOf(back);
+  await back.clock.advance(QR_LIFE_MIN_MS);
+  const stood = offerOf(back);
+  back.links[0].deliver(sealedFor(held, encodeSeen(1n)), held.sid);
+  await back.clock.advance(0);
+  assert.deepEqual(closes(back.links[1]), [stood.sid]);
+  assert.deepEqual(closes(back.links[0]), []);
+  back.session.stop();
+  // A read code whose login did not come gives way to a fresh one: its slot ends.
+  const late = harness();
+  await started(late);
+  const read = offerOf(late);
+  late.links[0].deliver(sealedFor(read, encodeSeen(1n)), read.sid);
+  await late.clock.advance(SEEN_WAIT_MS);
+  assert.ok(named(late, "connect_seen_expired"));
+  assert.deepEqual(closes(late.links[0]), [read.sid]);
+  // A session stopped keeps its slot for a page that opens it again: nothing is closed at the relay.
+  late.session.stop();
+  assert.deepEqual(closes(late.links[1]), []);
+  assert.ok(late.links[1].closed);
+});
+
+test("a slot the relay made anew says another word: nothing of it is taken yet, and the page keeps the new word", async () => {
+  // A relay lets a slot go — for room, 09-relay §10.3, 7 — and the page's next opening makes it again: its payloads
+  // number from one, and the number the page had of the old one would hide them.
+  let word = WORD;
+  let silent = false;
+  const keep = new MemoryStorage();
+  const h = harness({ keep, answer: (_base, f) => (silent && h.links.length === 1 ? null : f.type === "link_open" ? { type: "link_opened", sid: f.sid, relay: b64url(RELAY_KEY), token: b64url(word) } : null) });
+  await started(h);
+  const { offer, sid } = offerOf(h);
+  h.links[0].onFrame({ type: "link_payload", sid, payload: b64url(sealedFor({ offer }, encodeSeen(1n))), seq: 4 });
+  await h.clock.advance(0);
+  // The opening that keeps the slot asks for a word as the first did, and is answered with another one.
+  word = new Uint8Array(32).fill(0x78);
+  await h.clock.advance(KEEP_MS);
+  assert.deepEqual(h.links[0].sent[1], { type: "link_open", sid, guard: true });
+  assert.equal(JSON.parse(keep.getItem(KEPT_SLOT_KEY)).word, b64url(word));
+  silent = true;
+  h.session.wake();
+  await h.clock.advance(ALIVE_MS);
+  assert.deepEqual(h.links[1].sent[0], { type: "link_open", sid, guard: true, token: b64url(word), after: 0 });
   h.session.stop();
 });

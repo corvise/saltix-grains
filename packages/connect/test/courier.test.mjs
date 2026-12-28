@@ -103,7 +103,7 @@ test("the page shows the server's offer, forwards what its slot receives sealed 
   assert.ok(offer.qr.path.length > 100);
   // The slot opened with the server's slot; the page's keys are the server's public ones and nothing else.
   const link = t.links[0];
-  assert.deepEqual(link.sent[0], { type: "link_open", sid: b64url(parsed.sid) });
+  assert.deepEqual(link.sent[0], { type: "link_open", sid: b64url(parsed.sid), guard: true });
   const sealedSeen = sealedTo(parsed, encodeSeen(1n));
   link.deliver(sealedSeen, b64url(parsed.sid));
   await flush();
@@ -318,6 +318,47 @@ async function started(h) {
   await run;
 }
 const CONNECTED = { kind: "connected", value: { address: ADDRESS }, confirm: null };
+
+test("the server's word that the person declined ends a read code at once; unread, after a reply, or on a replaced code it is nothing", async () => {
+  // Unread: nothing. Read: a fresh code, the page told. After the wallet's reply — what comes then the page takes for
+  // the grant — it goes back to the wallet's notice and waits on.
+  const answers = [{ kind: "declined" }, { kind: "seen" }, { kind: "declined" }, { kind: "seen" }, { kind: "reply" }, { kind: "declined" }, CONNECTED];
+  const h = harness({ take: (n) => answers[n - 1] });
+  await started(h);
+  const first = sidOf(h);
+  for (let i = 0; i < answers.length; i++) {
+    if (i === 2) await h.clock.advance(4_000);
+    h.links.at(-1).deliver(new Uint8Array(60).fill(i + 1), sidOf(h));
+    await h.clock.advance(0);
+  }
+  assert.deepEqual(kinds(h), ["opening", "offer", "seen", "opening", "offer", "seen", "checking", "seen", "checking", "connected"]);
+  assert.deepEqual(h.refused, ["declined"]);
+  assert.equal(h.offers, 2, "a fresh offer from the server after the decline");
+  assert.notEqual(sidOf(h), first);
+  assert.equal(h.links[0].closed, true);
+  assert.equal(h.links[0].sent.filter((f) => f.type === "link_deliver").length, 0, "nothing is told back to the wallet");
+  const declined = h.events.filter((e) => e.event === "connect_declined").map((e) => e.meta);
+  assert.deepEqual(declined, [{ ms: 4_000, ms_server: 0 }]);
+  assert.deepEqual(h.events.filter((e) => e.event === "connect_payload_ignored" && e.meta.reason === "declined").map((e) => e.meta), [{ reason: "declined", ms: 0 }, { reason: "declined", ms: 0 }]);
+  assert.ok(!h.events.some((e) => e.event === "connect_refused"));
+  // A replaced code's decline brings it back to nobody: the page stays on the code it shows, which a wallet may read.
+  const two = harness({ qrLifeMs: 60_000, take: (n) => [{ kind: "declined" }, { kind: "seen" }][n - 1] });
+  await started(two);
+  const old = sidOf(two);
+  await two.clock.advance(60_000);
+  const shown = sidOf(two);
+  assert.notEqual(shown, old);
+  two.links[0].deliver(new Uint8Array(60).fill(1), old);
+  await two.clock.advance(0);
+  assert.equal(two.phases.at(-1).kind, "offer");
+  assert.equal(sidOf(two), shown);
+  assert.deepEqual(two.events.filter((e) => e.event === "connect_payload_ignored").map((e) => e.meta), [{ reason: "declined", ms: 0, replaced: true }]);
+  two.links[0].deliver(new Uint8Array(60).fill(2), old);
+  await two.clock.advance(0);
+  assert.equal(two.phases.at(-1).kind, "seen");
+  assert.equal(sidOf(two), old, "its wallet's notice still brings it back");
+  two.session.stop();
+});
 
 test("the server's word drives the phases: checking only for the grant, each refusal a fresh code with the wallet told, then connected", async () => {
   const told = { relay: REPLY_RELAY, sid: REPLY_SID, payload: new Uint8Array([7, 7, 7]) };
@@ -595,7 +636,7 @@ test("the slot kept across a reload holds no secret, is opened again without a n
   await again.session.start();
   await again.clock.advance(0);
   assert.equal(again.offers, 0, "the server still holds the offer: none asked for");
-  assert.deepEqual(again.links[0].sent[0], { type: "link_open", sid });
+  assert.deepEqual(again.links[0].sent[0], { type: "link_open", sid, guard: true, after: 0 });
   assert.equal(again.phases.at(-1).kind, "offer");
   assert.equal(parseOffer(again.phases.at(-1).text).name, "Example shop");
   assert.equal(again.events.find((e) => e.event === "connect_resumed")?.meta.held, true);
@@ -633,7 +674,7 @@ test("httpCourier speaks the site's JSON with the page's cookies, and an answer 
   const plain = await courier(answer({ outcome: "connected", connection: taken.value, confirm: { relay: b64url(REPLY_RELAY), sid: b64url(REPLY_SID), payload: "BwcH" } })).take(new Uint8Array(32), new Uint8Array(1));
   assert.ok(!("answer" in plain.value), "nothing beside the account: no answer field");
   assert.deepEqual(plain.confirm, { relay: REPLY_RELAY, sid: REPLY_SID, payload: new Uint8Array([7, 7, 7]) });
-  for (const simple of ["ignored", "seen", "reply"]) assert.deepEqual(await courier(answer({ outcome: simple })).take(new Uint8Array(32), new Uint8Array(1)), { kind: simple });
+  for (const simple of ["ignored", "seen", "reply", "declined"]) assert.deepEqual(await courier(answer({ outcome: simple })).take(new Uint8Array(32), new Uint8Array(1)), { kind: simple });
   assert.deepEqual(await courier(answer({ outcome: "refused", reason: "spent" })).take(new Uint8Array(32), new Uint8Array(1)), { kind: "refused", reason: "spent", confirm: null });
   assert.deepEqual(await courier(answer({ outcome: "unchecked", kind: "busy" })).take(new Uint8Array(32), new Uint8Array(1)), { kind: "unchecked", detail: "busy", confirm: null });
   // A refusal with what the server sealed for the wallet (§14.2): the page delivers it as it delivers a confirmation.

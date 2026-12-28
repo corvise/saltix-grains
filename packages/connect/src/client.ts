@@ -96,9 +96,11 @@ export interface ConnectEvents {
   checking: Record<string, never>;
   /** Signed in: the account the page now shows first, checked — by this page, or by the site's server. */
   connected: Connection;
-  /** A grant was refused (`time`, `not_a_device`, the server's `not_listed`…) or could not be checked (`unchecked`): the
-   *  wallet is told why (19-connect §14.2) and a fresh code follows at once, as an `offer` (§14.1). A page shows the
-   *  reason under that code, and under every code after it, until a wallet reads a code again (`seen`). */
+  /** The code the wallet read is over, and a fresh one follows at once, as an `offer` (19-connect §14.1): a grant was
+   *  refused (`time`, `not_a_device`, the server's `not_listed`…) or could not be checked (`unchecked`) — the wallet is
+   *  told why (§14.2) —, or the person cancelled the request on the phone (`declined`, the wallet's own word, §4
+   *  step 3). A page shows the reason under that code, and under every code after it, until a wallet reads a code
+   *  again (`seen`). */
   refused: { reason: string };
   failed: { reason: FailReason };
   /** The connection to the relay dropped (true) or is back (false). */

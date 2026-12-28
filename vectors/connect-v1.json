@@ -20,6 +20,12 @@
     "one_time_secret_hex": "8080808080808080808080808080808080808080808080808080808080808080",
     "payload": "yEoPeE2XI8KFdycv9wDUK2ySPCP1vdOOkzrHfWzrkVeGqZ7b66GPoDmk5a2FHHFJ2jfID7h_V3rWaojWD2ngC1qK-mAqYtSRLAFonFts2IzELEvViCCINo4"
   },
+  "declined": {
+    "at": "1791799990000",
+    "borsh_hex": "07f0169a2fa1010000",
+    "one_time_secret_hex": "6767676767676767676767676767676767676767676767676767676767676767",
+    "payload": "bKO_Odl2qzaoCFMb1-wuS0-KrjqQE0U01Q9BHTd6LAV4vVfX_y50BPelDatfXcOovf0gbjrrI3NZ"
+  },
   "grants": [
     {
       "address": "dsalt1qh07mfr620n4hgsn0p8fwqvmjrsmgnhaw6ztavd",
@@ -643,6 +649,11 @@
       "name": "reply-tag-on-a-grant",
       "payload": "bBq3qZ0192YFNiixFZqNRUwTqYBvfydnB3GJrDJliAgokYsX0NtiZxT7UMigjbS8sjlRO8KwmU-U7yX0niS3zm4bXpWXHNA3k4vk8H26T-cKsGeFam2dA9tF7I5J3aalQjIbVuWZt0qHvHKDqhtO69E8Q14Nnkl8RKqMp7bjRnoP-eE2ItUF5tgFV1scNLGl3fuIWsJLmjPWdD1ZiHuepZKIKNHTB1zLG7LGFCA0eRDnHAHuv9bO1JqfVXZecTM4uwO5K9q0VUyU3hJkbLEqpm6B-wiI3yf3WjnVUS0hd7GSmhOSlc1td-yMWEMeFEv2RhIsN6eWKSpBestaN-FjR6WWp_XrnOL0VChwlNa4loVKEC6gtNDxLyChDoxyRQo8Hrvs8Ew",
       "reason": "encoding"
+    },
+    {
+      "name": "decline-with-a-trailing-byte",
+      "payload": "m0rVC68DRvql2CjJskgoBO6cCjUnQpp6kqHVqk2ztib3F4UbrjXvEa0jHXhh_5jYtwqGezcNxG4gBg",
+      "reason": "encoding"
     }
   ],
   "refused_refusals": [
@@ -699,6 +710,7 @@
     "message = BLAKE3 derive_key(\"Salarium connect login v1\", Borsh(ConnectLogin)); an Ed25519 signer signs the 32 bytes (strict verification), a P-256 signer signs SHA-256 of them as r ‖ s with s ≤ n/2",
     "ConnectGrant: Borsh {version u8 = 1, login, signer DeviceKey (tag 0 Ed25519 [32], tag 1 P256 [33] compressed), signature [64]}",
     "ConnectSeen: Borsh {tag u8 = 0, at u64}; ConnectReply: Borsh {tag u8 = 2, relay [32] (the node key of the wallet's relay), sid [32] (its reply slot), key [32] (K, X25519), login [32] (the message of the login that follows)}; a payload's first byte tells them apart: 0 seen, 1 grant, 2 reply, 3 companion (46-connect-lock §3.2, vectors/connect-verify-v1.json), anything else refused; one value, nothing after it",
+    "ConnectDecline: Borsh {tag u8 = 7, at u64}: the person declined the request on the phone (19-connect §4 step 3, since 2026-12-28); sealed and delivered as a ConnectSeen, naming no account; a page takes it only while it waits for the login of the code it shows as read, and shows a fresh code; a reader that does not know the byte refuses it as any unknown one and waits as before",
     "ConnectConfirm: Borsh {version u8 = 1, login [32] (the message of the login the page took), at u64}; sealed to the reply's key K as a link payload with aad = reply sid ‖ P and delivered to the reply slot (link_deliver from the page's slot connection); the wallet takes it when: version 1; login is the message of the login it sent; |at − now| ≤ 600000 ms; it shows connected on the page's confirmation, or says the login was sent and not confirmed after 10 s (19-connect §14)",
     "ConnectRefusal: Borsh {version u8 = 2, login [32] (the message of the login the page refused), at u64, reason u8, when u64}; sealed and delivered as a confirmation, which the wallet tells apart by the first byte (1 confirm, 2 refusal, anything else refused); taken by the same rules (login, |at − now| ≤ 600000 ms); reason 0 other, 1 not on the site's list, 2 its time ended at when, 3 its time begins at when, 4 no files, 5 try again in a minute; a byte above 5 reads as 0; when is read beside 2 and 3 only, and a when of 0 is no moment (19-connect §14.2)",
     "payload: base64url of E ‖ XChaCha20-Poly1305(key, nonce = 24 zero bytes, aad = sid ‖ P), E = X25519(e, 9), S = X25519(e, Q), key = BLAKE3 derive_key(\"Salarium link payload v1\", S ‖ E ‖ Q); e = one_time_secret",
@@ -863,7 +875,7 @@
       {
         "chain_id": "72585",
         "genesis_hash_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
-        "grant_borsh_hex": "075a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5ab595b18c88b1f651ca387489067f855b5c8e67201300000068747470733a2f2f73616c617269756d2e696f5151515151515151515151515151515151515151515151515151515151515151f80cccdce4ae1c07ae208a2adf99a310ae4207e0306fa0236110b06827bbb8d0003e9a2fa1010000219993bf5342008149f2e79fd05caa6eb246c1faf227fb765da76bb88da78c78189632594e1bb6c381cedc87c937f8f383eff47c082f8799c3d9079a4e05a1ad",
+        "grant_borsh_hex": "055a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5ab595b18c88b1f651ca387489067f855b5c8e67201300000068747470733a2f2f73616c617269756d2e696f5151515151515151515151515151515151515151515151515151515151515151f80cccdce4ae1c07ae208a2adf99a310ae4207e0306fa0236110b06827bbb8d0003e9a2fa1010000219993bf5342008149f2e79fd05caa6eb246c1faf227fb765da76bb88da78c78189632594e1bb6c381cedc87c937f8f383eff47c082f8799c3d9079a4e05a1ad",
         "name": "typed-tag",
         "reason": "version"
       }

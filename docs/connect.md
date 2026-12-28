@@ -33,7 +33,7 @@ The site's own profile is signed once, offline, with `grain connect-profile`. Th
    offer: on a computer a QR code in a dialog titled "Saltix Connect" ("Scan with Saltix to sign in"), on a phone the link
    `https://saltix.io/connect#salarium-connect:1:…` ("Open Saltix"), Saltix's own link, which opens Saltix. An offer nobody scanned is
    replaced by itself after 2 minutes (the page's `qrLifeMs`, below), at once when a grant for it is refused after
-   them.
+   them or the person cancels the request in Saltix.
 4. **Saltix shows its Connect sheet**: "Saltix Connect" on top, the site's host in large type and its origin in full,
    the profile it fetched from the origin (checked: signed by a key that speaks for the owner it names, and the
    profile of this origin) "in its own words", and what the site gets: the wallet's address, worded as "it can follow
@@ -159,7 +159,8 @@ signs the origin, so the account claims the site.
   `offer.link` (the https link, for a message or another device), `offer.app` (what Open Saltix on this device points
   at: an intent link on Android, `offer.link` elsewhere), `offer.qr` (`size` and one SVG `path`, or `svg` as text) and `offer.expiresAt`; events
   `offer` (a new one), `seen`, `checking`, `connected` (the connection), `refused` (`{reason}`: `origin`, `time`,
-  `not_a_device`, `network`…, or `unchecked` when the node could not check it: asked again after 1 and 3 seconds only
+  `not_a_device`, `network`…, `declined` when the person cancelled the request in Saltix — the wallet's own word, so
+  the code it read ends at once and a fresh `offer` follows —, or `unchecked` when the node could not check it: asked again after 1 and 3 seconds only
   while it was unreachable, too slow or busy — HTTP 429, 502, 503, 504 or its JSON-RPC -32603 — and never for an answer
   of another kind; `retryable` says which), `failed` (`no_relay`, `network`, `node`),
   `reconnecting`, `disconnected`. Call `connect.handOff()` when the visitor opens the link on this phone (the offer then
@@ -172,7 +173,7 @@ signs the origin, so the account claims the site.
   wallet read it (`seen`) or the visitor took it to Saltix (`handOff`). A short life leaves a photographed or relayed
   code less time: saltix.io's own sign-in page shows each code for a minute (`qrLifeMs: 60_000`). A code the wallet
   read waits 3 minutes for its login (`SEEN_WAIT_MS`; afresh after a refused grant): when none comes — the person
-  cancelled in Saltix or put the phone down — a new code comes by itself, once the page is in front with its slot
+  put the phone down, or cancelled in a Saltix of before 2026-12-28, which said nothing — a new code comes by itself, once the page is in front with its slot
   connected, nothing the relay handed over still on its way to your server and no grant being checked, so a login the
   relay held for a page in the background is taken first. The 3 minutes count from the reading, however often the
   page is loaded again; they begin anew once, when the wallet says where it waits for the page's word — it has
@@ -241,7 +242,8 @@ location = /saltix/r/1/ {
 - `createConnect` checks what it is given at once: an origin that is not one a browser serializes, a name of more than
   40 bytes or with control or format characters, a genesis that is not 64 hex digits, a `qrLifeMs` outside its bounds.
 - Telemetry (`telemetry: (event, meta) => …`) names events and numbers (`connect_open`, `connect_seen`,
-  `connect_grant`, `connect_refused` with its reason), never a key, a slot, an account or an address. A code read
+  `connect_grant`, `connect_refused` with its reason, `connect_declined {ms}` — the person cancelled in Saltix, `ms`
+  after reading the code), never a key, a slot, an account or an address. A code read
   after the page replaced it says so: `connect_seen {ms, replaced: true, behind}`, `behind` codes after it left the
   screen; `connect_offer_expired {listening}` counts the replaced codes still heard.
 
@@ -291,7 +293,8 @@ itself, within the login's 10 minutes, and spends `sid` in the same step that op
    ```
 
    `take` answers the server's word on each payload, which the page is answered with as it is: `ignored` (it did not
-   open or decode: anyone who saw the QR code can deliver to the slot), `seen` (the wallet's notice), `reply` (the
+   open or decode: anyone who saw the QR code can deliver to the slot), `seen` (the wallet's notice), `declined` (the
+   person cancelled in Saltix: the offer stays as it is, the page judges the word and shows a fresh code), `reply` (the
    wallet's reply, kept), `refused` with its reason (a grant's reasons — `origin`, `time`, `signature`,
    `not_a_device`… —, `offer` for an offer the server does not hold or holds no more, `spent` for one whose grant was
    taken, or the site's own from `admit`), `unchecked` (the node could not answer: not a refusal, and never a session),
@@ -379,7 +382,7 @@ createServer(async (req, res) => {
   if (route === "POST /connect/login") {
     const { sid, payload } = await body(req);
     const taken = await connect.take({ sid: String(sid ?? ""), payload: String(payload ?? "") });   // §15.2, the offer spent with the grant
-    if (taken.outcome !== "connected") return json(res, 200, taken);   // seen, reply, refused {reason} or unchecked: no cookie
+    if (taken.outcome !== "connected") return json(res, 200, taken);   // seen, declined, reply, refused {reason} or unchecked: no cookie
     const token = randomBytes(32).toString("base64url");               // minted here, after every check, from nothing the page sent
     sessions.set(token, { ...taken.connection, expires: Date.now() + SESSION_MS });
     return json(res, 200, { ...taken, next: "/" }, { "set-cookie": `dex_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MS / 1000}` });
@@ -540,8 +543,22 @@ on it has only to render what the client tells it.
    key, never a private key of the page; in the server-held mode the public keys alone, the server having given the
    page no secret; forgotten once connected, when a fresh code replaces it, or past 30 minutes), so the wallet's
    delivery, tried again every 2.5 s for 30 s, still lands: a relay **parks** a slot whose connection closed for the
-   rest of its half hour, holds what the wallet delivers to it meanwhile, and hands it over the moment the page opens
-   the slot again (09-relay §10.3 step 6a; the client takes what comes right after `link_opened`). While the page is
+   rest of its half hour, holds what the wallet delivers to it meanwhile — up to eight payloads, in their order —, and
+   hands them over the moment the page opens the slot again (09-relay §10.3 step 6a; the client takes what comes right
+   after `link_opened`). **The slot is the page's by a word of the relay's** (step 6b, relays from 2026-12-28): the
+   client asks for it with the slot's first opening, keeps it with the kept slot — it is in no code, and no wallet,
+   server or courier sees it — and brings it with every later opening. With it the client takes its slot on a new
+   connection at once, where a relay counted a connection that died unseen the slot's holder for a minute and a half;
+   nobody who only read the code takes up a parked slot; and the relay gives again what the page has not — each payload
+   has its number, a new connection names the last the page took, and a page loaded again names none and is given all
+   the slot holds (the wallet's reply and grant that the page before it took are in no storage). A relay that made
+   the slot anew says another word: the client keeps that one and counts nothing of the new slot taken. The client
+   asks the relay over the slot's own connection every minute and the moment the page is in front (`connect.wake()`):
+   one that says nothing for 3 seconds is let go and the slot opened on a new one. A relay of before the word gives none, and
+   the client goes on by the slot's id alone. Telemetry: `connect_open {word}`, `connect_link_silent {word, hidden}`,
+   `given` on `connect_reconnect` and `connect_resumed` (the payloads the relay gave with the opening),
+   `connect_slot_lost` (another tab took the slot by the word both kept — a duplicated tab —, and this one shows a
+   code of its own). While the page is
    hidden (a phone's browser behind Saltix has no network) the client dials nothing — each attempt would fail and
    count — and opens the slot the moment the page is in front again (`connect.wake()` on `visibilitychange`).
    `connect.offer()` on load resumes; `connect.renew()` is fresh. A code the wallet holds — read, or taken to Saltix
@@ -556,7 +573,10 @@ on it has only to render what the client tells it.
 5. **The confirmation is the client's.** When the grant checks, the client sends the wallet's reply slot a
    `ConnectConfirm` sealed to the wallet's key (the reply the wallet delivered right before the grant names the slot,
    the key and the login; in the server-held mode the server seals it and the client delivers it), waits up to 5
-   seconds for the relay's `link_delivered`, and closes its slot. Saltix shows
+   seconds for the relay's `link_delivered`, and ends its slot at the relay (`link_close`, 09-relay §10.3 step 6c). The
+   client closes every slot it ends — a sign-in done or refused, a replaced code that stops listening, a code left for
+   a fresh one —, so a wallet that comes to one later hears that nobody waits there; a slot the page may open again
+   stays parked. Saltix shows
    "Connected" on that confirmation alone; without it (an older page, a refused grant, a frozen tab) it says, after 10
    seconds, that the login was sent and the page has not confirmed. Telemetry: `connect_reply` (the wallet named its
    slot), `connect_confirm` with `outcome` `delivered`, `not_delivered`, `no_answer`, `no_reply` (an older wallet),

@@ -134,8 +134,9 @@ export function openConnectDialog(connect: SaltixConnect, o: DialogOptions = {})
   doc.body.append(dialog);
 
   const clock = o.clock ?? PAGE_CLOCK;
-  /** The code on screen, and why the last grant was refused: a refusal ends its code and a fresh one follows at once
-   *  (19-connect §14.1), so the reason stays under that code, and every code after it, until a wallet reads one again. */
+  /** The code on screen, and why the last one the wallet read ended — a grant refused, or the request cancelled on the
+   *  phone: its code is over and a fresh one follows at once (19-connect §14.1), so the reason stays under that code,
+   *  and every code after it, until a wallet reads one again. */
   let shown: string | null = null;
   let refusal: string | null = null;
   let expiresAt: number | null = null;
@@ -207,7 +208,7 @@ export function openConnectDialog(connect: SaltixConnect, o: DialogOptions = {})
       say(words.checking);
     });
     on("refused", ({ reason }) => {
-      refusal = reason === "unchecked" ? words.unchecked : words.refused.replace("{reason}", reason);
+      refusal = reason === "unchecked" ? words.unchecked : reason === "declined" ? words.declined : words.refused.replace("{reason}", reason);
       say(refusal);
     });
     on("failed", failed);

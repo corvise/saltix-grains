@@ -33,6 +33,7 @@ export interface Confirmation {
 
 /**
  * The server's word on a forwarded payload (§15.1 step 4, §15.2): nobody's (`ignored`), the wallet's notice (`seen`),
+ * its word that the person cancelled the request (`declined`, §4 step 3: the offer stays, the page judges it),
  * its reply kept (`reply`), a grant refused for its reason (a grant's reasons of §5, `offer` for an offer the server
  * does not hold or holds no more, `spent` for one whose grant was taken, or the site's own), one the node could not
  * check (`unchecked`) — each with the refusal for the page to deliver to the wallet (§14.2, `confirm`, when a reply
@@ -43,6 +44,7 @@ export type Taken =
   | { outcome: "ignored" }
   | { outcome: "seen" }
   | { outcome: "reply" }
+  | { outcome: "declined" }
   | { outcome: "refused"; reason: string; confirm?: Confirmation | null }
   | { outcome: "unchecked"; kind: string; confirm?: Confirmation | null }
   | { outcome: "connected"; connection: Connection; confirm: Confirmation | null };
@@ -66,7 +68,7 @@ export interface Delivery {
 /** The server's word, decoded for the session; `value` is what the page is told of the sign-in, `confirm` what it
  *  delivers to the wallet — the confirmation of a session opened, the refusal of a grant refused (§14.2). */
 export type CourierAnswer<T> =
-  | { kind: "ignored" | "seen" | "reply" }
+  | { kind: "ignored" | "seen" | "reply" | "declined" }
   | { kind: "refused"; reason: string; confirm?: Delivery | null }
   | { kind: "unchecked"; detail: string; confirm?: Delivery | null }
   | { kind: "connected"; value: T; confirm: Delivery | null };
@@ -188,6 +190,7 @@ export function httpCourier(paths: ServerPaths, expect: { origin: string; name?:
         case "ignored":
         case "seen":
         case "reply":
+        case "declined":
           return { kind: a.outcome };
         case "refused":
           if (typeof a.reason !== "string" || a.reason.length === 0 || a.reason.length > 64) throw new CourierError("bad_answer", "a refusal without a reason");

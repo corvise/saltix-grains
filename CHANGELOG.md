@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+- connect: **a request the person cancelled in Saltix ends its code at once** (Saltix 19-connect §4 step 3, §14.1;
+  2026-12-28). Saltix now tells the page (`ConnectDecline`, first byte 7): the client ends the code the wallet read —
+  the slot closed, nothing kept — and shows a fresh one, where it used to say "continue in Saltix" for three minutes.
+  Your page hears it as the `refused` event with the reason `declined`, followed by an `offer`; the standard dialog
+  says "The sign-in was cancelled in Saltix. To sign in, start again with the new code." Taken only for the code on
+  the screen, read, before the wallet's reply: anywhere else it is ignored, so nobody who merely saw the code can
+  take a login that is on its way. In the server-held mode `take` answers `{outcome: "declined"}` and keeps the
+  offer; a `Courier` of your own passes `{kind: "declined"}` on. `decodePayload` reads `{kind: "declined", at}`,
+  `encodeDecline` writes one for a test. Telemetry: `connect_declined {ms}` (from the reading to the no),
+  `connect_payload_ignored {reason: "declined"}`. A wallet of before it sends none, and the three minutes hold.
+- connect: **the page's slot is its own by a word of the relay's, and a slot it ends is closed** (Saltix 19-connect
+  §14.1, 09-relay §10.3 steps 6b–6c; 2026-12-28). A phone's browser behind the wallet loses its socket with no close;
+  the relay counted that connection the slot's holder for a minute and a half, refused the page its own slot
+  (`sid_taken`), and the wallet's reply and grant went into it. The client now asks for the slot's word with its first
+  opening, keeps it with the kept slot and brings it with each later one: the slot is taken on a new connection at
+  once, and the relay gives what the page has not — after the last payload it took, or everything the slot holds to a
+  page loaded again. It asks the relay over the slot's connection every minute and the moment the page is in front
+  (`wake()`), and lets go of one that says nothing for 3 seconds (`ALIVE_MS`). Every slot it ends is closed at the
+  relay (`link_close`): a wallet that comes later hears `delivered: false`. Nothing changes against a relay of before
+  the word. Telemetry: `connect_open {word}`, `connect_link_silent {word, hidden}`, `given` on `connect_reconnect`
+  and `connect_resumed`, `connect_slot_lost`.
 - connect: **a page loaded again in the middle of a sign-in keeps to it** (Saltix 19-connect §14.1; docs/agents/sdk.md,
   2026-12-27). `connect.offer()` resolves on a resumed read code — its session begins with `seen`, and the promise
   waited for an `offer` that never came. The 3 minutes a read code waits for its login count from the reading, not

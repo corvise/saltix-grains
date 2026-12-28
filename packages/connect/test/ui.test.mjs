@@ -225,6 +225,14 @@ test("a refusal stays under the fresh code that follows it, and every code after
   connect.fire("refused", { reason: "unchecked" });
   connect.fire("offer", { ...OFFER, text: "salarium-connect:1:z" });
   assert.equal(status.textContent, WORDS.en.unchecked, "a check that could not be made says so under the fresh code");
+  // The person cancelled in Saltix: said in words of its own under the fresh code, until a wallet reads a code again.
+  connect.fire("seen", OFFER);
+  connect.fire("refused", { reason: "declined" });
+  connect.fire("offer", { ...OFFER, text: "salarium-connect:1:w" });
+  assert.equal(status.textContent, WORDS.en.declined);
+  assert.equal(dialog.find(DIALOG_CLASSES.countdown).hidden, false);
+  connect.fire("seen", OFFER);
+  assert.equal(status.textContent, WORDS.en.seen);
   dialog.find(DIALOG_CLASSES.close).click();
   assert.equal(clock.running, 0);
 });
