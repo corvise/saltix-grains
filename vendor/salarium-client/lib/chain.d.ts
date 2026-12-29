@@ -68,6 +68,13 @@ export interface ChainOptions {
      * timer, or a test's own. */
     now?: () => number;
     rest?: (ms: number) => Promise<void>;
+    /** The device's network, where its host knows of it: awaited before each request is posted, it resolves once
+     * there is a network to post by — or once its host has waited for one as long as it will. A request posted with
+     * none fails at once from every node alike, and its task ends `no_answer` before the device is on a network again:
+     * the seconds a computer takes to find its Wi-Fi after its lid opens. Which node is asked, how many times and in
+     * which order stay the run's. None, and each request is posted at once; a failure of its own is the host's, and
+     * the caller's to see. */
+    route?: () => Promise<unknown>;
 }
 /** How long a wait lasts, and how long ago its transaction was sent — what the taker's resends count from. */
 export interface WaitOptions {
@@ -130,8 +137,10 @@ export declare class Chain {
     /** Whether `key` speaks for `account` to a site that signs it in (specs/19-connect.md §5 rule 5): the account's
      * record and the chain's clock proven under one header, and the key judged against them by the one rule every
      * verifier asks — an established phone of the account, not being removed, no dispute lasting. A key that makes
-     * the account as a key's account's does is answered at once, and no node is asked. */
-    signer(account: string, key: DeviceKey): Promise<SignerVerdict>;
+     * the account as a key's account's does is answered at once, and no node is asked. An Ethereum key's account that
+     * signed its login as typed data (§17.5), which its verifier held to the address, is asked as `"ethereum"`: the key
+     * speaks for the account unless its protection is on. */
+    signer(account: string, key: DeviceKey | "ethereum"): Promise<SignerVerdict>;
     /** An account's record, proven — `null` where the address holds nothing —, with the person's account it holds as
      * the rules read it (`person`: the key `person`'s reading of the same record, which a node is asked once), under a
      * header of height `from` at the least where it is given. */

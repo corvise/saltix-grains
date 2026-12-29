@@ -352,10 +352,9 @@ export class NamedView implements AppView {
   async speaks(proof: SignedMemberProof, asked: ProofAsked): Promise<boolean> {
     const read = this.read(proof, asked);
     if ("refused" in read) return false;
-    // The account's own key signed: its signature is the whole of it.
-    if (read.judge === null) return true;
+    // The account's own key is judged as any other: of a protected account it alone speaks for nothing.
     const { account, key } = read.judge;
-    const judged = await this.reached.run((chain) => chain.signer(account, key as ChainDeviceKey));
+    const judged = await this.reached.run((chain) => chain.signer(account, key as ChainDeviceKey | "ethereum"));
     return judged.verdict === "speaks";
   }
 

@@ -173,22 +173,22 @@ test("a member's proof is held by the client, and its signer judged by the clien
   assert.equal(await view.holds(proof, asking), false);
   assert.equal(await view.speaks(proof, asking), false);
   assert.deepEqual(played.asked, [{ proof: bytes, name: "passes", key: `0x${KEY}`, now: NOW }, { proof: bytes, name: "passes", key: `0x${KEY}`, now: NOW }]);
-  // The account's own key signed it: nothing is left to judge, and no task is run.
-  played = reached({ proof: () => ({ account: { address: "dsalt1owner", hex: `0x${DEVELOPER}` }, expires_at: "1", judge: null }) });
-  view = new NamedView(played.reached);
-  assert.equal(await view.holds(proof, asking), true);
-  assert.equal(await view.speaks(proof, asking), true);
-  assert.equal(played.asked.filter((each) => "signer" in each).length, 0);
-  // A key it names: the task `signer` is asked of the account and the key as the client gave them.
-  const judge = { account: "dsalt1developer", key: { ed25519: `0x${hex("31", 32)}` } };
-  for (const [verdict, speaks] of [["speaks", true], ["not_a_device", false], ["not_a_phone", false], ["probation", false], ["removing", false], ["dispute", false]]) {
+  // The task `signer` is asked of the account and the key as the client gave them, a device's or the account's own: of
+  // an account whose second protection is on, its own key alone speaks for nothing.
+  const own = { account: "dsalt1owner", key: "ethereum" };
+  const device = { account: "dsalt1developer", key: { ed25519: `0x${hex("31", 32)}` } };
+  for (const [judge, verdict, speaks] of [
+    [own, "speaks", true], [own, "protected", false],
+    [device, "speaks", true], [device, "not_a_device", false], [device, "not_a_phone", false], [device, "probation", false], [device, "removing", false], [device, "dispute", false],
+  ]) {
     played = reached({ proof: () => ({ account: { address: judge.account, hex: `0x${DEVELOPER}` }, expires_at: "1", judge }), signer: () => ({ verdict }) });
     view = new NamedView(played.reached);
+    assert.equal(await view.holds(proof, asking), true);
     assert.equal(await view.speaks(proof, asking), speaks, verdict);
     assert.deepEqual(played.asked.at(-1), { signer: judge.account, key: judge.key });
   }
   // A network that did not answer leaves the question open: it throws, and refuses nothing.
-  played = reached({ proof: () => ({ account: { address: judge.account, hex: `0x${DEVELOPER}` }, expires_at: "1", judge }), signer: () => { throw new Error("no relay answered"); } });
+  played = reached({ proof: () => ({ account: { address: device.account, hex: `0x${DEVELOPER}` }, expires_at: "1", judge: device }), signer: () => { throw new Error("no relay answered"); } });
   await assert.rejects(new NamedView(played.reached).speaks(proof, asking), /no relay answered/);
 });
 

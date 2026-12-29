@@ -1,5 +1,5 @@
 {
-  "about": "A person's account's record as the chain's client shows it under each rule set of its controller (specs/49-kernel.md §6.3, §6.8, §6.9, §6.10): `record_hex` is the record as the state holds it, `view` what a client that proved it shows its host under the key `address`, and `person` what it shows under the key `person` — the account as the rules read it, whichever rule set wrote the record. `signers` is what it shows under the key `signers` — who signs for the account off the chain, at a relay and in its vault (specs/09-relay.md §13.3) — at the document's clock under a header of protocol version 10, under one of version 11, from which a protected account's root signs nothing and neither does a device on probation, under that one a second on, where the phone on probation is established, and under one of version 12, from which a device may be a way back's signer, which signs for nobody; `no_controller` is the same of an address whose record holds no controller. `clock` is the chain's clock's record alike (specs/50-ordering.md §5.4), with the `seconds` a block counts of it.",
+  "about": "A person's account's record as the chain's client shows it under each rule set of its controller (specs/49-kernel.md §6.3, §6.8, §6.9, §6.10): `record_hex` is the record as the state holds it, `view` what a client that proved it shows its host under the key `address`, and `person` what it shows under the key `person` — the account as the rules read it, whichever rule set wrote the record. `signers` is what it shows under the key `signers` — who signs for the account off the chain, at a relay and in its vault (specs/09-relay.md §13.3) — at the document's clock under a header of protocol version 10, under one of version 11, from which a protected account's root signs nothing and neither does a device on probation, under that one a second on, where the phone on probation is established, and under one of version 12, from which a device may be a way back's signer, which signs for nobody; `no_controller` is the same of an address whose record holds no controller. `keyed` is an Ethereum key's account that turned its protection on, and off again, alike (specs/68-protected-key-accounts.md §3, §7): its `person` names no root but `key`. `clock` is the chain's clock's record alike (specs/50-ordering.md §5.4), with the `seconds` a block counts of it.",
   "address": "0x7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
   "clock": {
     "record_hex": "0x017a271334a2010000ff0b0d34a2010000",
@@ -9,6 +9,252 @@
       "time": "1796170000250"
     }
   },
+  "keyed": [
+    {
+      "name": "protected",
+      "person": {
+        "data_head": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "data_root": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "devices": [
+          {
+            "added": "1794960000",
+            "day": "20775",
+            "key": {
+              "Ed25519": "0x3434343434343434343434343434343434343434343434343434343434343434"
+            },
+            "kind": 1,
+            "limit": "0",
+            "proven": "0",
+            "spent": "0"
+          },
+          {
+            "added": "1794960000",
+            "day": "20775",
+            "key": {
+              "Ed25519": "0x3333333333333333333333333333333333333333333333333333333333333333"
+            },
+            "kind": 0,
+            "limit": "10000000000",
+            "proven": "1796169600",
+            "spent": "0"
+          }
+        ],
+        "dispute": null,
+        "log_seq": 3,
+        "log_tip": "0x2222222222222222222222222222222222222222222222222222222222222222",
+        "paid": "20789",
+        "pending": [
+          {
+            "by": "Root",
+            "call": "0x4242424242424242424242424242424242424242424242424242424242424242",
+            "effective": "1795132800",
+            "id": "0x4141414141414141414141414141414141414141414141414141414141414141"
+          }
+        ],
+        "policy": {
+          "delay": "172800",
+          "device_limit": "10000000000",
+          "dispute_timeout": "259200"
+        },
+        "protected": true,
+        "root": "key"
+      },
+      "record_hex": "0x0187eafc6a000000000000a877716b728d0d000000000000000000c16ff2862300000000000000000001000105020000000034343434343434343434343434343434343434343434343434343434343434340100000000000000000000000000000000275100000000000080eafc6a0000000000000000000000000033333333333333333333333333333333333333333333333333333333333333330000e40b54020000000000000000000000275100000000000080eafc6a00000000805f0f6b0000000000a302000000000080f403000000000000e40b5402000000010000004141414141414141414141414141414141414141414141414141414141414141424242424242424242424242424242424242424242424242424242424242424200808dff6a000000000003000000222222222222222222222222222222222222222222222222222222222222222201013551000000000000000000000000",
+      "signers": {
+        "version_10": {
+          "devices": [
+            {
+              "key": {
+                "Ed25519": "0x3434343434343434343434343434343434343434343434343434343434343434"
+              },
+              "kind": 1
+            }
+          ],
+          "log_seq": 3,
+          "root": "silent",
+          "root_digest": null
+        },
+        "version_11": {
+          "devices": [
+            {
+              "key": {
+                "Ed25519": "0x3434343434343434343434343434343434343434343434343434343434343434"
+              },
+              "kind": 1
+            }
+          ],
+          "log_seq": 3,
+          "root": "silent",
+          "root_digest": null
+        },
+        "version_11_a_second_on": {
+          "devices": [
+            {
+              "key": {
+                "Ed25519": "0x3434343434343434343434343434343434343434343434343434343434343434"
+              },
+              "kind": 1
+            },
+            {
+              "key": {
+                "Ed25519": "0x3333333333333333333333333333333333333333333333333333333333333333"
+              },
+              "kind": 0
+            }
+          ],
+          "log_seq": 3,
+          "root": "silent",
+          "root_digest": null
+        },
+        "version_12": {
+          "devices": [
+            {
+              "key": {
+                "Ed25519": "0x3434343434343434343434343434343434343434343434343434343434343434"
+              },
+              "kind": 1
+            }
+          ],
+          "log_seq": 3,
+          "root": "silent",
+          "root_digest": null
+        }
+      },
+      "view": {
+        "account": {
+          "balance": "250000000000000000000",
+          "class": 1,
+          "code": null,
+          "controller": {
+            "Keyed1": {
+              "devices": [
+                {
+                  "added": "1794960000",
+                  "day": "20775",
+                  "key": {
+                    "Ed25519": "0x3434343434343434343434343434343434343434343434343434343434343434"
+                  },
+                  "kind": 1,
+                  "limit": "0",
+                  "proven": "0",
+                  "spent": "0"
+                },
+                {
+                  "added": "1794960000",
+                  "day": "20775",
+                  "key": {
+                    "Ed25519": "0x3333333333333333333333333333333333333333333333333333333333333333"
+                  },
+                  "kind": 0,
+                  "limit": "10000000000",
+                  "proven": "1796169600",
+                  "spent": "0"
+                }
+              ],
+              "dispute": null,
+              "log_seq": 3,
+              "log_tip": "0x2222222222222222222222222222222222222222222222222222222222222222",
+              "paid": "20789",
+              "pending": [
+                {
+                  "by": "Root",
+                  "call": "0x4242424242424242424242424242424242424242424242424242424242424242",
+                  "effective": "1795132800",
+                  "id": "0x4141414141414141414141414141414141414141414141414141414141414141"
+                }
+              ],
+              "policy": {
+                "delay": "172800",
+                "device_limit": "10000000000",
+                "dispute_timeout": "259200"
+              },
+              "protected": true
+            }
+          },
+          "holdings": [],
+          "locked": "10000000000000000",
+          "nonce": "1794960007",
+          "short": null
+        },
+        "token": null
+      }
+    },
+    {
+      "name": "its protection off",
+      "person": {
+        "data_head": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "data_root": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "devices": [],
+        "dispute": null,
+        "log_seq": 3,
+        "log_tip": "0x2222222222222222222222222222222222222222222222222222222222222222",
+        "paid": null,
+        "pending": [],
+        "policy": {
+          "delay": "0",
+          "device_limit": "0",
+          "dispute_timeout": "0"
+        },
+        "protected": false,
+        "root": "key"
+      },
+      "record_hex": "0x0187eafc6a000000000000a877716b728d0d000000000000000000c16ff28623000000000000000000010001050000000000000000000000000000000000000000000000000000000000000000000300000022222222222222222222222222222222222222222222222222222222222222220000000000000000",
+      "signers": {
+        "version_10": {
+          "devices": [],
+          "log_seq": 0,
+          "root": "first",
+          "root_digest": null
+        },
+        "version_11": {
+          "devices": [],
+          "log_seq": 0,
+          "root": "first",
+          "root_digest": null
+        },
+        "version_11_a_second_on": {
+          "devices": [],
+          "log_seq": 0,
+          "root": "first",
+          "root_digest": null
+        },
+        "version_12": {
+          "devices": [],
+          "log_seq": 0,
+          "root": "first",
+          "root_digest": null
+        }
+      },
+      "view": {
+        "account": {
+          "balance": "250000000000000000000",
+          "class": 1,
+          "code": null,
+          "controller": {
+            "Keyed1": {
+              "devices": [],
+              "dispute": null,
+              "log_seq": 3,
+              "log_tip": "0x2222222222222222222222222222222222222222222222222222222222222222",
+              "paid": null,
+              "pending": [],
+              "policy": {
+                "delay": "0",
+                "device_limit": "0",
+                "dispute_timeout": "0"
+              },
+              "protected": false
+            }
+          },
+          "holdings": [],
+          "locked": "10000000000000000",
+          "nonce": "1794960007",
+          "short": null
+        },
+        "token": null
+      }
+    }
+  ],
   "no_controller": {
     "signers": {
       "version_10": {

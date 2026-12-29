@@ -50,6 +50,7 @@ export class Chain {
     #relay;
     #now;
     #rest;
+    #route;
     constructor(light, options) {
         this.light = light;
         this.node = options.node;
@@ -59,6 +60,7 @@ export class Chain {
         this.#relay = options.relay;
         this.#now = options.now ?? Date.now;
         this.#rest = options.rest ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+        this.#route = options.route;
     }
     /** A chain from the genesis, or from what it saved before on that network. */
     static open(options) {
@@ -100,7 +102,9 @@ export class Chain {
     /** Whether `key` speaks for `account` to a site that signs it in (specs/19-connect.md §5 rule 5): the account's
      * record and the chain's clock proven under one header, and the key judged against them by the one rule every
      * verifier asks — an established phone of the account, not being removed, no dispute lasting. A key that makes
-     * the account as a key's account's does is answered at once, and no node is asked. */
+     * the account as a key's account's does is answered at once, and no node is asked. An Ethereum key's account that
+     * signed its login as typed data (§17.5), which its verifier held to the address, is asked as `"ethereum"`: the key
+     * speaks for the account unless its protection is on. */
     signer(account, key) {
         return this.#run({ signer: { account, key } });
     }
@@ -301,31 +305,33 @@ export class Chain {
             step = this.light.step(run, this.#now(), reply);
         }
     }
-    /** `ask` posted to its node, or a relay's path asked of the relay it reads through: the reply; `null` where none
-     * came; `false` where it has no such node. */
+    /** `ask` posted to its node, or a relay's path asked of the relay it reads through, once the device has a network
+     * to post it by (`route`): the reply; `null` where none came; `false` where it has no such node, which waits for
+     * nothing. */
     async #carried(ask) {
+        let post;
         if (ask.node === "relay") {
-            if (this.#relay === undefined) {
+            const relay = this.#relay;
+            if (relay === undefined) {
                 return false;
             }
-            try {
-                const request = ask.request;
-                return "put" in request ? await this.#relay.put(request.put, fromBase64(request.body)) : await this.#relay.get(request.get);
-            }
-            catch {
-                return null;
-            }
+            const request = ask.request;
+            post = async () => ("put" in request ? relay.put(request.put, fromBase64(request.body)) : relay.get(request.get));
         }
-        const node = ask.node === "reader"
-            ? this.node
-            : "home" in ask.node
-                ? this.#homes.get(ask.node.home)
-                : (ask.node.witness.pin ? this.#pins : this.#witnesses)[ask.node.witness.place];
-        if (node === undefined) {
-            return false;
+        else {
+            const node = ask.node === "reader"
+                ? this.node
+                : "home" in ask.node
+                    ? this.#homes.get(ask.node.home)
+                    : (ask.node.witness.pin ? this.#pins : this.#witnesses)[ask.node.witness.place];
+            if (node === undefined) {
+                return false;
+            }
+            post = () => node.post(ask.request);
         }
+        await this.#route?.();
         try {
-            return await node.post(ask.request);
+            return await post();
         }
         catch {
             return null;

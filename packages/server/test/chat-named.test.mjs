@@ -47,7 +47,7 @@ function opened({ servers = [serverKey], members = [{ account: `0x${accountOf(DE
 }
 
 /** The chain reached, played over `relay`: the app's record as `app()` gives it, a member's proof held where its
- *  account is one of `known` — signed by the account's own key, so no signer is judged. */
+ *  account is one of `known` — signed by the account's own key, which the chain is asked about as about any other. */
 function reached(relay, { app = () => opened(), known = [OWNER, DEV], judged = [], signerMs = 0, network = { genesis: chain.genesis, prefix: "dsalt" } } = {}) {
   const asked = { app: 0, proofs: 0 };
   const accounts = new Set(known.map(accountOf));
@@ -77,7 +77,7 @@ function reached(relay, { app = () => opened(), known = [OWNER, DEV], judged = [
           // The account's 20 bytes are in the proof as it is written: slug, account, key, expiry.
           const account = [...accounts].find((each) => bytes.includes(each));
           if (account === undefined) return { refused: "signature" };
-          return { judge: signers.has(account) ? { account: `0x${account}`, key: { ed25519: `0x${"77".repeat(32)}` } } : null };
+          return { judge: signers.has(account) ? { account: `0x${account}`, key: { ed25519: `0x${"77".repeat(32)}` } } : { account: `0x${account}`, key: "ethereum" } };
         },
       },
       run: (task) => task({

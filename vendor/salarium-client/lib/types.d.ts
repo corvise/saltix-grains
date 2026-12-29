@@ -276,6 +276,21 @@ export type KeyForm = {
         more: number;
     };
 }
+/** An account's storage term (specs/49-kernel.md §6.11): shown as `StorageView`, read of the term's record, the
+ * terms' sums, the full nodes' room and the chain's clock; and, asked with `days` or `more`, what a call must carry
+ * — a `rent_storage` of `gib` gibibytes for `days` days from the call's own, or with no `gib` a `fund_storage` of the
+ * term as it stands, for `days` or for `more` beyond those it has. It is no one key of the state: `keys` refuses
+ * it. */
+ | {
+    storage: {
+        account: string;
+        gib?: number;
+        days?: number;
+    } | {
+        account: string;
+        more: number;
+    };
+}
 /** A pool of the exchange (specs/60-bank.md §3.1), by its two assets in either order — SALT's module or a token —:
  * shown as `PoolView`, read of the exchange's address's record and the pool's two words. No one key: `keys` refuses
  * it, as it does the three below. */
@@ -694,6 +709,41 @@ export interface AppKeepView {
     value: string;
     paid: number;
 }
+/** An account's storage term as it stands, by the chain's day the read proved, `today`: `gib`, the gibibytes it holds
+ * beyond the account's free part (0: no term); `paid`, its last paid day, and `days`, those it is paid for from
+ * `today`; `keep`, in wei, what bought no day; `kept`, the last day its files are kept; and whether it `stands` paid
+ * for, in its `grace` — not paid for, its files kept to `kept` —, `ended`, or there is none. `room` is what the full
+ * nodes keep for the terms and `sold` what of it is; `gib_max` the largest term, `least` and `most` the fewest and
+ * the most days a rent buys. `price` is what a call must carry, `value` in wei, where one was asked; `why` what the
+ * chain would refuse it for. The record is `null`, its `CheckedRecord.why` `storage`, under a version that rents
+ * none. */
+export interface StorageView {
+    today: number;
+    term: {
+        gib: number;
+        paid: number;
+        class: number;
+        keep: string;
+        days: number;
+        kept: number;
+        stands: "none" | "paid" | "grace" | "ended";
+    };
+    room: number;
+    sold: number;
+    gib_max: number;
+    least: number;
+    most: number;
+    price: {
+        class: number;
+        rate: string;
+        days: number;
+        least: number;
+        most: number;
+        value: string;
+        paid: number;
+    } | null;
+    why: string | null;
+}
 /** A record checked: its kind, the record shown field by field — `null` where the key holds none —, and its bytes;
  * a guest's pass, a pass's price, a name's sale and its purchase, an app's keeping, the funds and the supply, which several records
  * make, have no bytes of their own; `why`, where an app's keeping is not priced. An address asked by the key `address` is said beside its
@@ -730,8 +780,8 @@ export interface AccountView {
     code: unknown;
 }
 /** An account as `Chain.account` reads it: its record's fields, and `person` — the person's account it holds as the
- * rules read it, whichever rule set wrote its controller's record; `null` for an account that is no person's: a
- * key's, a shared one, one that never sent anything. **Who signs for a person's account, its devices and whether it
+ * rules read it, whichever rule set wrote its controller's record, or an Ethereum key's that ever turned its
+ * protection on; `null` for any other: a key's, a shared one, one that never sent anything. **Who signs for a person's account, its devices and whether it
  * is protected are read of `person`, never of `controller`**, which names the record's own form. */
 export interface AccountRead extends AccountView {
     person: PersonView | null;
@@ -742,8 +792,9 @@ export type DeviceKeyView = {
 } | {
     P256: Hex;
 };
-/** A person's account as the rules read it (the key `person`): the kernel's one reading of its controller's record,
- * whichever rule set wrote it (specs/49-kernel.md §6.3, §6.8, §6.9) — the fields of the record's own names, the
+/** An account that devices sign for as the rules read it (the key `person`) — a person's, or an Ethereum key's that
+ * ever turned its protection on (specs/68-protected-key-accounts.md §3, §9) —: the kernel's one reading of its
+ * controller's record, whichever rule set wrote it (specs/49-kernel.md §6.3, §6.8, §6.9) — the fields of the record's own names, the
  * device limit the rules read where an earlier rule set's record holds none, and `protected`: whether the second
  * protection is on, which from protocol version 11 its person turns on and off (`set_protected`) — of an account
  * not protected the root alone is a quorum —, and `data_root` with `data_head`, the anchor of the account's data
@@ -752,9 +803,25 @@ export type DeviceKeyView = {
  * names none. The chain holds neither word to anything: a reader holds the links to them. A device of `kind` 4 is
  * a way back's signer, which signs only beside the root and speaks for nobody off the chain. Times are the chain's
  * clock's seconds. */
-export interface PersonView {
+export type PersonView = RootedView | KeyedView;
+/** A person's account: its root's digest and its place in the root's line. */
+export interface RootedView extends DevicesView {
+    root?: undefined;
     root_digest: Hex;
     root_index: number;
+}
+/** An Ethereum key's account that turned its protection on, once or still (specs/68-protected-key-accounts.md §3):
+ * no root — the address's own key stands in its place, which the record neither holds nor replaces. While `protected`
+ * the key alone pays nothing and speaks for nothing, and what waits `by` `"Root"` is what the key registered;
+ * otherwise the record keeps its key events' count and tip alone, and the key is the whole of the account. `paid` is
+ * the day of the account's last payment by the key with a device on probation, which makes one a day; `null` where
+ * none is counted. */
+export interface KeyedView extends DevicesView {
+    root: "key";
+    paid: string | null;
+}
+/** What the two have in common. */
+export interface DevicesView {
     devices: {
         key: DeviceKeyView;
         kind: number;
@@ -951,7 +1018,7 @@ export type Task = {
 } | {
     signer: {
         account: string;
-        key: DeviceKey;
+        key: DeviceKey | "ethereum";
     };
 } | {
     send: {
@@ -1271,8 +1338,9 @@ export type Step<T> = {
  *   nothing was read, and no node was asked.
  * - Else the account's record and the chain's clock were proven under the header of `height` and `hash`, and the
  *   key judged against them: `speaks` — an established phone of the account, not being removed, no dispute lasting
- *   —, or the first reason it does not: `not_a_device` (the address holds no controller, or its controller lists
- *   no such key), `not_a_phone` (a linked browser's or a service's key), `probation` until the chain's clock
+ *   —, or the first reason it does not: `protected` (the key that makes an Ethereum key's account, asked as
+ *   `"ethereum"`, of one whose protection is on: its devices speak for it), `not_a_device` (the address holds no
+ *   controller, or its controller lists no such key), `not_a_phone` (a linked browser's or a service's key), `probation` until the chain's clock
  *   reaches `until`, `removing` (a pending action removes this device), `dispute`. `time` is the time of the last
  *   block the proven state holds, in milliseconds since 1970 — what a server holds the read's freshness to (§15.2
  *   step 5) —, and `clock` the chain's clock there, in seconds. */
@@ -1285,7 +1353,7 @@ export type SignerVerdict = {
     time: number;
     clock: number;
 } & ({
-    verdict: "speaks" | "not_a_device" | "not_a_phone" | "removing" | "dispute";
+    verdict: "speaks" | "protected" | "not_a_device" | "not_a_phone" | "removing" | "dispute";
 } | {
     verdict: "probation";
     until: number;
@@ -1806,7 +1874,10 @@ export interface ProofDevice {
  * either written form — by one device, by two in the order of their places, by its root, or by its root and a device.
  * `events` is the account's count of key events as the signing device knew it. And `ethereum`: the secp256k1 key of
  * an Ethereum key's account (§6.1), `account` in either written form — no proof of the network's own, but Ethereum's
- * `0x02` under its one signature: what a signing device signs. */
+ * `0x02` under its one signature: what a signing device signs. Of such an account whose protection is on
+ * (specs/68-protected-key-accounts.md §4): that key alone, `key_alone`, which only registers a call or takes one
+ * back; or with a device of the account's, `key_and_device`, a quorum — its message signed by the key as typed data,
+ * the device's word beside it. */
 export type By = {
     proof: "key";
     key: Hex;
@@ -1836,6 +1907,14 @@ export type By = {
     next_digest: Hex;
     events: Integer;
     device: ProofDevice;
+} | {
+    proof: "key_alone";
+    account: string;
+} | {
+    proof: "key_and_device";
+    account: string;
+    events: Integer;
+    device: ProofDevice;
 };
 /** What a proof's signers sign, in the proof's order — a key `m`; one device `d`; two devices `q`, each; the root its
  * use; the root its use, then the device `q` —, the gas the transaction is given, and the wei its call locks where it
@@ -1843,13 +1922,17 @@ export type By = {
  * receipt names — `"0"` for a call that locks nothing the client knows of. A wallet shows it beside the fee before
  * the transaction is signed, and counts it once a block took the transaction. An Ethereum key signs one thing, the
  * Keccak-256 of `shown`: the transaction as a signing device is given it, which reads and shows it before it signs;
- * its signature is 65 bytes, `r ‖ s ‖ y_parity`, where every other is 64. */
+ * its signature is 65 bytes, `r ‖ s ‖ y_parity`, where every other is 64. Of a protected account it signs the digest
+ * of `typed`, the first of `signs`, in the same 65 bytes. */
 export interface ToSign {
     gas_limit: string;
     locks: string;
     signs: Hex[];
     /** An Ethereum key's alone: `0x02 ‖ rlp(the transaction's fields)`. */
     shown?: Hex;
+    /** Of a protected Ethereum key's account (`key_alone`, `key_and_device`): EIP-712's request of the message its
+     * signing device shows and signs, handed to it whole — a wallet builds no message of its own. */
+    typed?: TypedRequest;
     /** Where a `Judge` was given: when the transaction's call would be carried out — `at_once`, by the transaction
      * itself; `after_delay`, only registered by it and carried out by an `execute` once the account's delay has
      * passed: what one signer of a person's account makes of a call that weakens the account or gives away what it
@@ -1860,6 +1943,42 @@ export interface ToSign {
      * the client does not run, or for an Ethereum key's transaction. */
     refused?: string;
 }
+/** A request to sign typed data (EIP-712), as `eth_signTypedData_v4` and a signing device's QR take it. */
+export interface TypedRequest {
+    types: Record<string, {
+        name: string;
+        type: string;
+    }[]>;
+    primaryType: string;
+    domain: Record<string, unknown>;
+    message: Record<string, unknown>;
+}
+/** The code a new phone shows of its own joining a protected Ethereum key's account
+ * (specs/68-protected-key-accounts.md §8): the `addDevice` the account's key registered, in the new phone's words. */
+export interface Joining {
+    account: string;
+    key: DeviceKey;
+    kind: number;
+    limit: Integer;
+}
+/** Such a code scanned by a phone of the account's that stands: the request that waits of it — its `id`, the clock it
+ * is due at by itself, and the call a `confirm` of it carries —, or why it lets nothing in: `not_code`; `other_network`,
+ * `other_account`; `nothing_waits`, where nothing in the record is this phone's joining. */
+export type JoiningScanned = {
+    joining: {
+        id: Hex;
+        effective: string;
+        key: DeviceKey;
+        kind: number;
+        limit: string;
+        to: string;
+        data: Hex;
+    };
+    refused?: undefined;
+} | {
+    refused: "not_code" | "other_network" | "other_account" | "nothing_waits";
+    joining?: undefined;
+};
 /** What a transaction is judged over before its signers are asked for it (`Light.message`): the sender's record and
  * the chain's clock's (the key `"clock"`), each as one read gave it — the read's `bytes`; null where the state holds
  * none —, the `records` of the keys `Light.judgeReads` names for the transaction's call, each with its `bytes` of the
@@ -1923,6 +2042,26 @@ export type Call = {
     anchor_data: {
         root: Hex;
         head: Hex;
+    };
+}
+/** From protocol version 17 (specs/68-protected-key-accounts.md §6.1): an Ethereum key's account's protection turned
+ * on by the account's own `0x02` — `key` its first device, a phone (`kind` 0) or a browser (1), and `device_limit`
+ * what a device on probation pays a day at the most. Turned off by `set_protected`. */
+ | {
+    protect: {
+        key: DeviceKey;
+        kind: number;
+        device_limit: Integer;
+    };
+}
+/** What the key of such an account registered, carried out at once on a standing device's word (§5.3): the call it
+ * registered, whole. A new phone's is `Light.joiningScanned`'s to say. */
+ | {
+    confirm: {
+        id: Hex;
+        to: string;
+        value: string;
+        data?: Hex;
     };
 } | {
     set_policy: {
@@ -2572,15 +2711,16 @@ export type PublishCard = Omit<PublishOffered, "manifest"> & {
     manifest: ManifestView | null;
 };
 /** A member's proof as the client read it (`Light.memberProof`; specs/24-app-studio.md §2a): the account it is of,
- * its end in Unix ms, and what is left to judge — `null` where the account's own key signed it, else the account and
- * the key as the task `signer` takes them —; or the rule that refuses it, with nothing of the account. */
+ * its end in Unix ms, and what is left to judge — the account and the key as the task `signer` takes them, `ethereum`
+ * where the account's own key signed in its signing device —; or the rule that refuses it, with nothing of the
+ * account. */
 export type MemberProofRead = {
     account: AddressForms;
     expires_at: string;
     judge: {
         account: string;
-        key: DeviceKey;
-    } | null;
+        key: DeviceKey | "ethereum";
+    };
 } | {
     refused: "mismatch" | "expired" | "signature";
 };

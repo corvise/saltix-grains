@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- server: **whoever writes to an account a Keystone holds reads whether it is protected** (`person-keys.ts`, `enrolls`;
+  Saltix 68-protected-key-accounts §7): the enrollment such a device signed is the account's word only while the
+  account's protection is off, so its record is now held to who the chain says signs for it, as a person's is, and
+  refused `protected` where the protection is on — whoever holds the device alone could have made it. A record a block
+  ahead of the header read is judged once more under the next. A program that seals to nobody but its app's users is
+  not concerned.
+- server: **a member's proof the account's own key signed is asked about at the chain like any other**
+  (24-app-studio §2a; 2026-12-29). `NamedView.speaks` took it on its signature alone. An account whose key a signing
+  device holds can be given a second key (Saltix's *second protection*, on no network yet), and then the first alone
+  speaks for nothing: whoever stole the device would have been let into a private app. Nothing changes for your server
+  but one read of the chain where such an account comes. The SDK carries the chain's client of that rule
+  (`vendor/salarium-client`): `memberProof` always says whom to judge, `signer` takes `"ethereum"` and may answer
+  `protected`.
 - connect: **a request the person cancelled in Saltix ends its code at once** (Saltix 19-connect §4 step 3, §14.1;
   2026-12-28). Saltix now tells the page (`ConnectDecline`, first byte 7): the client ends the code the wallet read —
   the slot closed, nothing kept — and shows a fresh one, where it used to say "continue in Saltix" for three minutes.

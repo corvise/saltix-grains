@@ -7,7 +7,7 @@
  * `Chain` carries a task's.
  */
 import type { Module } from "./module.js";
-import type { AddressForms, By, Call, CallData, ComputerAnswerRead, ComputerCode, DataBeginForm, BundleEntry, DataHandover, DataHead, DataBegun, DataChange, DataKeys, DataNext, DataPhrase, DataRing, DataSecret, DataSigned, DataWords, DataWordsForm, DeviceKey, FilePinAsked, FilePinForm, FilePinMade, DocumentForm, Envelope, Fields, FoundRelay, Hex, Judge, KeyForm, LightStatus, Made, ManifestView, MemberProofRead, NameMarks, NamesFree, OwnAccounts, Package, PackageBytes, PackageForm, PairCoded, PairMemberForm, PairOwn, PairPhoneForm, PairRefused, PairSlot, PublishOfferForm, PublishCard, PublishOfferMade, PublishOffered, PublishRecord, SiteAddress, SiteMark, SiteAnswer, SiteFrame, SitePage, Step, WayBackThing, Task, ToSign, ZonePut, ZoneRecordForm } from "./types.js";
+import type { AddressForms, By, Call, CallData, ComputerAnswerRead, ComputerCode, DataBeginForm, BundleEntry, DataHandover, DataHead, DataBegun, DataChange, DataKeys, DataNext, DataPhrase, DataRing, DataSecret, DataSigned, DataWords, DataWordsForm, DeviceKey, FilePinAsked, FilePinForm, FilePinMade, DocumentForm, Envelope, Fields, FoundRelay, Hex, Joining, JoiningScanned, Judge, KeyForm, LightStatus, Made, ManifestView, MemberProofRead, NameMarks, NamesFree, OwnAccounts, Package, PackageBytes, PackageForm, PairCoded, PairMemberForm, PairOwn, PairPhoneForm, PairRefused, PairSlot, PublishOfferForm, PublishCard, PublishOfferMade, PublishOffered, PublishRecord, SiteAddress, SiteMark, SiteAnswer, SiteFrame, SitePage, Step, WayBackThing, Task, ToSign, ZonePut, ZoneRecordForm } from "./types.js";
 /** `0x` and the hex of `bytes`. */
 export declare function hexOf(bytes: Uint8Array): Hex;
 /** The account of an Ed25519 key `key`, in both written forms of the network of `prefix` (`salt`, `tsalt`, `dsalt`). */
@@ -356,6 +356,17 @@ export declare class Light {
     assemble(fields: Fields, by: By, signatures: Hex[]): Made;
     /** The address and the data of an operation an account makes for itself. */
     call(call: Call): CallData;
+    /** What a call of `to` with `data` does, in the words the key of a protected Ethereum key's account signs
+     * (specs/68-protected-key-accounts.md §4.1): what a wallet shows beside its signing device's screen, and of an action
+     * that waits whose call it knows. */
+    callWords(to: string | null, data?: Hex): string;
+    /** The code a new phone shows of its joining, which waits: what its QR code holds
+     * (specs/68-protected-key-accounts.md §8). */
+    joiningCode(joining: Joining): string;
+    /** What such a `code` lets in at `account`, whose record's bytes a read proved as `record` — `null` where the address
+     * holds nothing. **Given only what the camera read of the other phone's screen**, never a picture, a file or a link:
+     * a code that arrived by a message is the code of whoever sent it. */
+    joiningScanned(code: string, account: string, record: Hex | null): JoiningScanned;
     /**
      * What the transaction of `envelope` is, read from its bytes alone: what someone shown a transaction holds its
      * giver's word to — a payment's receiver, by the payer's card — before its receipt is asked for (`wait`).
@@ -465,7 +476,7 @@ export declare class Light {
      * A member's proof held to all a reader holds it to before it reads anything of an account (specs/24-app-studio.md
      * §2a): for the app `app` and the key `key` its account uses in it, alive at `now` (Unix ms), and signed on this
      * network — by the key it names, or as typed data by the key that makes its account. What is left to judge is
-     * the task `signer`'s: a server asks this, then that task where `judge` names one, and holds neither rule.
+     * the task `signer`'s: a server asks this, then that task of what `judge` names, and holds neither rule.
      */
     memberProof(proof: Hex, app: string, key: Hex, now: number): MemberProofRead;
     /**

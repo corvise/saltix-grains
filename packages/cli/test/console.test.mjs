@@ -48,7 +48,7 @@ function reached(relay, servers = [serverKey], slowMs = 0) {
         return { name: text.slice(6), manifest: { name: { en: "Access" } }, verdict: null, signs: false };
       },
       serverWord: () => `0x${WORD}`,
-      memberProof: (bytes) => ([OWNER, DEVELOPER].some((secret) => bytes.includes(accountOf(secret))) ? { judge: null } : { refused: "signature" }),
+      memberProof: (bytes) => ([OWNER, DEVELOPER].some((secret) => bytes.includes(accountOf(secret))) ? { judge: { account: "dsalt1member", key: "ethereum" } } : { refused: "signature" }),
     },
     run: (task) => task({
       app: () => answered({

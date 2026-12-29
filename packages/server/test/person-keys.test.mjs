@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  accountId, decodeManagedRecord, encodeAddress, encodeManagedRecord, enrollmentDigest, enrollmentProblem, fromBase64Url, fromHex,
+  accountId, decodeManagedRecord, encodeAddress, encodeManagedRecord, enrolls, enrollmentDigest, enrollmentProblem, fromBase64Url, fromHex,
   managedSignerOf, messagingKeyFor, readEnrollment, Reader, rootDigest, signManagedBinding, signManagedRecord, signerSpeaks, signersOf,
   toBase64Url, toHex,
 } from "../dist/index.js";
@@ -24,8 +24,8 @@ const typed = { chainId: Number(typedVector.chain_id), genesis: fromHex(typedVec
 const shown = (key) => ("p256" in key ? { P256: `0x${key.p256}` } : { Ed25519: `0x${key.ed25519}` });
 const phoneKey = decodeManagedRecord(fromBase64Url(record.record_b64)).signer.device;
 const view = (over = {}) => ({ log_seq: 9, root: "silent", root_digest: null, devices: [{ key: shown(phoneKey), kind: 0 }], ...over });
-/** A chain that shows `views` one after another, the last for good; the headers asked from, kept. */
-const people = (...views) => {
+/** A chain that shows `views` of `whose` account one after another, the last for good; the headers asked from, kept. */
+const peopleOf = (whose, ...views) => {
   const asked = [];
   let at = 0;
   return {
@@ -33,10 +33,11 @@ const people = (...views) => {
     signers: async (_address, from) => {
       asked.push(from ?? null);
       const shownNow = views[Math.min(at++, views.length - 1)];
-      return shownNow === null ? null : { signers: signersOf(account, shownNow), height: 100 + at };
+      return shownNow === null ? null : { signers: signersOf(whose, shownNow), height: 100 + at };
     },
   };
 };
+const people = (...views) => peopleOf(account, ...views);
 const taken = (who, given = { managed: record.record_b64 }, at = now, to = address) => messagingKeyFor(to, given, who, at, "testnet");
 
 test("a person's key is taken while the chain names its signer, and refused for its reason", async () => {
@@ -79,6 +80,9 @@ test("a record made at a later key event than the header read holds is judged on
   const still = people(behind);
   assert.deepEqual(await taken(still), { refused: "log_behind" });
   assert.equal(still.asked.length, 2, "once more, and no further");
+  const gone = people(view({ devices: [] }), view());
+  assert.deepEqual(await taken(gone), { refused: "revoked" });
+  assert.equal(gone.asked.length, 1, "only what a header one block behind may explain is asked again");
 });
 
 test("a root speaks as the chain names it: the first that makes the address, the current one, or none", async () => {
@@ -100,6 +104,11 @@ test("a root speaks as the chain names it: the first that makes the address, the
   assert.equal(signerSpeaks(signer, signersOf(account, { log_seq: 0, root: "first", root_digest: null, devices: [] })), false, "another address's first root");
 });
 
+/** Who speaks for an Ethereum key's account by the client's own code (client-views-v1.json): with its protection on, and off. */
+const { keyed } = goldenVectors("client-views-v1.json");
+const keyedSigners = (name) => keyed.find((v) => v.name === name).signers.version_12;
+const guarded = keyedSigners("protected"), open = keyedSigners("its protection off");
+
 test("an account on a signing device is read by its enrollment, and refused where the node refuses it", async () => {
   const phone = vector("the phone's enrollment by the signing device");
   const e = readEnrollment(new Reader(fromHex(phone.encoded_hex)));
@@ -110,14 +119,17 @@ test("an account on a signing device is read by its enrollment, and refused wher
   const within = readEnrollment(new Reader(bytes));
   const to = encodeAddress("testnet", within.account);
   const at = Number(within.issuedAt) + 1_000;
-  const found = await messagingKeyFor(to, { ethereum: toBase64Url(bytes) }, people(null), at, "testnet");
-  assert.equal(toHex(found.key), toHex(within.messagingKey), "no read of the chain is needed for it");
-  assert.deepEqual(await messagingKeyFor(address, { ethereum: toBase64Url(bytes) }, people(null), at, "testnet"), { refused: "other_account" });
-  assert.deepEqual(await messagingKeyFor(to, { ethereum: toBase64Url(bytes) }, { ...people(null), typed: { ...typed, chainId: typed.chainId + 1 } }, at, "testnet"),
+  const ofIt = (...views) => peopleOf(within.account, ...views);
+  const found = await messagingKeyFor(to, { ethereum: toBase64Url(bytes) }, ofIt(open), at, "testnet");
+  assert.equal(toHex(found.key), toHex(within.messagingKey));
+  const unasked = ofIt(open);
+  assert.deepEqual(await messagingKeyFor(address, { ethereum: toBase64Url(bytes) }, unasked, at, "testnet"), { refused: "other_account" });
+  assert.deepEqual(await messagingKeyFor(to, { ethereum: toBase64Url(bytes) }, { ...unasked, typed: { ...typed, chainId: typed.chainId + 1 } }, at, "testnet"),
     { refused: "invalid" }, "another network's");
   const last = bytes.slice();
   last[last.length - 1] ^= 1;
-  assert.deepEqual(await messagingKeyFor(to, { ethereum: toBase64Url(last) }, people(null), at, "testnet"), { refused: "invalid" }, "the device's signature");
+  assert.deepEqual(await messagingKeyFor(to, { ethereum: toBase64Url(last) }, unasked, at, "testnet"), { refused: "invalid" }, "the device's signature");
+  assert.deepEqual(unasked.asked, [], "the chain is read only for a record whose signatures hold");
   for (const v of relay.filter((x) => x.kind === "ethereum_refused")) {
     const encoded = fromHex(v.encoded_hex);
     const r = new Reader(encoded);
@@ -129,6 +141,23 @@ test("an account on a signing device is read by its enrollment, and refused wher
         { refused: "invalid" }, v.name);
     }
   }
+});
+
+test("a signing device's enrollment is the account's word only while the account is not protected", async () => {
+  const held = relay.find((v) => v.kind === "ethereum_record" || v.kind === "ethereum_revoked");
+  const bytes = held.record_b64 ? fromBase64Url(held.record_b64) : fromHex(held.record_hex);
+  const within = readEnrollment(new Reader(bytes));
+  const to = encodeAddress("testnet", within.account);
+  const written = (who) => messagingKeyFor(to, { ethereum: toBase64Url(bytes) }, who, Number(within.issuedAt) + 1_000, "testnet");
+  assert.equal(enrolls(signersOf(within.account, guarded)), false);
+  assert.equal(enrolls(signersOf(within.account, open)), true);
+  const still = peopleOf(within.account, guarded);
+  assert.deepEqual(await written(still), { refused: "protected" }, "whoever holds the signing device could have made it");
+  assert.deepEqual(still.asked, [null, 102], "asked of the next header once more, and no further");
+  assert.ok("key" in (await written(peopleOf(within.account, guarded, open))), "a protection that went off a block ago");
+  assert.deepEqual(await written(peopleOf(within.account, null)), { refused: "unread" }, "a chain that was not read vouches for nothing");
+  assert.deepEqual(await written(peopleOf(within.account, guarded, null)), { refused: "unread" });
+  assert.deepEqual(await written(people(open)), { refused: "other_account" }, "a reading of another account's");
 });
 
 test("a key's account is read by its own key, as before", async () => {

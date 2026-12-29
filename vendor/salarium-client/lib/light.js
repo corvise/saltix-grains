@@ -336,6 +336,23 @@ export class Light {
     call(call) {
         return this.#call({ op: "call", call });
     }
+    /** What a call of `to` with `data` does, in the words the key of a protected Ethereum key's account signs
+     * (specs/68-protected-key-accounts.md §4.1): what a wallet shows beside its signing device's screen, and of an action
+     * that waits whose call it knows. */
+    callWords(to, data = "0x") {
+        return this.#call({ op: "call_words", to, data }).words;
+    }
+    /** The code a new phone shows of its joining, which waits: what its QR code holds
+     * (specs/68-protected-key-accounts.md §8). */
+    joiningCode(joining) {
+        return this.#call({ op: "joining_code", ...joining }).code;
+    }
+    /** What such a `code` lets in at `account`, whose record's bytes a read proved as `record` — `null` where the address
+     * holds nothing. **Given only what the camera read of the other phone's screen**, never a picture, a file or a link:
+     * a code that arrived by a message is the code of whoever sent it. */
+    joiningScanned(code, account, record) {
+        return this.#call({ op: "joining_scanned", code, account, record });
+    }
     /**
      * What the transaction of `envelope` is, read from its bytes alone: what someone shown a transaction holds its
      * giver's word to — a payment's receiver, by the payer's card — before its receipt is asked for (`wait`).
@@ -452,7 +469,7 @@ export class Light {
      * A member's proof held to all a reader holds it to before it reads anything of an account (specs/24-app-studio.md
      * §2a): for the app `app` and the key `key` its account uses in it, alive at `now` (Unix ms), and signed on this
      * network — by the key it names, or as typed data by the key that makes its account. What is left to judge is
-     * the task `signer`'s: a server asks this, then that task where `judge` names one, and holds neither rule.
+     * the task `signer`'s: a server asks this, then that task of what `judge` names, and holds neither rule.
      */
     memberProof(proof, app, key, now) {
         return this.#call({ op: "member_proof", proof, app, key, now });

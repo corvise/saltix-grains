@@ -7,7 +7,9 @@
 //     now is the chain's to say** — its client's key `signers`, read with its proof. This chain's relays carry no key
 //     event log, so nothing a relay sends could say it;
 //   - an account whose key a signing device holds (a Keystone): the record is an enrolled device's, under the
-//     enrollment the account signed for that device as typed data of this network.
+//     enrollment the account signed for that device as typed data of this network — the account's word **only while its
+//     protection is off** (68-protected-key-accounts §7), which is the chain's to say too: of a protected account
+//     whoever holds the signing device could have made it. With it on, the account's record is a person's.
 //
 // Ported from the web wallet's `protocol/peers.ts`, `protocol/signers.ts` and `protocol/kind6.ts`, whose reasons and
 // order of checks these are, and held to the same vectors (relay-v1.json). No rule of who signs is here: the chain's
@@ -82,6 +84,10 @@ function shownKey(key: unknown): DeviceKey | null {
   if (typeof p === "string" && /^0x0[23][0-9a-f]{64}$/.test(p)) return { p256: p.slice(2) };
   return null;
 }
+
+/** Whether an enrollment by the account's signing device says who one of its devices is: where the reading names the first
+ *  root — an account that speaks by its key, as one with no controller does —, and not while its protection is on. */
+export const enrolls = (signers: Signers): boolean => signers.root.kind === "first";
 
 /** Whether `signer` speaks for the account now: the root the reading names, or one of the devices it lists. */
 export function signerSpeaks(signer: ManagedSigner, signers: Signers): boolean {
@@ -212,8 +218,13 @@ export interface KeyRecord {
 
 /** Why no key was taken: `missing` (no record: nobody registered there), `invalid` (no record, or its signatures do not
  *  hold), `other_account`, `unread` (the chain could not be read, so who signs is not known), `log_behind` (the record
- *  was made at a later key event than the state read holds), `revoked` (a signer the account holds no more), `future`. */
-export type KeyRefusal = "missing" | "invalid" | "other_account" | "unread" | "log_behind" | "revoked" | "future";
+ *  was made at a later key event than the state read holds), `revoked` (a signer the account holds no more), `future`,
+ *  `protected` (a signing device's enrollment, of an account whose protection is on). */
+export type KeyRefusal = "missing" | "invalid" | "other_account" | "unread" | "log_behind" | "revoked" | "future" | "protected";
+
+/** What a header one block behind the record refuses it for, and the next one may not: a key event it does not hold yet, a
+ *  protection that went off a block ago. */
+const AHEAD: ReadonlySet<KeyRefusal> = new Set(["log_behind", "protected"]);
 
 /** Who signs for people's accounts, and the network their signing devices sign for. */
 export interface People {
@@ -236,9 +247,8 @@ function personProblem(r: ManagedRecord, signers: Signers, now: number): KeyRefu
 const textOf = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 
 /**
- * The messaging key of `address` from what a relay gave for it, or why not. A person's record ahead of the header read —
- * the account changed its signers a block ago — is judged once more under the next header, and refused only if that one
- * does not hold it either.
+ * The messaging key of `address` from what a relay gave for it, or why not. A record that says nothing by itself of who
+ * speaks for its account — any but a key's — is held to the account's signers, read of the chain ([heldTo]).
  */
 export async function messagingKeyFor(
   address: string, given: KeyRecord, people: People, now: number, network?: NetworkName,
@@ -251,7 +261,9 @@ export async function messagingKeyFor(
   if (ethereum !== null) {
     const e = checkedEnrollment(bytesOf(ethereum), people.typed, now);
     if (e === null) return { refused: "invalid" };
-    return same(e.account, wanted.id) ? { key: e.messagingKey } : { refused: "other_account" };
+    if (!same(e.account, wanted.id)) return { refused: "other_account" };
+    return heldTo(address, e.messagingKey, people, (signers) =>
+      !same(signers.account, wanted.id) ? "other_account" : enrolls(signers) ? null : "protected");
   }
   const record = textOf(given.record);
   if (record === null) return { refused: "missing" };
@@ -270,11 +282,21 @@ async function personKey(address: string, account: Uint8Array, managed: string, 
   if (!managedSignerVerifies(record.key.signer, managedBindingMessage(record.key), record.key.signature) ||
     !managedSignerVerifies(record.signer, managedRecordMessage(record), record.signature)) return { refused: "invalid" };
   if (!same(record.key.account, account)) return { refused: "other_account" };
+  return heldTo(address, record.key.messagingKey, people, (signers) => personProblem(record, signers, now));
+}
+
+/** `key` where who signs for `address` now has no `problem` with its record. A record ahead of the header read — the account
+ *  changed its signers a block ago ([AHEAD]) — is judged once more under the next header, and refused only if that one does
+ *  not hold it either; a chain that could not be read vouches for nothing. */
+async function heldTo(
+  address: string, key: Uint8Array, people: People, problem: (signers: Signers) => KeyRefusal | null,
+): Promise<{ key: Uint8Array } | { refused: KeyRefusal }> {
   let read = await people.signers(address);
-  if (read?.signers && personProblem(record, read.signers, now) === "log_behind") read = await people.signers(address, read.height + 1);
+  const first = read?.signers ? problem(read.signers) : null;
+  if (read && first !== null && AHEAD.has(first)) read = await people.signers(address, read.height + 1);
   if (!read?.signers) return { refused: "unread" };
-  const problem = personProblem(record, read.signers, now);
-  return problem === null ? { key: record.key.messagingKey } : { refused: problem };
+  const found = problem(read.signers);
+  return found === null ? { key } : { refused: found };
 }
 
 /** Base64url read, or no bytes at all for a text that is none: no record is empty. */
