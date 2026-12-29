@@ -1,5 +1,5 @@
 {
-  "about": "A person's account's record as the chain's client shows it under each rule set of its controller (specs/49-kernel.md §6.3, §6.8, §6.9, §6.10): `record_hex` is the record as the state holds it, `view` what a client that proved it shows its host under the key `address`, and `person` what it shows under the key `person` — the account as the rules read it, whichever rule set wrote the record. `signers` is what it shows under the key `signers` — who signs for the account off the chain, at a relay and in its vault (specs/09-relay.md §13.3) — at the document's clock under a header of protocol version 10, under one of version 11, from which a protected account's root signs nothing and neither does a device on probation, under that one a second on, where the phone on probation is established, and under one of version 12, from which a device may be a way back's signer, which signs for nobody; `no_controller` is the same of an address whose record holds no controller. `keyed` is an Ethereum key's account that turned its protection on, and off again, alike (specs/68-protected-key-accounts.md §3, §7): its `person` names no root but `key`. `clock` is the chain's clock's record alike (specs/50-ordering.md §5.4), with the `seconds` a block counts of it.",
+  "about": "A person's account's record as the chain's client shows it under each rule set of its controller (specs/49-kernel.md §6.3, §6.8, §6.9, §6.10): `record_hex` is the record as the state holds it, `view` what a client that proved it shows its host under the key `address`, and `person` what it shows under the key `person` — the account as the rules read it, whichever rule set wrote the record. `signers` is what it shows under the key `signers` — who signs for the account off the chain, at a relay and in its vault (specs/09-relay.md §13.3) — at the document's clock under a header of protocol version 10, under one of version 11, from which a protected account's root signs nothing and neither does a device on probation, under that one a second on, where the phone on probation is established, under one of version 12, from which a device may be a way back's signer, which signs for nobody, and under one of version 18, from which a device on probation signs; `no_controller` is the same of an address whose record holds no controller. `waits` is what the key `person` says beside the account under a header of the version named: what one signer's word waits, seconds, and what a device it brings in may do meanwhile (specs/49-kernel.md §6.8, §6.12) — of an address with no controller by the network's first policy. `keyed` is an Ethereum key's account that turned its protection on, and off again, alike (specs/68-protected-key-accounts.md §3, §7): its `person` names no root but `key`. `clock` is the chain's clock's record alike (specs/50-ordering.md §5.4), with the `seconds` a block counts of it.",
   "address": "0x7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
   "clock": {
     "record_hex": "0x017a271334a2010000ff0b0d34a2010000",
@@ -118,6 +118,25 @@
           "log_seq": 3,
           "root": "silent",
           "root_digest": null
+        },
+        "version_18": {
+          "devices": [
+            {
+              "key": {
+                "Ed25519": "0x3434343434343434343434343434343434343434343434343434343434343434"
+              },
+              "kind": 1
+            },
+            {
+              "key": {
+                "Ed25519": "0x3333333333333333333333333333333333333333333333333333333333333333"
+              },
+              "kind": 0
+            }
+          ],
+          "log_seq": 3,
+          "root": "silent",
+          "root_digest": null
         }
       },
       "view": {
@@ -177,6 +196,23 @@
           "short": null
         },
         "token": null
+      },
+      "waits": {
+        "version_17": {
+          "add": "172800",
+          "least_device_limit": "0",
+          "probation": "1209600",
+          "speaks": false,
+          "weaken": "1209600"
+        },
+        "version_18": {
+          "add": "172800",
+          "least_device_limit": "100000000000",
+          "probation": "432000",
+          "speaks": true,
+          "weaken": "604800"
+        },
+        "version_2": null
       }
     },
     {
@@ -223,6 +259,12 @@
           "log_seq": 0,
           "root": "first",
           "root_digest": null
+        },
+        "version_18": {
+          "devices": [],
+          "log_seq": 0,
+          "root": "first",
+          "root_digest": null
         }
       },
       "view": {
@@ -252,6 +294,23 @@
           "short": null
         },
         "token": null
+      },
+      "waits": {
+        "version_17": {
+          "add": "172800",
+          "least_device_limit": "0",
+          "probation": "1209600",
+          "speaks": false,
+          "weaken": "1209600"
+        },
+        "version_18": {
+          "add": "172800",
+          "least_device_limit": "100000000000",
+          "probation": "432000",
+          "speaks": true,
+          "weaken": "604800"
+        },
+        "version_2": null
       }
     }
   ],
@@ -280,7 +339,30 @@
         "log_seq": 0,
         "root": "first",
         "root_digest": null
+      },
+      "version_18": {
+        "devices": [],
+        "log_seq": 0,
+        "root": "first",
+        "root_digest": null
       }
+    },
+    "waits": {
+      "version_17": {
+        "add": "172800",
+        "least_device_limit": "0",
+        "probation": "1209600",
+        "speaks": false,
+        "weaken": "1209600"
+      },
+      "version_18": {
+        "add": "172800",
+        "least_device_limit": "100000000000",
+        "probation": "432000",
+        "speaks": true,
+        "weaken": "604800"
+      },
+      "version_2": null
     }
   },
   "views": [
@@ -403,6 +485,25 @@
           "log_seq": 3,
           "root": "silent",
           "root_digest": null
+        },
+        "version_18": {
+          "devices": [
+            {
+              "key": {
+                "Ed25519": "0x3131313131313131313131313131313131313131313131313131313131313131"
+              },
+              "kind": 0
+            },
+            {
+              "key": {
+                "Ed25519": "0x3232323232323232323232323232323232323232323232323232323232323232"
+              },
+              "kind": 0
+            }
+          ],
+          "log_seq": 3,
+          "root": "silent",
+          "root_digest": null
         }
       },
       "view": {
@@ -452,6 +553,23 @@
           "short": null
         },
         "token": null
+      },
+      "waits": {
+        "version_17": {
+          "add": "172800",
+          "least_device_limit": "0",
+          "probation": "1209600",
+          "speaks": false,
+          "weaken": "1209600"
+        },
+        "version_18": {
+          "add": "172800",
+          "least_device_limit": "100000000000",
+          "probation": "432000",
+          "speaks": true,
+          "weaken": "604800"
+        },
+        "version_2": null
       }
     },
     {
@@ -573,6 +691,25 @@
           "log_seq": 3,
           "root": "silent",
           "root_digest": null
+        },
+        "version_18": {
+          "devices": [
+            {
+              "key": {
+                "Ed25519": "0x3131313131313131313131313131313131313131313131313131313131313131"
+              },
+              "kind": 0
+            },
+            {
+              "key": {
+                "Ed25519": "0x3232323232323232323232323232323232323232323232323232323232323232"
+              },
+              "kind": 0
+            }
+          ],
+          "log_seq": 3,
+          "root": "silent",
+          "root_digest": null
         }
       },
       "view": {
@@ -625,6 +762,23 @@
           "short": null
         },
         "token": null
+      },
+      "waits": {
+        "version_17": {
+          "add": "172800",
+          "least_device_limit": "0",
+          "probation": "1209600",
+          "speaks": false,
+          "weaken": "1209600"
+        },
+        "version_18": {
+          "add": "172800",
+          "least_device_limit": "100000000000",
+          "probation": "432000",
+          "speaks": true,
+          "weaken": "604800"
+        },
+        "version_2": null
       }
     },
     {
@@ -780,6 +934,31 @@
           "log_seq": 3,
           "root": "silent",
           "root_digest": null
+        },
+        "version_18": {
+          "devices": [
+            {
+              "key": {
+                "Ed25519": "0x3333333333333333333333333333333333333333333333333333333333333333"
+              },
+              "kind": 0
+            },
+            {
+              "key": {
+                "Ed25519": "0x3434343434343434343434343434343434343434343434343434343434343434"
+              },
+              "kind": 1
+            },
+            {
+              "key": {
+                "Ed25519": "0x3535353535353535353535353535353535353535353535353535353535353535"
+              },
+              "kind": 2
+            }
+          ],
+          "log_seq": 3,
+          "root": "silent",
+          "root_digest": null
         }
       },
       "view": {
@@ -854,6 +1033,23 @@
           "short": null
         },
         "token": null
+      },
+      "waits": {
+        "version_17": {
+          "add": "172800",
+          "least_device_limit": "0",
+          "probation": "1209600",
+          "speaks": false,
+          "weaken": "1209600"
+        },
+        "version_18": {
+          "add": "172800",
+          "least_device_limit": "100000000000",
+          "probation": "432000",
+          "speaks": true,
+          "weaken": "604800"
+        },
+        "version_2": null
       }
     },
     {
@@ -940,6 +1136,19 @@
           "log_seq": 3,
           "root": "current",
           "root_digest": "0x1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        "version_18": {
+          "devices": [
+            {
+              "key": {
+                "Ed25519": "0x3131313131313131313131313131313131313131313131313131313131313131"
+              },
+              "kind": 0
+            }
+          ],
+          "log_seq": 3,
+          "root": "current",
+          "root_digest": "0x1111111111111111111111111111111111111111111111111111111111111111"
         }
       },
       "view": {
@@ -984,6 +1193,23 @@
           "short": null
         },
         "token": null
+      },
+      "waits": {
+        "version_17": {
+          "add": "172800",
+          "least_device_limit": "0",
+          "probation": "1209600",
+          "speaks": false,
+          "weaken": "1209600"
+        },
+        "version_18": {
+          "add": "172800",
+          "least_device_limit": "100000000000",
+          "probation": "432000",
+          "speaks": true,
+          "weaken": "604800"
+        },
+        "version_2": null
       }
     },
     {
@@ -1105,6 +1331,25 @@
           "log_seq": 3,
           "root": "silent",
           "root_digest": null
+        },
+        "version_18": {
+          "devices": [
+            {
+              "key": {
+                "Ed25519": "0x3131313131313131313131313131313131313131313131313131313131313131"
+              },
+              "kind": 0
+            },
+            {
+              "key": {
+                "Ed25519": "0x3232323232323232323232323232323232323232323232323232323232323232"
+              },
+              "kind": 0
+            }
+          ],
+          "log_seq": 3,
+          "root": "silent",
+          "root_digest": null
         }
       },
       "view": {
@@ -1160,6 +1405,23 @@
           "short": null
         },
         "token": null
+      },
+      "waits": {
+        "version_17": {
+          "add": "172800",
+          "least_device_limit": "0",
+          "probation": "1209600",
+          "speaks": false,
+          "weaken": "1209600"
+        },
+        "version_18": {
+          "add": "172800",
+          "least_device_limit": "100000000000",
+          "probation": "432000",
+          "speaks": true,
+          "weaken": "604800"
+        },
+        "version_2": null
       }
     },
     {
@@ -1281,6 +1543,25 @@
           "log_seq": 3,
           "root": "silent",
           "root_digest": null
+        },
+        "version_18": {
+          "devices": [
+            {
+              "key": {
+                "Ed25519": "0x3131313131313131313131313131313131313131313131313131313131313131"
+              },
+              "kind": 0
+            },
+            {
+              "key": {
+                "Ed25519": "0x3232323232323232323232323232323232323232323232323232323232323232"
+              },
+              "kind": 0
+            }
+          ],
+          "log_seq": 3,
+          "root": "silent",
+          "root_digest": null
         }
       },
       "view": {
@@ -1338,6 +1619,23 @@
           "short": null
         },
         "token": null
+      },
+      "waits": {
+        "version_17": {
+          "add": "172800",
+          "least_device_limit": "0",
+          "probation": "1209600",
+          "speaks": false,
+          "weaken": "1209600"
+        },
+        "version_18": {
+          "add": "172800",
+          "least_device_limit": "100000000000",
+          "probation": "432000",
+          "speaks": true,
+          "weaken": "604800"
+        },
+        "version_2": null
       }
     },
     {
@@ -1470,6 +1768,25 @@
           "log_seq": 3,
           "root": "silent",
           "root_digest": null
+        },
+        "version_18": {
+          "devices": [
+            {
+              "key": {
+                "Ed25519": "0x3636363636363636363636363636363636363636363636363636363636363636"
+              },
+              "kind": 0
+            },
+            {
+              "key": {
+                "Ed25519": "0x3838383838383838383838383838383838383838383838383838383838383838"
+              },
+              "kind": 1
+            }
+          ],
+          "log_seq": 3,
+          "root": "silent",
+          "root_digest": null
         }
       },
       "view": {
@@ -1538,6 +1855,23 @@
           "short": null
         },
         "token": null
+      },
+      "waits": {
+        "version_17": {
+          "add": "172800",
+          "least_device_limit": "0",
+          "probation": "1209600",
+          "speaks": false,
+          "weaken": "1209600"
+        },
+        "version_18": {
+          "add": "172800",
+          "least_device_limit": "100000000000",
+          "probation": "432000",
+          "speaks": true,
+          "weaken": "604800"
+        },
+        "version_2": null
       }
     }
   ]

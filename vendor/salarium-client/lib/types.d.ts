@@ -785,6 +785,20 @@ export interface AccountView {
  * is protected are read of `person`, never of `controller`**, which names the record's own form. */
 export interface AccountRead extends AccountView {
     person: PersonView | null;
+    waits: WaitsView | null;
+}
+/** What one signer's word waits for a protected account, or for one whose protection is not turned on yet, under the
+ * header's version (the key `person`'s `waits`; specs/49-kernel.md §6.8, §6.12), seconds: `add` a new device's,
+ * `weaken` what else one signer weakens, `probation` how long after it was carried out a device added so is on
+ * probation; `least_device_limit`, base units a day such a device pays at the least whatever limit is set; and
+ * `speaks`, whether it speaks for the account off the chain meanwhile. `null` under a version whose devices are never
+ * on probation. **A host says these waits by this and holds no number of days.** */
+export interface WaitsView {
+    add: string;
+    weaken: string;
+    probation: string;
+    least_device_limit: string;
+    speaks: boolean;
 }
 /** A device's key as a record shows it, by the kernel's name of its kind. */
 export type DeviceKeyView = {
@@ -3042,6 +3056,10 @@ export type DataChange = {
         words: Hex[];
         phrase?: DataPhrase;
     };
+}
+/** A new device secret with nobody gone from the chain: after a way back taken out of the account's record (§8.3). */
+ | {
+    renew: Record<string, never>;
 } | {
     admit: {
         devices: DeviceKey[];
@@ -3082,8 +3100,20 @@ export type DataNext = {
 };
 /** The thing a way back is (specs/63-data-protection.md §8.5), handed again to each request that needs its secret:
  * a hardware key's answer with its credential's id, a signing device's signature, a sheet's words, or a new sheet
- * made by the module. */
+ * made by the module; or a password with what it is stretched beside — the account's phrase, or the signature of the
+ * device that holds its key —, and one being chosen, the module's (`wayBackPasswordMade`) or its person's own: refused
+ * by its reason where it is among those a guesser tries first. */
 export type WayBackThing = {
+    password: {
+        password: string;
+        beside: PasswordBeside;
+    };
+} | {
+    new_password: {
+        password: string;
+        beside: PasswordBeside;
+    };
+} | {
     hardware_key: {
         answer: Hex;
         credential?: Hex;
@@ -3098,6 +3128,13 @@ export type WayBackThing = {
     };
 } | {
     new_sheet: Record<string, never>;
+};
+/** The factor an account has already, which a password of its is stretched beside (specs/63-data-protection.md §8.1):
+ * nobody without it can try a guess. */
+export type PasswordBeside = {
+    phrase: DataPhrase;
+} | {
+    signing_device: Hex;
 };
 /** One key epoch's keys of an account (specs/63-data-protection.md §5.1). */
 export interface DataRing {

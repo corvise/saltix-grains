@@ -119,7 +119,8 @@ export function dataHandovers(module, form) {
     return module.call({ op: "data_handovers", ...form });
 }
 /** The keys an account's protection begins with (specs/63-data-protection.md §5.3): a new ring above the carried
- * ones, a new contact key and app data secret, the grain secret carried. */
+ * ones, a new contact key and app data secret, the grain secret carried. `above`: the epoch of an envelope that stands
+ * and is written over. */
 export function dataKeys(module, form) {
     return module.call({ op: "data_keys", ...form });
 }
@@ -161,6 +162,15 @@ export function wayBackSign(module, form) {
 /** What a way back's copy tells in the clear: its generation, and how its thing is asked for. */
 export function wayBackTold(module, sealed) {
     return module.call({ op: "way_back_told", sealed });
+}
+/** Why `password` may not be a way back's — `short`, `simple` — or `null` of one that may (specs/63-data-protection.md
+ * §8.1): the one rule of it, asked as its person types. */
+export function wayBackPassword(module, password) {
+    return module.call({ op: "way_back_password", password }).weak;
+}
+/** A strong password made by the module, for its person to write down: another at each asking, and kept by nobody. */
+export function wayBackPasswordMade(module) {
+    return module.call({ op: "way_back_password" }).made;
 }
 /** A way back's copy opened at the head of the hold a phone coming back read, by its own phrase. */
 export function wayBackOpen(module, form) {

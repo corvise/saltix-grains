@@ -114,7 +114,10 @@ export class Chain {
     async account(address, from) {
         const [record, person] = (await this.records([{ address }, { person: address }], from)).records;
         const shown = record?.record;
-        return shown ? { ...shown.account, person: (person?.record ?? null) } : null;
+        if (!shown)
+            return null;
+        const waits = person?.waits ?? null;
+        return { ...shown.account, person: (person?.record ?? null), waits };
     }
     /** The transaction of `envelope` — one `Light` made — sent: held by a node's intake, or refused by a rule every node
      * holds, with the node that said so. */

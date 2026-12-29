@@ -104,13 +104,15 @@ export declare function dataHandovers(module: Module, form: {
     refused: string;
 };
 /** The keys an account's protection begins with (specs/63-data-protection.md §5.3): a new ring above the carried
- * ones, a new contact key and app data secret, the grain secret carried. */
+ * ones, a new contact key and app data secret, the grain secret carried. `above`: the epoch of an envelope that stands
+ * and is written over. */
 export declare function dataKeys(module: Module, form: {
     account: string;
     prefix: string;
     generation: number;
     carried: DataRing[];
     grain_secret: Hex;
+    above?: number;
 }): DataKeys & {
     generation: number;
     epoch: number;
@@ -162,6 +164,13 @@ export declare function dataHead(module: Module, held: Hex, asked?: {
     since?: number;
     led_by?: DataSecret;
 }): DataHead;
+/** What a thing's signer is answered with; `words`, once, of a new sheet: what its person writes down. */
+export interface WayBackMade {
+    signer: Hex;
+    words?: string;
+    generation?: number;
+    key?: Hex;
+}
 /** A way back's signer for an account — the device of kind 4 a quorum adds — and, of a new sheet, its words, once;
  * with `held`, the key its copy of the hold's head's generation is kept under, what a phone coming back reads it by. */
 export declare function wayBackSigner(module: Module, form: {
@@ -169,12 +178,7 @@ export declare function wayBackSigner(module: Module, form: {
     prefix: string;
     thing: WayBackThing;
     held?: Hex;
-}): {
-    signer: Hex;
-    words?: string;
-    generation?: number;
-    key?: Hex;
-} | {
+}): WayBackMade | {
     refused: string;
 };
 /** A way back's copy of the device secret `link` names — or the head of the hold `held` —, for the vault item of
@@ -206,17 +210,24 @@ export declare function wayBackSign(module: Module, form: {
 } | {
     refused: string;
 };
+/** How a way back's thing is asked for, as its copy tells it. */
+export type WayBackHow = "sheet" | "signing_device" | "password" | {
+    hardware_key: {
+        credential: Hex;
+    };
+};
 /** What a way back's copy tells in the clear: its generation, and how its thing is asked for. */
 export declare function wayBackTold(module: Module, sealed: Hex): {
     generation: number;
-    how: "sheet" | "signing_device" | {
-        hardware_key: {
-            credential: Hex;
-        };
-    };
+    how: WayBackHow;
 } | {
     refused: string;
 };
+/** Why `password` may not be a way back's — `short`, `simple` — or `null` of one that may (specs/63-data-protection.md
+ * §8.1): the one rule of it, asked as its person types. */
+export declare function wayBackPassword(module: Module, password: string): "short" | "simple" | null;
+/** A strong password made by the module, for its person to write down: another at each asking, and kept by nobody. */
+export declare function wayBackPasswordMade(module: Module): string;
 /** A way back's copy opened at the head of the hold a phone coming back read, by its own phrase. */
 export declare function wayBackOpen(module: Module, form: {
     held: Hex;
