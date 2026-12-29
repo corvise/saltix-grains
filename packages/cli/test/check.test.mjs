@@ -424,12 +424,9 @@ draw();
   assert.equal(spawnSync("node", [main, "dev", "--tap"], { cwd: fresh, encoding: "utf8" }).status, 2);
 });
 
-/** The simulator plays the capsule of an app Saltix keeps running (12-grains §7, as amended 2026-12-19 and 2026-12-20): ⌄
- *  minimizes — the page hidden and untouchable, never unloaded, told `visibility` —, *Open it* brings it back, Back past
- *  the page's history minimizes and never closes, and Close is the first row of ⋯'s sheet. Driven in a real browser over
- *  `grain dev`, as a developer clicks it. */
-test("the simulator's capsule is Saltix's for an app it keeps running: ⌄ minimizes and tells the page, Back minimizes, Close is ⋯'s first row", live, async () => {
-  const dir = page();
+/** `grain dev` over the project in `dir` with its simulator in a real browser, as a developer has it open: `run` is given
+ *  what evaluates in it, waits there and names an element of it. Nothing of either is left behind. */
+async function simulated(dir, run) {
   const port = await new Promise((resolve) => {
     const s = createServer().listen(0, "127.0.0.1", () => {
       const { port } = s.address();
@@ -448,7 +445,7 @@ test("the simulator's capsule is Saltix's for an app it keeps running: ⌄ minim
       });
       server.on("exit", (code) => { clearTimeout(timer); reject(new Error(`grain dev ended (${code}): ${said}`)); });
     });
-    b = Browser.launch(browser, join(scratch("grain-capsule-"), "profile"));
+    b = Browser.launch(browser, join(scratch("grain-simulated-"), "profile"));
     await b.ready();
     const session = await b.tab();
     const send = (method, params = {}) => b.send(method, params, session);
@@ -470,38 +467,186 @@ test("the simulator's capsule is Saltix's for an app it keeps running: ⌄ minim
     const el = (id) => `document.getElementById(${JSON.stringify(id)})`;
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/_simulator/?manifest=%2F.well-known%2Fsaltix-grain` });
     await until("typeof window.saltixSimulator === 'object' && window.saltixSimulator.version === 1", "the simulator");
-    await ev("window.saltixSimulator.drive?.()");
-    await until("!!window.saltixSimulator.sheet()", "the Connect sheet");
-    await ev("window.saltixSimulator.continue()");
-    await until(`${el("splash")}.hidden && !['', 'about:blank'].includes(${el("grain")}.src)`, "the page");
-    // What the page hears of the wallet, in its own window.
-    const listen = () => ev(`(() => { const w = ${el("grain")}.contentWindow; w.__heard = []; w.addEventListener("message", (e) => { if (e.data?.saltixSim) w.__heard.push(e.data.event + " " + JSON.stringify(e.data.data)); }); return true; })()`);
-    const heard = () => ev(`${el("grain")}.contentWindow.__heard.slice()`);
-    await listen();
-    assert.deepEqual(await ev(`[...${el("capsule")}.querySelectorAll("button")].map((x) => x.textContent)`), ["⌄", "⋯"], "Minimize, then ⋯: no ✕");
-    const page = await ev(`${el("grain")}.src`);
-    await ev(`${el("minimize")}.click()`);
-    assert.deepEqual(await ev(`[${el("minimized")}.hidden, ${el("capsule")}.hidden, ${el("grain")}.style.visibility, ${el("grain")}.src]`), [false, true, "hidden", page],
-      "minimized: the page hidden, never unloaded");
-    await until(`${el("grain")}.contentWindow.__heard.includes('visibility {"visible":false}')`, "the page told it is not visible");
-    await ev(`${el("restore")}.click()`);
-    assert.deepEqual(await ev(`[${el("minimized")}.hidden, ${el("capsule")}.hidden, ${el("grain")}.style.visibility]`), [true, false, ""], "shown again");
-    await until(`${el("grain")}.contentWindow.__heard.at(-1) === 'visibility {"visible":true}'`, "the page told it is visible");
-    await ev(`${el("back")}.click()`);
-    assert.deepEqual(await ev(`[${el("minimized")}.hidden, ${el("closed")}.hidden]`), [false, true], "Back past the page's history minimizes, never closes");
-    await ev(`${el("restore")}.click()`);
-    await ev(`${el("more")}.click()`);
-    assert.equal(await ev(`${el("sheet")}.querySelector("button[data-row]").dataset.row`), "close", "Close is the sheet's first row");
-    await listen();
-    await ev(`${el("sheet")}.querySelector("button[data-row=close]").click()`);
-    assert.deepEqual(await ev(`[${el("closed")}.hidden, ${el("grain")}.src, ${el("minimized")}.hidden]`), [false, "about:blank", true], "Close closes the app");
-    await ev(`${el("reopen")}.click()`);
-    await until(`${el("closed")}.hidden && ${el("splash")}.hidden && !['', 'about:blank'].includes(${el("grain")}.src)`, "the app opened anew");
+    await run({ ev, until, el, send });
   } finally {
     await b?.close();
     server.kill("SIGTERM");
   }
+}
+
+/** The simulator plays the capsule of an app Saltix keeps running (12-grains §7, as amended 2026-12-19 and 2026-12-20): ⌄
+ *  minimizes — the page hidden and untouchable, never unloaded, told `visibility` —, *Open it* brings it back, Back past
+ *  the page's history minimizes and never closes, and Close is the first row of ⋯'s sheet. Driven in a real browser over
+ *  `grain dev`, as a developer clicks it. */
+test("the simulator's capsule is Saltix's for an app it keeps running: ⌄ minimizes and tells the page, Back minimizes, Close is ⋯'s first row", live, () => simulated(page(), async ({ ev, until, el }) => {
+  await ev("window.saltixSimulator.drive?.()");
+  await until("!!window.saltixSimulator.sheet()", "the Connect sheet");
+  await ev("window.saltixSimulator.continue()");
+  await until(`${el("splash")}.hidden && !['', 'about:blank'].includes(${el("grain")}.src)`, "the page");
+  // What the page hears of the wallet, in its own window.
+  const listen = () => ev(`(() => { const w = ${el("grain")}.contentWindow; w.__heard = []; w.addEventListener("message", (e) => { if (e.data?.saltixSim) w.__heard.push(e.data.event + " " + JSON.stringify(e.data.data)); }); return true; })()`);
+  const heard = () => ev(`${el("grain")}.contentWindow.__heard.slice()`);
+  await listen();
+  assert.deepEqual(await ev(`[...${el("capsule")}.querySelectorAll("button")].map((x) => x.textContent)`), ["⌄", "⋯"], "Minimize, then ⋯: no ✕");
+  const page = await ev(`${el("grain")}.src`);
+  await ev(`${el("minimize")}.click()`);
+  assert.deepEqual(await ev(`[${el("minimized")}.hidden, ${el("capsule")}.hidden, ${el("grain")}.style.visibility, ${el("grain")}.src]`), [false, true, "hidden", page],
+    "minimized: the page hidden, never unloaded");
+  await until(`${el("grain")}.contentWindow.__heard.includes('visibility {"visible":false}')`, "the page told it is not visible");
+  await ev(`${el("restore")}.click()`);
+  assert.deepEqual(await ev(`[${el("minimized")}.hidden, ${el("capsule")}.hidden, ${el("grain")}.style.visibility]`), [true, false, ""], "shown again");
+  await until(`${el("grain")}.contentWindow.__heard.at(-1) === 'visibility {"visible":true}'`, "the page told it is visible");
+  await ev(`${el("back")}.click()`);
+  assert.deepEqual(await ev(`[${el("minimized")}.hidden, ${el("closed")}.hidden]`), [false, true], "Back past the page's history minimizes, never closes");
+  await ev(`${el("restore")}.click()`);
+  await ev(`${el("more")}.click()`);
+  assert.equal(await ev(`${el("sheet")}.querySelector("button[data-row]").dataset.row`), "close", "Close is the sheet's first row");
+  await listen();
+  await ev(`${el("sheet")}.querySelector("button[data-row=close]").click()`);
+  assert.deepEqual(await ev(`[${el("closed")}.hidden, ${el("grain")}.src, ${el("minimized")}.hidden]`), [false, "about:blank", true], "Close closes the app");
+  await ev(`${el("reopen")}.click()`);
+  await until(`${el("closed")}.hidden && ${el("splash")}.hidden && !['', 'about:blank'].includes(${el("grain")}.src)`, "the app opened anew");
+}));
+
+/** A page that works on other EVM networks by the provider a library speaks to, its node played in the page: what each
+ *  button came to is `did`, what the wallet told it by itself `told`. */
+const onOtherNetworks = (dir) => {
+  writeFileSync(join(dir, "public", "evm.json"), JSON.stringify({ v: 1, chains: [42161, 8453] }));
+  writeFileSync(join(dir, "public", "index.html"), `<!doctype html><html lang="en"><meta charset="utf-8"><title>Dice</title>
+<meta name="viewport" content="width=device-width"><body style="padding:120px 16px">
+<button id="connect">Connect</button><button id="pay">Pay</button><button id="twice">Allow and deposit</button><button id="note">Sign a text</button>
+<script type="module" src="./app.js"></script></body></html>`);
+  writeFileSync(join(dir, "public", "app.js"), `import { grain } from "./grain.js";
+window.did = [];
+window.told = [];
+const answers = { eth_getTransactionCount: "0x7", eth_estimateGas: "0xc350", eth_gasPrice: "0x989680", eth_getBlockByNumber: { baseFeePerGas: "0x989680" }, eth_maxPriorityFeePerGas: "0x0" };
+window.sent = [];
+const fetch = async (url, { body }) => {
+  const { id, method, params } = JSON.parse(body);
+  if (method === "eth_sendRawTransaction") window.sent.push(params[0]);
+  return new Response(JSON.stringify({ jsonrpc: "2.0", id, result: method === "eth_sendRawTransaction" ? "0x" + "ab".repeat(32) : answers[method] }));
+};
+const rpc = { 42161: "https://arbitrum.example/rpc", 8453: "https://base.example/rpc" };
+const wallet = grain.evm.provider({ rpc, chainId: 42161, fetch });
+wallet.on("accountsChanged", (accounts) => window.told.push(accounts));
+const to = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
+const usdc = "0xaf88d065e77c8cC2239327C5EDb3A432268e5831";
+const word = (hex) => hex.replace("0x", "").toLowerCase().padStart(64, "0");
+const from = async () => (await wallet.request({ method: "eth_accounts" }))[0];
+const send = async (tx) => wallet.request({ method: "eth_sendTransaction", params: [{ from: await from(), ...tx }] });
+const press = (id, run) => {
+  document.getElementById(id).onclick = () => run().then((r) => window.did.push(r), (e) => window.did.push({ code: e.code, why: e.data?.why }));
+};
+press("connect", () => wallet.request({ method: "eth_requestAccounts" }));
+press("pay", () => send({ to, value: "0x2386f26fc10000" }));
+press("twice", async () => {
+  await send({ to: usdc, data: "0x095ea7b3" + word(to) + word("0x5f5e100") });
+  return send({ to, data: "0xb6b55f25" + word("0x5f5e100") });
 });
+press("note", async () => wallet.request({ method: "personal_sign", params: ["0x" + Array.from(new TextEncoder().encode("Hello from Dice"), (b) => b.toString(16).padStart(2, "0")).join(""), await from()] }));
+`);
+};
+
+/** The simulator plays the key Saltix signs with on other EVM networks (70-evm-for-apps §9), by the rules Saltix's app has:
+ *  the row of the Connect sheet, a sheet for each signature, and every state an app meets in a person's Saltix. */
+test("the simulator signs on other EVM networks as Saltix does: the Connect sheet's row, a sheet for each signature, one more after a tap's, and every state of the account", live, () => simulated(page(onOtherNetworks), async ({ ev, until, el, send }) => {
+  const FIRST = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
+  const app = (what) => ev(`${el("grain")}.contentWindow.${what}`);
+  /** What the page's button came to, once it did. */
+  const came = async (what) => {
+    await until(`${el("grain")}.contentWindow.did?.length > 0`, what);
+    return app("did.shift()");
+  };
+  /** A tap where a person taps: four seconds after what was before it, by the simulator's clock — a page's signatures are
+   *  asked for at a person's pace (`BRIDGE_RATES`), and one that asks faster is refused. */
+  const tap = async (id) => {
+    await ev("(() => { const now = Date.now; Date.now = () => now() + 4_000; return true; })()");
+    const at = await ev(`(() => { const f = ${el("grain")}; const o = f.getBoundingClientRect(); const r = f.contentDocument.getElementById(${JSON.stringify(id)}).getBoundingClientRect(); return { x: o.x + r.x + r.width / 2, y: o.y + r.y + r.height / 2 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+  };
+  const sheet = async (what) => {
+    await until("!!window.saltixSimulator.sheet()", what, 5_000);
+    return ev("window.saltixSimulator.sheet().text");
+  };
+  const press = async (which) => {
+    await ev(`document.querySelector(".connect-sheet .${which}").click()`);
+  };
+  const opened = () => until(`${el("splash")}.hidden && !!${el("grain")}.contentWindow?.did`, "the page");
+  const state = (value) => ev(`(() => { const s = ${el("evm")}; s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event("change")); return true; })()`);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: false });
+
+  // The app's networks are a row of the Connect sheet; its switch left off, the app has no address and may ask.
+  assert.match(await sheet("the Connect sheet"), /Address on other networks\nArbitrum One, Base\. /);
+  await ev(`document.querySelectorAll(".connect-sheet .cs-switch").forEach((s) => { s.checked = false; s.dispatchEvent(new Event("change")); })`);
+  await press("cs-continue");
+  await opened();
+  await tap("connect");
+  assert.match(await sheet("the row alone"), /Address on other networks/);
+  await press("cs-cancel");
+  assert.deepEqual(await came("a refusal"), { code: 4001 });
+  await tap("connect");
+  await sheet("the row again");
+  await press("cs-continue");
+  assert.deepEqual(await came("the address"), [FIRST]);
+
+  // A payment: what the judge read of it, signed on "Sign", sent by the app's own node.
+  await tap("pay");
+  const paid = await sheet("the payment's sheet");
+  assert.match(paid, /Arbitrum One/);
+  assert.match(paid, /0\.01 ETH/);
+  assert.match(paid, /0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC/);
+  if (process.env.SHOTS) {
+    const { data } = await send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(join(process.env.SHOTS, "evm-pay.png"), Buffer.from(data, "base64"));
+  }
+  await press("cs-continue");
+  // The transaction's hash is its signed bytes' own, whatever the app's node answered.
+  const hash = await came("the payment");
+  assert.match(hash, /^0x[0-9a-f]{64}$/);
+  assert.notEqual(hash, "0x" + "ab".repeat(32));
+  assert.match(await app("sent.shift()"), /^0x02f8/);
+  await tap("pay");
+  await sheet("the payment's sheet again");
+  await press("cs-cancel");
+  assert.deepEqual(await came("a decline"), { code: 4001 });
+  assert.equal(await app("sent.length"), 0, "nothing of a declined payment is signed or sent");
+
+  // An allowance and the deposit after it: one tap, two sheets.
+  await tap("twice");
+  const allowed = await sheet("the allowance's sheet");
+  assert.match(allowed, /100 USDC/);
+  // What leaves a power behind is signed only once the person says they understand it.
+  assert.equal(await ev(`document.querySelector(".connect-sheet .cs-continue").disabled`), true);
+  await press("cs-switch");
+  await press("cs-continue");
+  await until(`!!window.saltixSimulator.sheet() && window.saltixSimulator.sheet().text !== ${JSON.stringify(allowed)}`, "the deposit's sheet, with no tap of its own");
+  await press("cs-switch");
+  await press("cs-continue");
+  assert.match(await came("both"), /^0x[0-9a-f]{64}$/);
+  assert.equal(await app("sent.length"), 2);
+
+  await tap("note");
+  assert.match(await sheet("the text's sheet"), /Hello from Dice/);
+  await press("cs-continue");
+  assert.match(await came("the text's signature"), /^0x[0-9a-f]{130}$/);
+
+  // The account's other states: the page is told where what it knows is no more, and a signature says why it cannot be.
+  await state("elsewhere");
+  await tap("pay");
+  assert.deepEqual(await came("a key that is elsewhere"), { code: 4200, why: "elsewhere" });
+  await state("none");
+  await until(`${el("grain")}.contentWindow.told.at(-1)?.length === 0`, "the page told it has no address");
+  await tap("connect");
+  assert.deepEqual(await came("no address"), { code: 4100, why: "no_key" });
+  await state("retired");
+  await until(`${el("grain")}.contentWindow.told.at(-1)?.length === 2`, "the page told of the earlier address too");
+  assert.equal((await app("told.at(-1)"))[0], FIRST);
+  await state("fails");
+  await tap("pay");
+  await sheet("the last payment's sheet");
+  await press("cs-continue");
+  assert.equal((await came("an answer that was lost")).code, 5000);
+}));
 
 test("a browser that does not start is said in words, and nothing of it is left behind", { timeout: 60_000, skip: process.platform === "win32" }, () => {
   // CHROME_PATH names a program that is no browser: it exits at once, saying it was given no sandbox.

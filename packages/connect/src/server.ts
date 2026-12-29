@@ -57,7 +57,7 @@ export function makeServerKeys(): ServerKeys {
 export interface ServerConnectOptions {
   /** A node's wallet interface the account's key event log is read from: a URL, or an object that answers calls. */
   node: NodeLike;
-  /** The network: `mainnet`, `testnet` or `devnet` (Saltix's test network is of the devnet kind). */
+  /** The network: `mainnet`, `testnet` — Saltix's test network — or `devnet`. */
   network: NetworkName;
   /** The network's genesis hash, hex: what every login must name, and what the node must be on (§15.2 step 3, 5). */
   genesis: string;

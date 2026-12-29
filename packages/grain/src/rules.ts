@@ -3,8 +3,9 @@
 // may open the app's page, how often each method may be asked, how long an answer or an event may be, what storage
 // keeps, and how a sealed grain is served. The simulator plays by these, so that a page meets Saltix's refusals on a
 // computer first; a page never needs them (`@saltix/grain/rules`, not part of `index.js`).
+import { GrainError } from "./wire.js";
 
-/** Every method the bridge answers (bridge version 5): anything else is 4200, and is never counted. */
+/** Every method the bridge answers (bridge version 6): anything else is 4200, and is never counted. */
 export const BRIDGE_METHODS = [
   "grain_info", "grain_ready", "grain_close", "grain_expand", "grain_setHeader", "grain_haptic", "grain_copy", "grain_share",
   "grain_openLink", "grain_scanQr", "grain_login", "grain_requestAddress", "grain_pickContact", "grain_pay",
@@ -13,10 +14,12 @@ export const BRIDGE_METHODS = [
   "grain_permissions",
   "grain_files_list", "grain_files_put", "grain_files_pick", "grain_files_get", "grain_files_move", "grain_files_remove",
   "grain_files_usage", "grain_files_allow", "grain_cloud_pick",
+  "grain_evm_account", "grain_evm_signTransaction", "grain_evm_signTypedData", "grain_evm_signMessage",
 ] as const;
 
-/** The bridge version this file's rules are of: 5 adds the app's folder of the person's cloud (Saltix 65-cloud §7). */
-export const RULES_BRIDGE = 5;
+/** The bridge version this file's rules are of: 5 added the app's folder of the person's cloud (Saltix 65-cloud §7), 6
+ *  the person's key on other EVM networks (70-evm-for-apps §9). */
+export const RULES_BRIDGE = 6;
 
 export type BridgeMethod = (typeof BRIDGE_METHODS)[number];
 
@@ -118,6 +121,10 @@ export const BRIDGE_RATES: Readonly<Partial<Record<BridgeMethod, readonly [numbe
   grain_files_pick: [0.5, 1],
   grain_files_allow: [0.5, 1],
   grain_cloud_pick: [0.5, 1],
+  // Two signatures may come of one tap (`EvmDoor`).
+  grain_evm_signTransaction: [0.5, 2],
+  grain_evm_signTypedData: [0.5, 2],
+  grain_evm_signMessage: [0.5, 2],
 };
 
 export const DEFAULT_BRIDGE_RATE = [20, 40] as const;
@@ -651,7 +658,157 @@ export class DevFiles {
 /** The address of a file of the app's folder at the page's origin: `FILES_PATH` and each name percent-encoded. */
 export const filesUrl = (path: string): string => FILES_PATH + path.split("/").map(encodeURIComponent).join("/");
 
+// ── The person's key on other EVM networks ───────────────────────────────────
+
+/** Where a sealed app names the networks it asks signatures on, at its bundle's root (70-evm-for-apps §8). */
+export const EVM_DECLARED_IN = "evm.json";
+/** How long after a signature given to a tap the app may ask for the next one with no tap (§6.4). */
+export const EVM_NEXT_MS = 15_000;
+
+/** What a request of a signature is, as the judge names it. */
+export type EvmKind = "transaction" | "typed_data" | "message";
+export const EVM_KINDS: Readonly<Record<string, EvmKind>> = {
+  grain_evm_signTransaction: "transaction", grain_evm_signTypedData: "typed_data", grain_evm_signMessage: "message",
+};
+
+/** A network of the wallet's table. */
+export interface EvmNetwork {
+  id: number;
+  name: string;
+  coin: string;
+  decimals: number;
+  test: boolean;
+}
+
+/** An address of the account's as the wallet keeps it: `signer` null where nothing here holds its key. */
+export interface EvmKept {
+  address: string;
+  signer: "phone" | "keystone" | null;
+  retired?: boolean;
+}
+
+/** A request with who asks it, as the judge takes it: read for the sheet, then signed as it was read. */
+export interface EvmAsked {
+  door: { declared: readonly number[]; agreed: readonly number[]; hosts: readonly string[]; accounts: readonly EvmKept[] };
+  kind: EvmKind;
+  request: unknown;
+}
+
+/** A request as the judge read it: what a sheet shows (§6). */
+export interface EvmReading {
+  from: EvmKept;
+  network: EvmNetwork | null;
+  class: string;
+  action: Record<string, unknown>;
+  /** Why the person says a second yes, none where one is enough. */
+  second: string[];
+  digest: string;
+  fee?: { raw: string; written: string; symbol: string };
+  details: Record<string, unknown> | null;
+}
+
+/** What `EvmDoor` asks of the wallet it stands in front of. */
+export interface EvmWalletSide {
+  /** The judge: the chain's client's request `evm` (`{is: "read", …}`), which reads, refuses and signs. */
+  judge(ask: Record<string, unknown>): unknown;
+  /** The account's addresses, the one in use first; none where it has none. */
+  accounts(): readonly EvmKept[];
+  /** Whether an address would be made once the person agrees, where the account has none yet. */
+  makes(): boolean;
+  /** The networks the person agreed to for the app. */
+  agreed(): readonly number[];
+  /** The row of the person's agreement, alone: every network they have agreed to now, whether or not the account turned
+   *  out to have an address; null where they declined. A `GrainError` is the wallet's own refusal, told as it is. */
+  agree(networks: readonly EvmNetwork[]): Promise<readonly number[] | null>;
+  /** The request before the person until it is answered: what the page is given, null where they declined. A `GrainError`
+   *  is the wallet's own refusal, told as it is; any other throw is a wallet that failed, whose signature may exist. */
+  sign(asked: EvmAsked, reading: EvmReading): Promise<unknown | null>;
+}
+
+/** A refusal with the word a page reads in its `data.why`. */
+export interface EvmRefusal extends Refusal {
+  why?: string;
+}
+/** What a page is told of its request. */
+export type EvmAnswer = { answer: unknown } | EvmRefusal;
+/** A wallet's own refusal, as the page is told it. */
+const refusalOf = ({ code, message, data }: GrainError): EvmRefusal => ({ refuse: code, message, ...(typeof data?.why === "string" ? { why: data.why } : {}) });
+
+/**
+ * An app's requests of the person's key on other EVM networks (70-evm-for-apps §5–§7), one for an app's run: as Saltix's
+ * own door plays it. What a request says and what is never signed are the judge's answers; the door's own are the tap,
+ * the one request that may follow a signature with none (`EVM_NEXT_MS`), and that one is before the person at a time.
+ */
+export class EvmDoor {
+  private follows = 0;
+  private asking = false;
+
+  /** `declared`: what the judge read of the app's `evm.json`; null for a hosted app, or one without it. `hosts`: those
+   *  the app may ask a sign-in for, its own and its `connect`'s. */
+  constructor(
+    private readonly declared: { chains: readonly number[]; known: readonly EvmNetwork[] } | null,
+    private readonly hosts: readonly string[],
+    private readonly wallet: EvmWalletSide,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  private door(agreed = this.wallet.agreed()): EvmAsked["door"] {
+    return { declared: this.declared?.chains ?? [], agreed, hosts: this.hosts, accounts: this.wallet.accounts() };
+  }
+
+  /** What the page is told of the account, by `grain_evm_account` and the event `evm`: nothing is asked of the person. */
+  account(agreed?: readonly number[]): unknown {
+    return this.wallet.judge({ is: "account", door: this.door(agreed) });
+  }
+
+  /** `grain_evm_account {ask: true}`: the person is asked, on a tap, for what the app declares and they have not agreed
+   *  to; an app that has a part of it is answered with that part otherwise. */
+  async request(tapped: boolean): Promise<EvmAnswer> {
+    const agreed = this.wallet.agreed();
+    const missing = (this.declared?.known ?? []).filter((n) => !agreed.includes(n.id));
+    if (missing.length === 0) return { answer: this.account() };
+    // Nothing to agree to: there is no address, and none can be made here.
+    if (this.wallet.accounts().length === 0 && !this.wallet.makes()) return { answer: this.account([...agreed, ...missing.map((n) => n.id)]) };
+    if (!tapped) return agreed.length > 0 ? { answer: this.account() } : { refuse: 4100, why: "no_tap", message: "asking for the address needs a tap of the user" };
+    try {
+      const now = await this.wallet.agree(missing);
+      if (!now && agreed.length === 0) return { refuse: 4001, message: "the user declined" };
+      return { answer: this.account(now ?? agreed) };
+    } catch (e) {
+      if (e instanceof GrainError) return refusalOf(e);
+      throw e;
+    }
+  }
+
+  /** A request of a signature: refused by the judge's rules first, then by the door's. */
+  async sign(kind: EvmKind, request: unknown, tapped: boolean): Promise<EvmAnswer> {
+    const asked: EvmAsked = { door: this.door(), kind, request };
+    const read = this.wallet.judge({ is: "read", ...asked }) as { read: EvmReading } | { refused: { code: number; why: string; message: string } };
+    if ("refused" in read) return { refuse: read.refused.code, why: read.refused.why, message: read.refused.message };
+    if (this.asking) return { refuse: 4290, why: "busy", message: "another request is before the user" };
+    const may = tapped || this.now() <= this.follows;
+    // One request a signature given to a tap, whatever comes of it.
+    this.follows = 0;
+    if (!may) return { refuse: 4100, why: "no_tap", message: "a signature needs a tap of the user" };
+    this.asking = true;
+    try {
+      const answer = await this.wallet.sign(asked, read.read);
+      if (answer === null) return { refuse: 4001, message: "the user declined" };
+      if (tapped) this.follows = this.now() + EVM_NEXT_MS;
+      return { answer };
+    } catch (e) {
+      return e instanceof GrainError ? refusalOf(e) : { refuse: 5000, message: "the wallet could not sign: ask again with the same nonce" };
+    } finally {
+      this.asking = false;
+    }
+  }
+}
+
 // ── A development wallet ─────────────────────────────────────────────────────
+
+/** Where a development server serves the chain's client's module: the simulator reads and signs for other EVM networks by
+ *  the very rules Saltix does. */
+export const DEV_CLIENT = "/_simulator/client.wasm";
 
 /**
  * Where a development wallet opens a grain's first page, from its manifest loaded at `manifestUrl`: a hosted grain at its

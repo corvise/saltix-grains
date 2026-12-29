@@ -3,7 +3,8 @@
  * (Saltix 12-grains §5, docs/protocol/grains.md: bridge version 1; the chat, 22-grain-chats §5, version 2; the page's frame, its
  * insets and the wallet's controls, and the app's own manage page, version 3: `grain.layout()`, `grain.manage.open()`; the
  * camera, the microphone and the location, version 4; the app's folder of the person's cloud, version 5: `grain.files`,
- * `grain.cloud`, and the person's own database of the app on them, `grain.db`).
+ * `grain.cloud`, and the person's own database of the app on them, `grain.db`; an address and signatures on other EVM
+ * networks, version 6: `grain.evm`, and a provider of EIP-1193 on them, `grain.evm.provider`).
  *
  * In a wallet the page has `window.saltix`, defined before its scripts run; in the simulator
  * (an iframe named `saltix-simulator`) requests go to the simulator page instead. Outside both,
@@ -12,22 +13,18 @@
  *
  * Every method returns a promise that rejects with a `GrainError` carrying the wallet's code.
  */
+import { type EvmAccounts, type EvmProvider, type EvmProviderOptions, announceEvm, evmProvider, evmSigning } from "./evm.js";
+import { ErrorCode, GrainError, hex, unhex } from "./wire.js";
 
-/** Codes a wallet answers with (EIP-1193's where they fit). */
-export const ErrorCode = {
-  UserRejected: 4001,
-  NotPermitted: 4100,
-  Unsupported: 4200,
-  RateLimited: 4290,
-  InvalidParams: -32602,
-  Failed: 5000,
-  /** Nothing stands at that path of the app's folder (bridge 5). */
-  NothingAtPath: 4404,
-  /** The person's storage has no room for it (bridge 5). */
-  StorageFull: 4507,
-  /** Not in a wallet (or the simulator): nothing to ask. */
-  NoWallet: 4900,
-} as const;
+export { ErrorCode, GrainError } from "./wire.js";
+export {
+  EvmNodeError, announceEvm, evmProvider,
+  type EvmAccount, type EvmAccounts, type EvmMessage, type EvmNumber, type EvmProvider, type EvmProviderOptions, type EvmSigned,
+  type EvmTransaction, type EvmTypedData, type EvmWallet,
+} from "./evm.js";
+
+/** The bridge version from which the wallet gives an address and signatures on other EVM networks: `grain.evm`. */
+export const EVM_BRIDGE = 6;
 
 // ── the page's frame (12-grains §5, §7; bridge version 3) ──
 //
@@ -397,15 +394,6 @@ export function browserInsets(): SafeArea {
   return out;
 }
 
-export class GrainError extends Error {
-  /** What the wallet said beside its code, where it said more: `needs`, the bytes a write would take past the app's
-   *  allowance (`NotPermitted` from `grain.files.put`). */
-  constructor(public readonly code: number, message: string, public readonly data?: Record<string, unknown>) {
-    super(message);
-    this.name = "GrainError";
-  }
-}
-
 export type Theme = "dark" | "light";
 export type Network = "mainnet" | "testnet" | "devnet";
 
@@ -532,6 +520,9 @@ export interface Events {
   /** An entry of the app's folder changed (bridge 5): a write's or a fetch's progress (`done` of `total` bytes), its
    *  bytes here (`here`), where the network stands with them (`kept`), or a change another device of the person made. */
   files: FilesEvent;
+  /** The person's address on other EVM networks, or what they agreed to of it, changed (bridge 6): what
+   *  `grain.evm.account()` answers from now on. */
+  evm: EvmAccounts;
 }
 
 const RIGHTS: readonly Rights[] = ["owner", "developer", "viewer", "user", "none"];
@@ -793,7 +784,7 @@ export function slugLink(slug: string, start?: string): string {
 /**
  * An address in a few characters, as Saltix shows one where no name stands for it (the owner on the Connect sheet,
  * 19-connect §12.1; a contact without a profile): its prefix and kind, 4 characters of the account id, `…`, and the last
- * 6 (`dsalt1qabcd…uvwxyz`). Six at the end, not four: an address ground to look alike at a glance costs about 32^6 tries
+ * 6 (`tsalt1qabcd…uvwxyz`). Six at the end, not four: an address ground to look alike at a glance costs about 32^6 tries
  * there instead of 32^4. One too short to shorten is given whole.
  */
 export function shortAddress(address: string): string {
@@ -835,16 +826,6 @@ async function call<T>(method: string, params: object = {}): Promise<T> {
     const data = typeof err.data === "object" && err.data !== null && !Array.isArray(err.data) ? (err.data as Record<string, unknown>) : undefined;
     throw new GrainError(typeof err.code === "number" ? err.code : ErrorCode.Failed, err.message ?? String(e), data);
   }
-}
-
-function hex(bytes: Uint8Array): string {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function unhex(text: string): Uint8Array {
-  const out = new Uint8Array(text.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(text.slice(2 * i, 2 * i + 2), 16);
-  return out;
 }
 
 export const grain = {
@@ -1109,6 +1090,35 @@ export const grain = {
    */
   db: {
     open: (name = "main", schema: DbSchema = {}, options: DbOptions = {}): Promise<GrainDb> => GrainDb.open(name, schema, options),
+  },
+  /**
+   * The person's address on other EVM networks — Ethereum, Arbitrum, BNB Smart Chain and more — and their signatures there
+   * (Saltix 70-evm-for-apps; bridge version 6). The app names the networks in `evm.json` beside its start page
+   * (`{"v": 1, "chains": [42161]}`); the person agrees to them once and confirms each signature on Saltix's own sheet. **Saltix
+   * signs and hands the bytes back**: it reaches no such network, so balances, gas, nonces and the sending are the app's,
+   * by a node of its own — `provider` does that part. A refusal says why in its `data.why`. An older wallet answers
+   * `Unsupported` (4200).
+   */
+  evm: {
+    account: (options: { ask?: boolean } = {}) => call<EvmAccounts>("grain_evm_account", options.ask ? { ask: true } : {}),
+    ...evmSigning((kind, request) => call(`grain_evm_${kind}`, request)),
+    watch: (onChange: (answer: EvmAccounts) => void): (() => void) => {
+      const p = provider();
+      const handler = (data: unknown) => onChange(data as EvmAccounts);
+      p?.on?.("evm", handler);
+      return () => p?.off?.("evm", handler);
+    },
+    /**
+     * A provider for a library of Ethereum's (viem, ethers, wagmi): EIP-1193 over the four calls above and the app's own
+     * nodes, one a network (`rpc`), whose origins are among `entry.sealed.connect`. In a Saltix of bridge 6 it announces
+     * itself by EIP-6963, as "Saltix" (`io.saltix`), so that a library lists it by itself; anywhere else it announces
+     * nothing, reads by the nodes and rejects what needs a wallet with `NoWallet`.
+     */
+    provider: (options: EvmProviderOptions): EvmProvider => {
+      const made = evmProvider(grain.evm, options);
+      call<GrainInfo>("grain_info").then((info) => { if (info.bridge >= EVM_BRIDGE) announceEvm(made); }, () => {});
+      return made;
+    },
   },
   /** Notifications from your server while the grain is closed (12-grains §5.5). */
   notifications: {

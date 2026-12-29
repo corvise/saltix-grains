@@ -3,9 +3,10 @@
 // itself. It follows the session: "continue in Saltix" once the wallet read the code, a refusal with its reason, and
 // under the code the quiet countdown to the next one, which comes by itself (19-connect §15.4: no button for a new code;
 // "Try again" only after a failure). Built with DOM calls and the classes of `connect.css`: no inline style, no markup
-// parsed.
+// parsed. A request to sign on another EVM network (70-evm-for-apps §10) is shown by the same dialog in words of its own.
 import { type ConnectEvents, ConnectFailed, type OfferView, type SaltixConnect } from "./client.js";
 import { markElement } from "./mark.js";
+import type { EvmAsk } from "./evm.js";
 import type { Connection } from "./store.js";
 import { type Lang, WORDS } from "./words.js";
 
@@ -88,11 +89,31 @@ function qrElement(doc: Document, offer: OfferView, label: string): SVGSVGElemen
   return svg;
 }
 
-/**
- * Open the Saltix Connect dialog for `connect`: it starts a session (or shows the one running), and resolves with the
- * connection once the visitor signed in, or null when the dialog is closed first (the session is then cancelled).
- */
-export function openConnectDialog(connect: SaltixConnect, o: DialogOptions = {}): Promise<Connection | null> {
+/** A code's dialog as it is drawn: what it shows is its flow's to say. */
+interface CodeDialog {
+  /** Whether the page is on a phone, where the link stands beside the code. */
+  readonly phone: boolean;
+  /** The code, its link where that brings Saltix what the code does (`linked`), and the time it changes, if it does. */
+  code(offer: OfferView, linked?: boolean): void;
+  /** What stands under the code; `action` the words of the button beside it, none without them. */
+  say(text: string | null, action?: string): void;
+  /** Whether the dialog is still there. */
+  readonly open: boolean;
+  /** Takes it away, once. */
+  close(): void;
+}
+
+/** What a tap in the dialog does. */
+interface CodeTaps {
+  /** The visitor closed it, by its button or by Escape. */
+  closed(): void;
+  /** The visitor went to Saltix on this device. */
+  opened(): void;
+  /** The button under the code. */
+  action(): void;
+}
+
+function codeDialog(scanWords: string, noteWords: string, taps: CodeTaps, o: DialogOptions): CodeDialog {
   const doc = o.document ?? document;
   const words = WORDS[o.lang ?? "en"];
   const phone = o.phone ?? doc.defaultView?.matchMedia?.("(pointer: coarse)").matches ?? false;
@@ -107,7 +128,7 @@ export function openConnectDialog(connect: SaltixConnect, o: DialogOptions = {})
   close.setAttribute("type", "button");
   close.setAttribute("aria-label", words.close);
   head.append(markElement(doc, DIALOG_CLASSES.mark), title, close);
-  const scan = element(doc, "p", DIALOG_CLASSES.scan, words.scan);
+  const scan = element(doc, "p", DIALOG_CLASSES.scan, scanWords);
   const code = element(doc, "div", "saltix-connect-dialog__code");
   // The link that opens Saltix without unloading this page (19-connect §14.1): an intent link on Android, which the
   // browser hands to the installed app as an external intent instead of navigating; the https link elsewhere. Never a
@@ -123,24 +144,20 @@ export function openConnectDialog(connect: SaltixConnect, o: DialogOptions = {})
   const status = element(doc, "p", DIALOG_CLASSES.status);
   status.setAttribute("role", "status");
   status.hidden = true;
-  // Only after a failure: there is no code to wait for then.
   const actions = element(doc, "div", DIALOG_CLASSES.actions);
   actions.hidden = true;
-  const retry = element(doc, "button", DIALOG_CLASSES.action, words.retry);
-  retry.setAttribute("type", "button");
-  actions.append(retry);
-  const note = element(doc, "p", DIALOG_CLASSES.note, words.note);
+  const button = element(doc, "button", DIALOG_CLASSES.action, words.retry);
+  button.setAttribute("type", "button");
+  actions.append(button);
+  const note = element(doc, "p", DIALOG_CLASSES.note, noteWords);
   dialog.append(head, scan, code, countdown, open, status, actions, note);
   doc.body.append(dialog);
 
   const clock = o.clock ?? PAGE_CLOCK;
-  /** The code on screen, and why the last one the wallet read ended — a grant refused, or the request cancelled on the
-   *  phone: its code is over and a fresh one follows at once (19-connect §14.1), so the reason stays under that code,
-   *  and every code after it, until a wallet reads one again. */
   let shown: string | null = null;
-  let refusal: string | null = null;
   let expiresAt: number | null = null;
   let ticker: unknown = null;
+  let gone = false;
   const tick = () => {
     if (expiresAt !== null) countdown.textContent = words.changesIn.replace("{time}", codeCountdown(expiresAt, clock.now()));
   };
@@ -156,84 +173,130 @@ export function openConnectDialog(connect: SaltixConnect, o: DialogOptions = {})
       ticker = null;
     }
   };
-  const say = (text: string | null) => {
-    status.textContent = text ?? "";
-    status.hidden = text === null;
-  };
-  const show = (offer: OfferView) => {
-    if (offer.text !== shown) {
-      shown = offer.text;
-      code.replaceChildren(qrElement(doc, offer, words.qr));
-    }
-    open.setAttribute("href", offer.app);
-    open.hidden = !phone;
-    actions.hidden = true;
-    count(offer.expiresAt);
-  };
+  close.addEventListener("click", () => taps.closed());
+  dialog.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    taps.closed();
+  });
+  open.addEventListener("click", () => taps.opened());
+  button.addEventListener("click", () => taps.action());
+  if (typeof dialog.showModal === "function") dialog.showModal();
+  else dialog.setAttribute("open", "");
 
-  return new Promise<Connection | null>((resolve) => {
-    let done = false;
-    const off: Array<() => void> = [];
-    const finish = (result: Connection | null) => {
-      if (done) return;
-      done = true;
-      for (const f of off) f();
+  return {
+    phone,
+    get open() {
+      return !gone;
+    },
+    code(offer, linked = true) {
+      // A code that came once the dialog was gone is drawn nowhere, and no countdown starts ticking for it.
+      if (gone) return;
+      if (offer.text !== shown) {
+        shown = offer.text;
+        code.replaceChildren(qrElement(doc, offer, words.qr));
+      }
+      open.setAttribute("href", offer.app);
+      open.hidden = !phone || !linked;
+      count(offer.expiresAt);
+    },
+    say(text, action) {
+      status.textContent = text ?? "";
+      status.hidden = text === null;
+      actions.hidden = action === undefined;
+      if (action !== undefined) {
+        button.textContent = action;
+        count(null);
+      }
+    },
+    close() {
+      if (gone) return;
+      gone = true;
       count(null);
-      if (result === null) connect.cancel();
       if (typeof dialog.close === "function" && dialog.open) dialog.close();
       dialog.remove();
+    },
+  };
+}
+
+/**
+ * Open the Saltix Connect dialog for `connect`: it starts a session (or shows the one running), and resolves with the
+ * connection once the visitor signed in, or null when the dialog is closed first (the session is then cancelled).
+ */
+export function openConnectDialog(connect: SaltixConnect, o: DialogOptions = {}): Promise<Connection | null> {
+  const words = WORDS[o.lang ?? "en"];
+  return new Promise<Connection | null>((resolve) => {
+    const off: Array<() => void> = [];
+    const finish = (result: Connection | null) => {
+      if (!dialog.open) return;
+      for (const f of off) f();
+      if (result === null) connect.cancel();
+      dialog.close();
       resolve(result);
     };
-    const failed = () => {
-      count(null);
-      say(words.failed);
-      actions.hidden = false;
-    };
+    const dialog = codeDialog(words.scan, words.note, {
+      closed: () => finish(null),
+      opened: () => connect.handOff(),
+      action: () => {
+        dialog.say(null);
+        connect.renew().catch(() => {});
+      },
+    }, o);
+    /** Why the last code the wallet read ended — a grant refused, or the request cancelled on the phone: its code is
+     *  over and a fresh one follows at once (19-connect §14.1), so the reason stays under that code, and every code
+     *  after it, until a wallet reads one again. */
+    let refusal: string | null = null;
+    // Only a failure has the button: there is no code to wait for then.
+    const failed = () => dialog.say(words.failed, words.retry);
     const on = <E extends keyof ConnectEvents>(event: E, f: (data: ConnectEvents[E]) => void) => off.push(connect.on(event, f));
     on("offer", (offer) => {
-      show(offer);
-      say(refusal);
+      dialog.code(offer);
+      dialog.say(refusal);
     });
     on("seen", (offer) => {
       // A wallet read the code: a new attempt, whatever the last one's reason was. The code it read is the one drawn:
       // it may be one that had left the screen (a replaced code listens on, 19-connect §14.1), and the code that
       // stood in its place is dead.
       refusal = null;
-      show(offer);
-      count(null);
-      say(words.seen);
+      dialog.code({ ...offer, expiresAt: null });
+      dialog.say(words.seen);
     });
     on("checking", () => {
       refusal = null;
-      say(words.checking);
+      dialog.say(words.checking);
     });
     on("refused", ({ reason }) => {
       refusal = reason === "unchecked" ? words.unchecked : reason === "declined" ? words.declined : words.refused.replace("{reason}", reason);
-      say(refusal);
+      dialog.say(refusal);
     });
     on("failed", failed);
     on("connected", (c) => finish(c));
-    close.addEventListener("click", () => finish(null));
-    dialog.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      finish(null);
-    });
-    open.addEventListener("click", () => connect.handOff());
-    retry.addEventListener("click", () => {
-      say(null);
-      actions.hidden = true;
-      connect.renew().catch(() => {});
-    });
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    else dialog.setAttribute("open", "");
-    // Closed before the session answered: nothing is drawn, and no countdown starts ticking for a dialog that is gone.
     connect.offer().then(
-      (offer) => {
-        if (!done) show(offer);
-      },
+      (offer) => dialog.code(offer),
       (e: unknown) => {
-        if (!done && (!(e instanceof ConnectFailed) || e.reason !== "cancelled")) failed();
+        if (dialog.open && (!(e instanceof ConnectFailed) || e.reason !== "cancelled")) failed();
       },
     );
   });
+}
+
+/** Show a request to sign on another EVM network by its code (70-evm-for-apps §10): what `connectEvm` does by itself.
+ *  Returns the way to take the dialog away, which the request calls as it ends. */
+export function openEvmDialog(ask: EvmAsk, o: DialogOptions = {}): () => void {
+  const words = WORDS[o.lang ?? "en"];
+  const scan = ask.is === "account" ? words.askAccount : ask.is === "transaction" ? words.askTransaction : words.askSign;
+  const dialog = codeDialog(scan, words.askNote, {
+    closed: () => ask.cancel(),
+    opened: () => ask.handOff(),
+    action: () => ask.renew(),
+  }, o);
+  ask.watch((view) => {
+    const linked = view.state !== "code" || view.carried;
+    if ("code" in view) dialog.code(view.code, linked);
+    if (!linked && dialog.phone) dialog.say(words.askLong);
+    else if (view.state === "read") dialog.say(words.askRead);
+    else if (view.state === "read_by_another") dialog.say(words.askReadByAnother, words.askNew);
+    else if (view.state === "failed") dialog.say(view.reason === "late" ? words.askLate : words.failed, words.retry);
+    else dialog.say(null);
+  });
+  return () => dialog.close();
 }

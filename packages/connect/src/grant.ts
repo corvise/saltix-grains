@@ -43,8 +43,6 @@ export type RefusalReasonNumber = (typeof RefusalReason)[keyof typeof RefusalRea
 export const CONNECT_DELIVERY_MS = 30_000;
 /** How long a wallet waits for the page's confirmation once the grant was delivered (§14.3). */
 export const CONNECT_CONFIRM_MS = 10_000;
-/** How long the page waits for the relay's `link_delivered` of its confirmation before it closes its slot (§14.2). */
-export const CONFIRM_DELIVERED_MS = 5_000;
 /** How far a login's `at` may be from the page's clock. */
 export const CONNECT_SKEW_MS = 10 * 60_000;
 /** How long the page keeps a grant. */

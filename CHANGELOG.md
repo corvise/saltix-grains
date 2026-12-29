@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+- grain, cli, simulator: **an app on Ethereum, Arbitrum, Base and other EVM networks** (bridge version 6; Saltix
+  70-evm-for-apps; [docs/evm.md](docs/evm.md)). Saltix gives the person's address there and signs, each signature on its own
+  sheet, with the phone's key or a Keystone; your page reads and sends by nodes of its own. `grain.evm.account`,
+  `signTransaction`, `signTypedData`, `signMessage`, `watch`, and `grain.evm.provider({ rpc })`: EIP-1193 for viem, ethers
+  and wagmi, announced by EIP-6963 as Saltix. Name the networks in `public/evm.json` (`{"v": 1, "chains": [42161]}`) and
+  your nodes in `entry.sealed.connect`. `ErrorCode.UnknownNetwork` (4902), `EvmNodeError`; a refusal's reason is
+  `data.why`. `grain dev` signs by a test phrase everybody knows, by Saltix's own rules, and plays every state of an
+  account; `grain lint` refuses an `evm.json` out of form and warns of a network with no node, of one Saltix does not
+  know and of `eth_sign`. A Saltix before bridge 6 answers 4200.
+- grain, connect: **the same app in Saltix's web version** (Saltix 70-evm-for-apps §11). The page changes nothing: each
+  request is a code the person scans with Saltix on their phone, which shows it and signs; closing the code is 4001. Two
+  refusals are of the web version alone, both 4100: `not_linked` (the browser is not on the person's account any more) and
+  `no_app` (the network has no such app any more, or it is closed to them). `EvmDoor`'s wallet
+  may refuse by a `GrainError`, told as it is, and its `agree` answers the networks agreed to now, null for a no;
+  `connectEvm` takes a `signal` that ends the wallet.
+- docs, connect: **the test network is of the `testnet` kind, and every page says so.** The pages for websites and app
+  programs told to write `network: "devnet"`, the kind of the network before; its relays say `testnet` and its addresses
+  begin `tsalt1`, so a site that copied them was refused with the reason `network` at its first code. **If your
+  `createConnect`, `createServerConnect`, `connectEvm` or `RelayClient` names `devnet`, write `testnet`.** The example
+  site's default (`SALTIX_NETWORK`) is `testnet` too, and a test holds each page to the kind the release's pins name.
+- connect: **a website on Ethereum, Arbitrum, Base and other EVM networks signs with its visitors' Saltix** (Saltix
+  70-evm-for-apps §10; [docs/evm.md](docs/evm.md#on-a-website)). `connectEvm({ network, relays, chains })` gives the
+  address and signatures by a code for each request — a QR code on a computer, a link on the phone itself —, and
+  `provider({ rpc })` is the EIP-1193 provider a mini-app has, announced by EIP-6963. The visitor connects this browser: the
+  page keeps a key for its origin and signs its requests with it. The package's dialog shows them, or a look of your own
+  (`show`); `disconnect()` forgets the address and the key. The connection to a relay's slot is one module for this and for
+  *Sign in with Saltix* (`slot.ts`), whose behaviour is as it was.
 - server: **whoever writes to an account a Keystone holds reads whether it is protected** (`person-keys.ts`, `enrolls`;
   Saltix 68-protected-key-accounts §7): the enrollment such a device signed is the account's word only while the
   account's protection is off, so its record is now held to who the chain says signs for it, as a person's is, and

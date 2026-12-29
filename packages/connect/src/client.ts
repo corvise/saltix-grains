@@ -17,8 +17,8 @@ import { CONNECT_LIFE_MS } from "./grant.js";
 import { verifyGrant } from "./verify.js";
 
 export interface ConnectOptions {
-  /** The network the page reads: `mainnet`, `testnet` or `devnet` (Saltix's test network is of the devnet kind). A
-   *  relay of another kind is refused, and addresses are written with its prefix. */
+  /** The network the page reads: `mainnet`, `testnet` — Saltix's test network — or `devnet`. A relay of another
+   *  kind is refused, and addresses are written with its prefix. */
   network: NetworkName;
   /**
    * Relays the page opens its slot at, tried in random order: `wss://` URLs or paths on this site. Relays' certificates

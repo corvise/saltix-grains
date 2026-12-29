@@ -5,7 +5,7 @@
 //
 //   npm run example:connect              then open http://localhost:8091/
 //
-//   SALTIX_NETWORK   devnet (Saltix's test network), testnet or mainnet
+//   SALTIX_NETWORK   testnet (Saltix's test network; by default), mainnet or devnet
 //   SALTIX_GENESIS   the network's genesis hash, hex: what `node_status` of your node answers as `genesis`
 //   SALTIX_NODE      a node's wallet interface this server reads key event logs from (http://127.0.0.1:30334 by default,
 //                    a node of your own on this machine; or a relay's gateway through a pinned proxy, docs/connect.md §3)
@@ -188,7 +188,7 @@ export function exampleSite({ connect, origin, network, relays, allow = null, no
 
 /** The site from the environment, listening. */
 export function main() {
-  const network = process.env.SALTIX_NETWORK ?? "devnet";
+  const network = process.env.SALTIX_NETWORK ?? "testnet";
   const genesis = process.env.SALTIX_GENESIS;
   if (!genesis) {
     console.error("SALTIX_GENESIS names the network's genesis hash (node_status's genesis of your node)");

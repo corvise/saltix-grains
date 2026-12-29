@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ed25519 } from "@noble/curves/ed25519";
 import {
-  ALIVE_MS, CONFIRM_DELIVERED_MS, ConnectError, ConnectSession, KEEP_MS, KEPT_SLOT_KEY, QR_LIFE_MAX_MS, QR_LIFE_MIN_MS, QR_LIFE_MS, RETIRED_MAX, RefusalReason, SEEN_WAIT_MS,
+  ALIVE_MS, DELIVERED_MS, ConnectError, ConnectSession, KEEP_MS, KEPT_SLOT_KEY, QR_LIFE_MAX_MS, QR_LIFE_MIN_MS, QR_LIFE_MS, RETIRED_MAX, RefusalReason, SEEN_WAIT_MS,
   SERVER_QR_LIFE_MAX_MS, SLOT_LIFE_MS, b64url, checkAnswer, checkConfirm, decodeAnswer, decodeConfirm, encodeDecline, encodeGrant, encodeReply, encodeSeen, fromB64url,
   loginMessage, offerText, openLinkPayload, parseOffer, qrLifeOf, refusalReasonOf, sealLinkPayload,
 } from "../dist/index.js";
@@ -927,7 +927,7 @@ test("a confirmation the relay does not answer closes the slot after five second
   await h.clock.advance(0);
   assert.deepEqual(h.connected, ["account ed25519"]);
   assert.equal(link.closed, false, "the slot waits for the relay's word");
-  await h.clock.advance(CONFIRM_DELIVERED_MS - 1);
+  await h.clock.advance(DELIVERED_MS - 1);
   assert.equal(link.closed, false);
   await h.clock.advance(1);
   assert.equal(link.closed, true);
@@ -958,7 +958,7 @@ test("stop while a confirmation is on its way closes the slot's connection", asy
   assert.equal(link.closed, false);
   h.session.stop();
   assert.equal(link.closed, true);
-  await h.clock.advance(CONFIRM_DELIVERED_MS);
+  await h.clock.advance(DELIVERED_MS);
   assert.equal(h.clock.timers.size, 0);
 });
 
@@ -1111,7 +1111,7 @@ test("a kept slot the wallet holds stays the page's while its relay does not ans
   assert.deepEqual(again.reconnecting, [true, false]);
   assert.deepEqual(again.connected, ["account ed25519"]);
   assert.deepEqual(kinds(again), ["opening", "seen", "checking", "connected"]);
-  await again.clock.advance(CONFIRM_DELIVERED_MS);
+  await again.clock.advance(DELIVERED_MS);
   assert.deepEqual(confirms(again), ["delivered"]);
   // A code taken to Saltix on this phone, not yet read, is held the same way.
   const keepHeld = new MemoryStorage();
@@ -1205,7 +1205,7 @@ test("a connection that died with no close is let go, and the slot taken on a ne
   assert.deepEqual(h.events.find((e) => e.event === "connect_reconnect").meta, { ok: true, given: 2 });
   assert.deepEqual(h.connected, ["account ed25519"]);
   assert.deepEqual(kinds(h), ["opening", "offer", "seen", "checking", "connected"]);
-  await h.clock.advance(CONFIRM_DELIVERED_MS);
+  await h.clock.advance(DELIVERED_MS);
   assert.deepEqual(confirms(h), ["delivered"]);
 });
 
@@ -1250,7 +1250,7 @@ test("a page loaded again takes its slot by the word it kept and is given all th
   assert.deepEqual(again.links[0].sent[0], { type: "link_open", sid, guard: true, token: b64url(WORD), after: 0 });
   assert.equal(again.events.find((e) => e.event === "connect_resumed").meta.given, 3);
   assert.deepEqual(kinds(again), ["opening", "seen", "checking", "connected"]);
-  await again.clock.advance(CONFIRM_DELIVERED_MS);
+  await again.clock.advance(DELIVERED_MS);
   assert.deepEqual(confirms(again), ["delivered"]);
   // A kept word that is no word is no kept slot.
   const bad = new MemoryStorage();
@@ -1302,7 +1302,7 @@ test("a slot that ends is closed at the relay; one the page may open again is no
   const grant = grantFor(second.offer, h.clock.now);
   h.links[1].deliver(replyFor(second.offer, grant), second.sid);
   h.links[1].deliver(sealedFor(second, encodeGrant(grant)), second.sid);
-  await h.clock.advance(CONFIRM_DELIVERED_MS);
+  await h.clock.advance(DELIVERED_MS);
   assert.deepEqual(h.connected, ["account ed25519"]);
   assert.deepEqual(h.links[1].sent.slice(-2).map((f) => f.type), ["link_deliver", "link_close"]);
   assert.deepEqual(closes(h.links[1]), [second.sid]);

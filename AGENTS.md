@@ -168,7 +168,7 @@ for each version you publish, which waits for them in the app's chat in their Sa
    file of this computer's own that the registry names ([docs/chats.md](docs/chats.md#from-a-paired-key-registered)).
    One made before keeps working until its owner pairs a server in its place, and the server says so at start. If one
    reaches you anyway, read only its public parts: `salarium-app:1:<hrp>:<genesis>:<slug>:<secret>`, `hrp` the network
-   (`dsalt`: Saltix's test network, of the devnet kind; `tsalt`: a testnet; `salt`: the main network), `genesis` the
+   (`tsalt`: Saltix's test network; `dsalt`: a development network; `salt`: the main network), `genesis` the
    first 8 bytes of its genesis hash in hex, `slug` the app, by its name on the network. The last part, 64 hex characters, is
    the secret: never print, repeat, log or quote it, nor the whole key; `npx grain app-key --file app.key --offline`
    prints the public parts, never `cat` the file. A key pasted into the chat is in the conversation's history now: write
@@ -416,7 +416,7 @@ This is everything Saltix tells a page (bridge version 3, Saltix 0.1.54; Saltix 
 - **`grain.info()`** (`grain_info`): `slug`, `version` (the manifest's), `form` (`hosted` or `sealed`), `listing`
   (`verified`, `listed` or `unlisted`), `host` (`saltix`) and `host_version`, `bridge` (3), `language` (Saltix's own:
   `en`, `ru`), `theme` (`dark` or `light`), `safe_area {top, bottom, left, right}`, `controls {top, right, width,
-  height}` or `null`, `network` (`devnet` on the test network) and `start` (the link's, or `null`).
+  height}` or `null`, `network` (`testnet` on the test network; the simulator's is `devnet`) and `start` (the link's, or `null`).
 - **Events** (`grain.on`): `theme {theme}` whenever the theme changes (the first one is `grain_info`'s), `visibility
   {visible}`, `insets {safe_area, controls}`, and `relay {from, payload}` once the page opened the relay.
 - **CSS variables** on `:root`, in `px`, set by Saltix's own script before the page's first one runs and kept current:
@@ -435,6 +435,13 @@ This is everything Saltix tells a page (bridge version 3, Saltix 0.1.54; Saltix 
   person's storage is full; and an answer or an event is at most 64 KiB of JSON: a longer answer is the error 5000, a
   longer event is dropped. A relay frame arrives as hex, twice its size, so one over about 32 KB never reaches a page: keep
   frames small. `grain dev`'s simulator holds a page to all of it (`@saltix/grain/rules`).
+- **The person's key on other EVM networks** (bridge 6; [docs/evm.md](docs/evm.md)): for an app on Ethereum, Arbitrum, Base
+  and the like, name the chain ids in `public/evm.json` (`{"v": 1, "chains": [42161]}`), each node's https origin in
+  `entry.sealed.connect`, and give viem or ethers `grain.evm.provider({ rpc: { 42161: "https://…" } })`. Saltix signs and
+  never sends. Ask for each signature from a tap, for exact allowances only (one with no bound is refused), and after a
+  lost answer (5000) with the same nonce. **Never write a wallet of the app's own: no seed phrase typed or made in a page,
+  no private key kept by it.** A website has the same provider by `connectEvm` of `@saltix/connect`, a code for each
+  request ([On a website](docs/evm.md#on-a-website)).
 
 **No design tokens.** Saltix gives a page no colours, palette, accent, fonts, corners or spacing, and no CSS variables
 besides the eight above. A page brings its own design, for a light and a dark theme, and picks one by `grain_info.theme`
@@ -494,7 +501,7 @@ Connect sheet and card (Saltix 19-connect [§11.1](docs/protocol/connect.md#111-
 | `https://…` | opens the link outside Saltix | anyone |
 | `mailto:help@…` | opens the user's e-mail app | anyone |
 | `@name`, a username | opens a chat: the app's chat when the name is bound to the app (`grain bind --handle @name --slug <slug>`), where its program answers; else a chat with the person who holds it | the app's chat: every user; a person: users whose messenger is activated |
-| a Saltix address (`dsalt1…`), from protocol version 9 | opens a chat with that address | every user while the app is live, before they activate their messenger too |
+| a Saltix address (`tsalt1…`), from protocol version 9 | opens a chat with that address | every user while the app is live, before they activate their messenger too |
 
 - **Set it with `npx grain support <contact>`**: it writes `connect.json` (`"version": 2` and `support_consent` for an
   address, 1 for the rest, which every network takes) and checks it as the network will: a username somebody holds

@@ -25,7 +25,8 @@ import {
   chatSpecFromJson, signChatSpec, issueInvoiceKeyCert, fileChatStore, AppKey, ROLES,
 } from "../packages/server/dist/index.js";
 import { createDevRelay } from "./dev-relay.mjs";
-import { DevFiles, FILE_PIECE_MAX, FILE_WRITE_HEAD } from "../packages/grain/dist/rules.js";
+import { DEV_CLIENT, DevFiles, FILE_PIECE_MAX, FILE_WRITE_HEAD } from "../packages/grain/dist/rules.js";
+import { wasmUrl } from "@salarium/client";
 import { startChat } from "../examples/hello-grain/chat.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -193,6 +194,7 @@ const server = createServer(async (req, res) => {
       const payment = await findPayment(NODE_RPC, encodeAddress(status.network, ownerId), url.searchParams.get("reference") ?? "");
       return send(res, 200, { payment });
     }
+    if (url.pathname === DEV_CLIENT) return send(res, 200, readFileSync(wasmUrl), "application/wasm");
     // The simulator at its own path, so the page finds its script next to it (./dist/simulator.js).
     if (url.pathname === "/") return res.writeHead(302, { location: "/simulator/index.html" }).end();
     // Static files of the repository: the simulator, the SDK's build, the examples.

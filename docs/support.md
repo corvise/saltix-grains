@@ -17,7 +17,7 @@ hands over to a person when it cannot: this SDK's **support agent**.
 | `https://…` | opens the link outside Saltix | anyone | every |
 | `mailto:help@…` | opens the user's e-mail app | anyone | every |
 | `@name`, a Saltix username | opens a chat: the **app's chat** when the name is bound to the app (`grain bind --handle @name --slug <slug>`), where its program answers; else a chat with the person who holds the name | the app's chat: every user; a person: users whose messenger is activated | every |
-| a Saltix address (`dsalt1…`) | opens a chat with that address | every user, before they activate their messenger too, while the app is live | from protocol version 9 |
+| a Saltix address (`tsalt1…`) | opens a chat with that address | every user, before they activate their messenger too, while the app is live | from protocol version 9 |
 
 - **An address is the owner's own, or carries its holder's consent** (format 2 of the profile, `support_consent`):
   nobody becomes an app's support without saying so. The relays let a user whose messenger is not activated write to
@@ -33,8 +33,8 @@ hands over to a person when it cannot: this SDK's **support agent**.
 ```sh
 npx grain support @dice                     # a username bound to the app: its chat, where its program answers
 npx grain support https://dice.app/help     # a link; help@dice.app reads as mailto:help@dice.app
-npx grain support dsalt1q…                  # the owner's own address (protocol version 9 and later)
-npx grain support dsalt1q… --consent support-consent.json   # another address, with its holder's consent
+npx grain support tsalt1q…                  # the owner's own address (protocol version 9 and later)
+npx grain support tsalt1q… --consent support-consent.json   # another address, with its holder's consent
 npx grain support                           # which one connect.json names
 npx grain support --clear                   # none
 npx grain profile                           # then set the profile in the registry, as for any change of it

@@ -20,6 +20,8 @@ node it chooses.
 checks (the account's key event log included), the connection kept for 30 days, the **Sign in with Saltix** button and
 its dialog. `@saltix/connect/server` is a server's side, for a site that keeps a session: the server makes the offer's
 keys and takes the login, the page is its courier ([§5, the two modes](#5-the-two-modes-the-pages-own-and-the-server-held)).
+**A site on Ethereum, Arbitrum, Base and other EVM networks** asks its visitor's Saltix for the address there and for each
+signature by `connectEvm` of the same package, a provider for viem, ethers and wagmi: [docs/evm.md](evm.md#on-a-website).
 The site's own profile is signed once, offline, with `grain connect-profile`. This package's check of a grant
 (`verifyGrant`, `checkGrant`, `checkAccount`, and when the node is asked again) is the reference: Saltix's explorer
 (`/explorer/me`), where it began, follows it rule for rule, and the server runs the very same check.
@@ -122,7 +124,7 @@ signs the origin, so the account claims the site.
   import { createConnect, signInButton, openConnectDialog } from "/saltix/saltix-connect.js";
 
   const connect = createConnect({
-    network: "devnet",                       // Saltix's test network is of the devnet kind
+    network: "testnet",                      // the kind Saltix's test network is of
     genesis: "<the network's genesis hash>", // the node must be on it
     relays: ["/saltix/r/1/", "/saltix/r/2/", "/saltix/r/3/"],
     node: "/saltix/rpc",
@@ -237,7 +239,7 @@ location = /saltix/r/1/ {
 
 ## 4. On a test network
 
-- Saltix's test network is of the `devnet` kind (`dsalt` addresses). A release Saltix connects only to `https://`
+- Saltix's test network is of the `testnet` kind (`tsalt` addresses). A release Saltix connects only to `https://`
   origins; a debug build also takes `http://localhost`, `127.0.0.1` and `[::1]`, any port.
 - `createConnect` checks what it is given at once: an origin that is not one a browser serializes, a name of more than
   40 bytes or with control or format characters, a genesis that is not 64 hex digits, a `qrLifeMs` outside its bounds.
@@ -282,7 +284,7 @@ itself, within the login's 10 minutes, and spends `sid` in the same step that op
    import { createServerConnect } from "@saltix/connect/server";
    const connect = createServerConnect({
      node: "http://127.0.0.1:30334",      // a node of your own, or a relay's gateway through a pinned proxy (§3)
-     network: "devnet", genesis: "<the network's genesis hash>",
+     network: "testnet", genesis: "<the network's genesis hash>",
      origin: "https://shop.example",       // the page's origin: the login is held to it
      name: "Example shop",
    });
@@ -312,7 +314,7 @@ itself, within the login's 10 minutes, and spends `sid` in the same step that op
 
    ```js
    const connect = createConnect({
-     network: "devnet", relays: ["/saltix/r/1/", "/saltix/r/2/"],
+     network: "testnet", relays: ["/saltix/r/1/", "/saltix/r/2/"],
      server: { offer: "/connect/offer", login: "/connect/login" },   // no node, no name: the offer is the server's
    });
    connect.on("connected", (c) => location.assign(c.answer?.next ?? "/"));   // the server's cookie is set by then
@@ -367,7 +369,7 @@ import { createServerConnect } from "@saltix/connect/server";
 const ORIGIN = "https://dex.example";                 // the page's origin as a browser serializes it: the login is held to it
 const connect = createServerConnect({
   node: "http://127.0.0.1:30334",                      // a node of your own (§3), or a relay's gateway through your pinned proxy
-  network: "devnet", genesis: process.env.SALTIX_GENESIS,
+  network: "testnet", genesis: process.env.SALTIX_GENESIS,
   origin: ORIGIN, name: "Example DEX",
   telemetry: (event, meta) => console.log(JSON.stringify({ event, ...meta })),   // outcomes, reasons and timings; never an address
 });
@@ -474,7 +476,7 @@ import { b64url, encodeGrant, encodeSeen, fromB64url, loginMessage, sealLinkPayl
 const SECRET = new Uint8Array(32).fill(0x44), KEY = ed25519.getPublicKey(SECRET);   // the test's account, never a real key
 const node = {   // what the site's server is pointed at for the test (`node` takes an object that answers calls)
   call: async (method, params) =>
-    method === "node_status" ? { network: "devnet", genesis: GENESIS, accounts: { policy: { delay: 600, dispute_timeout: 3600 } } }
+    method === "node_status" ? { network: "testnet", genesis: GENESIS, accounts: { policy: { delay: 600, dispute_timeout: 3600 } } }
     : method === "account_log" ? { account: params.address, events: [] }
     : null,
 };

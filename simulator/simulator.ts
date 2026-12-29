@@ -12,7 +12,8 @@
  * registered server key's too; payments are not made (it answers a made-up id); storage lives in this browser. Every
  * request is held to Saltix's rules (`@saltix/grain/rules`): a tap before a payment, the chat, the app's page and the
  * first asks for the address and notifications; the manifest's permissions; the team for the app's page; rate limits;
- * storage's bounds; 64 KiB an answer or an event. Relay frames the grain sends are logged,
+ * storage's bounds; 64 KiB an answer or an event; a signature on another EVM network read, refused and made by the chain's
+ * client as Saltix does it (`./evm.ts`). Relay frames the grain sends are logged,
  * and "Frame to the grain" plays one arriving; "Check a notification" checks your server's like a
  * wallet does. The chat pane talks to the grain's chat server through the development relay as a wallet would
  * (22-grain-chats; `npm run dev`).
@@ -29,9 +30,10 @@ import { setupChat } from "./chat";
 import { sealedOrigin } from "../packages/server/src/sign-in";
 import {
   BridgeLimiter, bridgeAnswer, bridgeEvent, devPageUrl, manageRule, permissionRule, storageRule, tapRule, DEV_FILES, DEV_PIECE, DEV_PICKED, DEV_PLACE,
-  FILE_ALLOWANCES,
+  EVM_KINDS, FILE_ALLOWANCES, RULES_BRIDGE, type EvmRefusal,
 } from "../packages/grain/src/rules";
-import { type SheetManifest, fetchProfile, showConnectSheet } from "./connect-sheet";
+import { EVM_STATES, type EvmRun, type EvmState, evmRow, openEvm } from "./evm";
+import { type SheetHost, type SheetManifest, fetchProfile, showConnectSheet } from "./connect-sheet";
 import { DEVICES, setupPhone } from "./phone";
 import { ICON_PATH } from "./icon";
 
@@ -183,7 +185,7 @@ async function handle(origin: string, method: string, params: Record<string, unk
       // reach and the controls' box edge to edge; and the camera, the microphone and the location (§6.1).
       return {
         slug: s.slug, version: loaded?.manifest.version ?? 1, form: isSealed() ? "sealed" : "hosted", listing: "unlisted", host: "simulator",
-        host_version: "0.1.0", bridge: 5, language: s.language, theme: s.theme, ...phone.insets(), network: "devnet", start: s.start,
+        host_version: "0.1.0", bridge: RULES_BRIDGE, language: s.language, theme: s.theme, ...phone.insets(), network: "devnet", start: s.start,
       };
     case "grain_permissions": {
       // Bridge version 4 (12-grains §6.1): a kind the manifest lists is the computer's browser's to ask, as Saltix asks
@@ -355,6 +357,18 @@ async function handle(origin: string, method: string, params: Record<string, unk
       }
       return { files };
     }
+    case "grain_evm_account":
+    case "grain_evm_signTransaction": case "grain_evm_signTypedData": case "grain_evm_signMessage": {
+      // Bridge version 6 (70-evm-for-apps): the tap is the door's own rule, which knows of a signature just given.
+      const { door, changed } = await evmRun();
+      const tapped = activation !== false;
+      const kind = EVM_KINDS[method];
+      const said: { answer: unknown } | EvmRefusal = kind ? await door.sign(kind, params, tapped)
+        : params.ask === true ? await door.request(tapped) : { answer: door.account() };
+      if ("refuse" in said) throw new Refusal(said.refuse, said.message, said.why ? { why: said.why } : undefined);
+      changed();
+      return said.answer;
+    }
     default:
       throw new Refusal(4200, `unsupported method ${method}`);
   }
@@ -426,15 +440,13 @@ async function connectFirst(): Promise<boolean> {
   await devInfo;
   const { profile, problem } = await fetchProfile(loaded.url, loaded.manifest.owner);
   if (problem) write(`connect.json ✖ ${problem}: a wallet shows the app as having no Connect profile`);
-  const choice = await showConnectSheet({
-    phone: $("phone"),
-    frame: phone.sheetFrame,
-    lang: () => settings().language,
-    theme: () => settings().theme,
-    log: write,
-    icon: iconUrl,
-    network: () => network,
-  }, loaded.manifest, profile, problem);
+  // An app opens without what it declares of other networks being read, and says so when it asks.
+  const networks = await evmRun().then((run) => run.networks, (e: Error) => {
+    write(`other networks ✖ ${e.message}`);
+    return [];
+  });
+  const row = networks.length > 0 ? evmRow(settings().language === "ru" ? "ru" : "en", networks) : null;
+  const choice = await showConnectSheet(sheetHost, loaded.manifest, profile, problem, row);
   if (choice === null) {
     write("Connect sheet: Cancel; Saltix opens nothing and sends nothing");
     return false;
@@ -443,9 +455,37 @@ async function connectFirst(): Promise<boolean> {
   // A switch left off is a refusal the app learns as 4001 when it asks.
   if (choice.address) consents.add("address");
   if (choice.notifications) consents.add("notifications");
-  write(`Connect sheet: Continue (address ${choice.address ? "on" : "off"}, notifications ${choice.notifications ? "on" : "off"})`);
+  if (choice.evm) (await evmRun()).agreed(networks);
+  write(`Connect sheet: Continue (address ${choice.address ? "on" : "off"}, notifications ${choice.notifications ? "on" : "off"}${row ? `, other networks ${choice.evm ? "on" : "off"}` : ""})`);
   return true;
 }
+
+/** What the wallet's sheets stand on here. */
+const sheetHost: SheetHost = {
+  phone: $("phone"),
+  frame: () => phone.sheetFrame(),
+  lang: () => settings().language,
+  theme: () => settings().theme,
+  log: write,
+  icon: iconUrl,
+  network: () => network,
+};
+
+/** The app's run on other EVM networks (`./evm.ts`), of the manifest loaded: its `evm.json` read as it opens, what the
+ *  person agreed to kept until another manifest, or the Connect sheet shown again. */
+let evm: Promise<EvmRun> | null = null;
+const evmState = $<HTMLSelectElement>("evm");
+evmState.append(...Object.entries(EVM_STATES).map(([value, words]) => new Option(words, value)));
+function evmRun(): Promise<EvmRun> {
+  const { manifest, url } = loaded ?? { manifest: { slug: settings().slug, name: {}, entry: {} } as unknown as SheetManifest, url: location.href };
+  return (evm ??= openEvm({
+    ...sheetHost, state: () => evmState.value as EvmState, slug: () => settings().slug, driven: () => driven, emit,
+  }, manifest, url, new URL($<HTMLInputElement>("url").value || "/", url).origin).catch((e: Error) => {
+    evm = null;
+    throw e;
+  }));
+}
+evmState.onchange = () => void evm?.then((run) => run.changed());
 
 /** Open the grain's page at the URL the form holds, after the Connect sheet the first time. */
 async function openGrain(): Promise<void> {
@@ -485,6 +525,7 @@ $<HTMLButtonElement>("open").onclick = () => void openGrain();
 // The sheet again, as for an account that never opened the app (or revoked it: Settings → Connected apps and sites).
 $<HTMLButtonElement>("connect-again").onclick = () => {
   consents.clear();
+  evm = null;
   void openGrain();
 };
 $<HTMLSelectElement>("theme").onchange = () => {
@@ -538,6 +579,7 @@ async function loadManifest(url: string): Promise<void> {
   $<HTMLInputElement>("url").value = devPageUrl(m.entry, url) ?? "";
   loaded = { manifest: m, url };
   consents.clear();
+  evm = null;
   limiter = new BridgeLimiter();
   phone.repaint();
   write(`manifest of ${m.slug} v${m.version} loaded`);

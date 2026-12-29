@@ -13,6 +13,7 @@
 // computer.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { EVM_DECLARED_IN } from "@saltix/grain/rules";
 import type { Manifest } from "@saltix/grain-server";
 import { PNG } from "pngjs";
 import { Browser, findBrowser } from "./browser.js";
@@ -372,9 +373,9 @@ async function drive(browser: Browser, origin: string, out: string, icon: boolea
       errors.push({ where: whereOf(p.executionContextId), text: `console.error: ${text}`.slice(0, 300) });
     } else if (e.method === "Log.entryAdded" && p.entry?.level === "error") {
       const url = String(p.entry.url ?? "");
-      // The icon is asked for whether or not the project has one (its absence is the sheet's to say), and the browser's own
-      // favicon, which no wallet asks for.
-      if (url.endsWith("/_icon.png") || url.endsWith("/favicon.ico")) return;
+      // The icon and the networks an app declares are asked for whether or not the project has them (their absence is the
+      // sheet's to say), and the browser's own favicon, which no wallet asks for.
+      if (["/_icon.png", `/${EVM_DECLARED_IN}`, "/favicon.ico"].some((file) => url === origin + file)) return;
       // A failed load: the page's own files, or the simulator's (its own files, the development registry).
       const own = url.startsWith(origin) && !url.startsWith(`${origin}/_simulator/`) && !url.startsWith(`${origin}/api/dev`);
       errors.push({ where: own ? "page" : "simulator", text: `${p.entry.text}${url ? ` (${url.replace(origin, "")})` : ""}` });

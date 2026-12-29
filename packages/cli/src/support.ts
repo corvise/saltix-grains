@@ -29,7 +29,7 @@ export type SupportContact =
   | { form: "username"; text: string; name: string }
   | { form: "address"; text: string; network: NetworkName; account: string };
 
-const FORMS = "an https:// link, a mailto: address, a Saltix username (@name) or a Saltix address (dsalt1…)";
+const FORMS = "an https:// link, a mailto: address, a Saltix username (@name) or a Saltix address (tsalt1…)";
 
 /**
  * What a typed contact is, written as a profile carries it: an address in its canonical text (lowercase: an uppercase
@@ -185,7 +185,7 @@ export function ownerAccountOf(text: string): string {
   const decoded = decodeAddress(text);
   if (decoded) return toHex(decoded.id);
   if (/^[0-9a-f]{40}$/.test(text)) return text;
-  throw new SupportError("owner", `--owner ${text}: an address (dsalt1…) or an account id in hex`);
+  throw new SupportError("owner", `--owner ${text}: an address (tsalt1…) or an account id in hex`);
 }
 
 /**

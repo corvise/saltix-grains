@@ -47,17 +47,20 @@ export const APP_PACKAGE = "io.saltix.app";
  * app. The https link itself, opened in the tab, is a navigation the browser may commit while handing it to the app:
  * Android Chrome did (2026-10-21), the page unloaded and its slot died with it.
  */
-export function offerIntentLink(o: Offer): string {
-  const text = offerText(o);
-  return `intent:${text.slice(OFFER_SCHEME.length + 1)}#Intent;scheme=${OFFER_SCHEME};package=${APP_PACKAGE};S.browser_fallback_url=${encodeURIComponent(offerLink(o))};end`;
-}
+export const offerIntentLink = (o: Offer): string => intentLink(offerText(o));
+
+const intentLink = (text: string): string =>
+  `intent:${text.slice(OFFER_SCHEME.length + 1)}#Intent;scheme=${OFFER_SCHEME};package=${APP_PACKAGE};S.browser_fallback_url=${encodeURIComponent(LINK_PREFIX + text)};end`;
 
 /** Whether `userAgent` is an Android browser, where the intent link opens Saltix without unloading the page. */
 export const isAndroid = (userAgent: string): boolean => /\bAndroid\b/i.test(userAgent);
 
-/** The link that opens Saltix on this device and keeps the page: the intent link on Android, the https link elsewhere
- *  (iOS Safari hands a universal link to the app without navigating; a computer has no app to open). */
-export const offerAppLink = (o: Offer, userAgent: string): string => (isAndroid(userAgent) ? offerIntentLink(o) : offerLink(o));
+/** The link that opens Saltix on this device with `text`, a code of Connect's scheme, and keeps the page: the intent link
+ *  on Android, the https link elsewhere (iOS Safari hands a universal link to the app without navigating; a computer has
+ *  no app to open). */
+export const appLink = (text: string, userAgent: string): string => (isAndroid(userAgent) ? intentLink(text) : LINK_PREFIX + text);
+
+export const offerAppLink = (o: Offer, userAgent: string): string => appLink(offerText(o), userAgent);
 
 /** A page's name as an offer carries it: 1–40 bytes, no control, format or bidirectional character, no line or
  *  paragraph separator. */

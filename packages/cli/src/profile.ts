@@ -133,7 +133,7 @@ function accountOf(text: string): string {
   const decoded = decodeAddress(text);
   if (decoded) return toHex(decoded.id);
   if (/^[0-9a-f]{40}$/.test(text)) return text;
-  throw new Error(`--owner ${text}: an address (dsalt1…) or an account id in hex`);
+  throw new Error(`--owner ${text}: an address (tsalt1…) or an account id in hex`);
 }
 
 /**

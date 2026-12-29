@@ -85,7 +85,7 @@ export interface SheetManifest {
 }
 
 /** What the user chose: the switches as set, or null for Cancel (or Back). */
-export type SheetChoice = { address: boolean; notifications: boolean } | null;
+export type SheetChoice = { address: boolean; notifications: boolean; evm: boolean } | null;
 
 export interface SheetHost {
   phone: HTMLElement;
@@ -133,17 +133,17 @@ export async function fetchProfile(manifestUrl: string, owner: string): Promise<
   }
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
+/** An element of the wallet's sheets here, with its class and its words. */
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   e.className = className;
   if (text !== undefined) e.textContent = text;
   return e;
 }
 
-/** Show the sheet for `m` with `profile` over the phone; resolves with the user's choice. */
-export function showConnectSheet(host: SheetHost, m: SheetManifest, profile: ConnectProfile | null, problem: string | null): Promise<SheetChoice> {
-  const lang: Lang = host.lang() === "ru" ? "ru" : "en";
-  const w = WORDS[lang];
+/** A sheet of the wallet's in the page's frame, called `label`: `sheet` to fill, and `scrim`, which holds it, for the
+ *  phone. */
+export function sheetIn(host: SheetHost, label: string): { scrim: HTMLElement; sheet: HTMLElement } {
   const { view, width, height } = host.frame();
   const wide = width >= 600;
   const scrim = el("div", `connect-scrim${wide ? " wide" : ""}`);
@@ -151,8 +151,20 @@ export function showConnectSheet(host: SheetHost, m: SheetManifest, profile: Con
   Object.assign(scrim.style, { top: `${view.top}px`, left: `${view.left}px`, right: `${view.right}px`, bottom: `${view.bottom}px` });
   const sheet = el("div", `connect-sheet ${host.theme()}`);
   sheet.setAttribute("role", "dialog");
-  sheet.setAttribute("aria-label", "Saltix Connect");
+  sheet.setAttribute("aria-label", label);
   sheet.style.maxHeight = `${height - view.top - view.bottom - (wide ? 32 : 0)}px`;
+  scrim.append(sheet);
+  return { scrim, sheet };
+}
+
+/** Show the sheet for `m` with `profile` over the phone; resolves with the user's choice. `evm`: the words of the row of
+ *  the person's address on other networks, of an app that declares any. */
+export function showConnectSheet(
+  host: SheetHost, m: SheetManifest, profile: ConnectProfile | null, problem: string | null, evm: readonly [string, string] | null,
+): Promise<SheetChoice> {
+  const lang: Lang = host.lang() === "ru" ? "ru" : "en";
+  const w = WORDS[lang];
+  const { scrim, sheet } = sheetIn(host, "Saltix Connect");
 
   const head = el("div", "cs-head");
   head.append(el("span", "cs-mark", "S"), el("strong", "", "Saltix Connect"));
@@ -184,24 +196,27 @@ export function showConnectSheet(host: SheetHost, m: SheetManifest, profile: Con
 
   const rows = el("section", "cs-rows");
   rows.append(el("div", "cs-label", w.signIn));
-  const switches: { address?: HTMLInputElement; notifications?: HTMLInputElement } = {};
-  const row = (key: keyof typeof w & ("recognise" | "address" | "notifications" | "storage" | "relay" | "camera" | "microphone" | "location" | "payments"), toggle = false) => {
+  type Switch = "address" | "notifications" | "evm";
+  const switches: Partial<Record<Switch, HTMLInputElement>> = {};
+  const row = (key: Switch | "recognise" | "storage" | "relay" | "camera" | "microphone" | "location" | "payments", toggle = false) => {
+    const [title, about] = key === "evm" ? evm! : w[key];
     const r = el("label", "cs-row");
     const text = el("span", "cs-row-text");
-    text.append(el("strong", "", w[key][0]), el("span", "", w[key][1]));
+    text.append(el("strong", "", title), el("span", "", about));
     r.append(el("span", `cs-row-icon ${key}`), text);
     if (toggle) {
       const input = el("input", "cs-switch");
       input.type = "checkbox";
       input.checked = false;
       r.append(input);
-      switches[key as "address" | "notifications"] = input;
+      switches[key as Switch] = input;
     }
     rows.append(r);
   };
   row("recognise");
   const p = m.permissions;
   if (p & PERMISSIONS.address) row("address", true);
+  if (evm) row("evm", true);
   if (p & PERMISSIONS.notifications) row("notifications", true);
   if (p & PERMISSIONS.storage) row("storage");
   if (p & PERMISSIONS.relay) row("relay");
@@ -233,14 +248,14 @@ export function showConnectSheet(host: SheetHost, m: SheetManifest, profile: Con
   const cancel = el("button", "cs-cancel", w.cancel);
   actions.append(go, cancel);
   sheet.append(head, preview, who, words, rows, foot, actions);
-  scrim.append(sheet);
   host.phone.append(scrim);
   return new Promise<SheetChoice>((resolve) => {
     const done = (choice: SheetChoice) => {
       scrim.remove();
       resolve(choice);
     };
-    go.onclick = () => done({ address: switches.address?.checked ?? false, notifications: switches.notifications?.checked ?? false });
+    const on = (key: Switch) => switches[key]?.checked ?? false;
+    go.onclick = () => done({ address: on("address"), notifications: on("notifications"), evm: on("evm") });
     cancel.onclick = () => done(null);
   });
 }

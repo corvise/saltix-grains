@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, statSync, existsSync, readFileSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { ed25519 } from "@noble/curves/ed25519";
 import { UNOWNED, accountId, toHex, fromHex, verifyManifest } from "@saltix/grain-server";
 import { lint, sign, forOrigin, readKey, signedFor } from "../dist/project.js";
@@ -202,7 +202,7 @@ test("lint: a page inside the safe area needs nothing; one that declares viewpor
   const controls = warned({ "index.html": meta + bar.replace("top: 0;", "top: 0; padding-right: calc(var(--saltix-controls-right) + var(--saltix-controls-width));") });
   assert.deepEqual(controls.map((w) => w.split(":")[0]), [COVER_RULE]);
   // The bridge names the variables itself (and so does a bundle of it): that is not the page using them.
-  const bridge = readFileSync(fileURLToPath(import.meta.resolve("@saltix/grain")), "utf8");
+  const bridge = readFileSync(fileURLToPath(import.meta.resolve("@saltix/grain/bundle")), "utf8");
   assert.equal(warned({ "index.html": meta + bar, "grain.js": bridge }).length, 2);
   assert.equal(warned({ "index.html": meta + bar, "assets/app-1f2e.js": `const x = 1;\n${bridge}` }).length, 2);
   // The meta as pages write it: any order and case of attributes, single quotes, none; the last one decides.
@@ -267,7 +267,7 @@ test("lint: a page that signs in shows only its splash until the gate decides (c
   // Signing in by the bridge's method or grain.login counts; the bridge itself (it names the method) does not.
   assert.equal(warned({ "index.html": "<body><main>x</main></body>", "a.js": 'saltix.request({ method: "grain_login" })' }).length, 2);
   assert.equal(warned({ "index.html": "<body><main>x</main></body>", "a.js": "await grain.login(challenge)" }).length, 2);
-  const bridge = readFileSync(fileURLToPath(import.meta.resolve("@saltix/grain")), "utf8");
+  const bridge = readFileSync(fileURLToPath(import.meta.resolve("@saltix/grain/bundle")), "utf8");
   assert.deepEqual(warned({ "index.html": "<body><main>x</main></body>", "grain.js": bridge }), []);
   // Read as HTML is written: comments, scripts and styles show nothing; a hidden attribute anywhere in the tag hides.
   assert.deepEqual(shownBeforeSignIn("<!-- <main>x</main> --><body><script>document.write('x')</script><style>p{}</style></body>"), []);
@@ -300,7 +300,7 @@ test("a key is read from a file that is its owner's alone, or through a descript
   assert.ok(!refused.stderr.includes(secret.slice(2)));
 });
 
-test("init makes a project the owner alone can sign for", () => {
+test("init makes a project the owner alone can sign for", async () => {
   const dir = scratch("grain-init-");
   const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
   const said = execFileSync("node", [main, "init", join(dir, "dice"), "--name", "Dice"], { stdio: "pipe" }).toString();
@@ -352,6 +352,10 @@ test("init makes a project the owner alone can sign for", () => {
   writeFileSync(join(dir, "app.mjs"), readFileSync(join(dir, "dice", "public", "app.js")));
   execFileSync("node", ["--check", join(dir, "app.mjs")], { stdio: "pipe" });
   assert.match(readFileSync(join(dir, "dice", "public", "grain.js"), "utf8"), /--saltix-controls-height/);
+  // One file that needs no other: a page has only what `public/` holds. Read by itself, it gives all the package does.
+  const alone = join(scratch("grain-page-"), "grain.mjs");
+  writeFileSync(alone, readFileSync(join(dir, "dice", "public", "grain.js")));
+  assert.deepEqual(Object.keys(await import(pathToFileURL(alone).href)).sort(), Object.keys(await import("@saltix/grain")).sort());
   // The rules a coding agent follows; Claude Code reads them through CLAUDE.md.
   const agents = readFileSync(join(dir, "dice", "AGENTS.md"), "utf8");
   assert.ok(agents.includes(FULL_SCREEN_RULE));

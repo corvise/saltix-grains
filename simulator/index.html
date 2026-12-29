@@ -150,6 +150,11 @@
     .connect-sheet .cs-actions { display: flex; flex-direction: column; gap: 8px; }
     .connect-sheet .cs-continue { min-height: 48px; border: 0; border-radius: 12px; background: linear-gradient(90deg, #94d0f6, #62a9e4); color: #0b1220; font-weight: 700; }
     .connect-sheet .cs-cancel { min-height: 44px; border: 0; border-radius: 12px; background: transparent; color: inherit; }
+    /* The sheet of a signature on another EVM network (70-evm-for-apps §6), previewed in the same frame. */
+    .connect-sheet .evm-line { display: grid; grid-template-columns: minmax(72px, 30%) 1fr; gap: 10px; }
+    .connect-sheet .evm-line .mono { white-space: pre-wrap; }
+    .connect-sheet .evm-details pre { margin: 6px 0 0; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
+    .connect-sheet .cs-continue:disabled { opacity: .5; }
     @media (max-width: 1100px) { body { grid-template-columns: 1fr; } .device { overflow-x: auto; } }
   </style>
 </head>
@@ -167,6 +172,7 @@
       <label>Theme <select id="theme"><option>dark</option><option>light</option></select></label>
     </div>
     <label>Wallet <select id="wallet"><option value="proves">Saltix: the team's sign-ins carry their member proof</option><option value="legacy">Saltix 0.1.53: no member in sign-ins</option></select></label>
+    <label>On other EVM networks (a sealed app with evm.json; real signatures by a test phrase everybody knows: send it no money) <select id="evm"></select></label>
     <div class="row"><button id="frame">Frame to the grain</button><button id="notification">Check a notification</button></div>
     <label>Address (for requestAddress) <input id="address" value="dsalt1q…"></label>
     <label>Owner key (Ed25519 hex, or {"p256": "…"}; to check invoices and notifications) <input id="owner"></label>

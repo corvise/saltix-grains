@@ -24,14 +24,19 @@
     "./rules": {
       "types": "./dist/rules.d.ts",
       "import": "./dist/rules.js"
-    }
+    },
+    "./evm": {
+      "types": "./dist/evm.d.ts",
+      "import": "./dist/evm.js"
+    },
+    "./bundle": "./dist/saltix-grain.js"
   },
   "files": [
     "dist"
   ],
   "scripts": {
     "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && esbuild src/index.ts --bundle --format=esm --target=es2022 --log-level=warning \"--banner:js=// @saltix/grain, the bridge between a page and Saltix, whole in one file. The SDK makes it: never edit it here.\" --outfile=dist/saltix-grain.js",
     "test": "node --test --test-force-exit \"test/*.test.mjs\""
   },
   "devDependencies": {

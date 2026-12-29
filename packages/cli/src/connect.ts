@@ -221,7 +221,7 @@ export function lintConnect(projectDir: string, m: Manifest): Lint {
   if (support !== undefined && support !== null && !supportOk(support)) {
     if (supportAddress(support) === null) {
       errors.push(`${where}: support: an https:// link, a mailto: address with nothing after it, a Saltix username (@name), or a Saltix ` +
-        "address in its canonical form (lowercase, dsalt1…; protocol version 9 and later): grain support writes one");
+        "address in its canonical form (lowercase, tsalt1…; protocol version 9 and later): grain support writes one");
     } else if (value.version !== 2) {
       errors.push(`${where}: support: a Saltix address needs version 2, which networks take from protocol version 9: grain support sets both`);
     }
@@ -309,7 +309,7 @@ const BRIDGE = /["']grain_info["']/;
 
 /** The app's own sources: its page (`public/`), and the program beside `grain.json` (its top files, `src/`, `server/`,
  *  `lib/`); not dependencies, builds or tests, and not the bridge. */
-function ownSources(projectDir: string): string[] {
+export function ownSources(projectDir: string): string[] {
   const out: string[] = [];
   const walk = (dir: string, deep: boolean) => {
     if (!existsSync(dir) || !statSync(dir).isDirectory()) return;

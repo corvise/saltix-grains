@@ -172,7 +172,7 @@ The form, for the readers of a key still in use:
 salarium-app:1:<hrp>:<genesis>:<slug>:<secret>
 ```
 
-- `hrp` is the network's address prefix (`dsalt` on the test network) and `genesis` the first 8 bytes of its genesis
+- `hrp` is the network's address prefix (`tsalt` on the test network) and `genesis` the first 8 bytes of its genesis
   hash in lowercase hex (16 characters); `slug` the grain's; `secret` the server key's Ed25519 secret, 32 bytes in
   lowercase hex (64 characters). Read strictly: exactly that form, lowercase hex, a known prefix, a valid slug, white
   space only around it.

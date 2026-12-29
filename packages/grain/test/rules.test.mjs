@@ -59,7 +59,8 @@ test("rate limits keep a bucket per known method only, and refuse past the burst
   for (let i = 0; i < 40; i++) assert.equal(limiter.take("grain_info", 10), "ok");
   assert.equal(limiter.take("grain_info", 10), "rate_limited");
   assert.equal(limiter.size, 2);
-  assert.ok(BRIDGE_METHODS.includes("grain_manage_open") && BRIDGE_METHODS.includes("grain_permissions") && BRIDGE_METHODS.length === 34,
+  assert.equal(RULES_BRIDGE, 6);
+  assert.ok(BRIDGE_METHODS.includes("grain_manage_open") && BRIDGE_METHODS.includes("grain_permissions") && BRIDGE_METHODS.length === 38,
     String(BRIDGE_METHODS.length));
   for (const m of Object.keys(BRIDGE_RATES)) assert.ok(BRIDGE_METHODS.includes(m), m);
 });
@@ -109,7 +110,6 @@ test("a development wallet opens a sealed grain's start page from the bundle's r
 // ── Files: the app's folder of the person's cloud (Saltix 65-cloud §7; bridge 5) ──
 
 test("a name of the app's folder is a name of an entry, by the reasons Saltix's reader gives", () => {
-  assert.equal(RULES_BRIDGE, 5);
   for (const ok of ["notes.txt", "Фото 2026.jpg", ".db", "a".repeat(255), "ä", "日本語", "a b", "-", "..."]) assert.equal(fileNameRefusal(ok), null, ok);
   assert.equal(fileNameRefusal(""), "empty");
   assert.equal(fileNameRefusal("a".repeat(256)), "long", "256 bytes");

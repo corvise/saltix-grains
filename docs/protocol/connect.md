@@ -62,6 +62,8 @@ https://saltix.io/connect#salarium-connect:1:…          Saltix's link: the sam
   and the text — its App Link, whose page hands the offer to the app or offers the app —: the fragment never reaches a
   server, so whoever serves that page learns nothing of the offer.
 - The wallet takes an offer only from its scanner or from that link, never from a page's script.
+- `salarium-connect:ask:1:…` is another text of the scheme: a site's request to the visitor's key on other EVM networks,
+  no sign-in ([a website's requests](evm.md#a-websites-requests)).
 
 ## 4. The wallet
 
@@ -153,7 +155,8 @@ the grant; the grant only decides which account the page puts first, so a visito
 
 ## 7. Actions
 
-A page never signs. For an action it shows a button that opens the wallet on the same phone (a payment link,
+A page never signs. On other EVM networks it asks for a signature by a code of its own for each request
+([a website's requests](evm.md#a-websites-requests)). For an action on this network it shows a button that opens the wallet on the same phone (a payment link,
 [basics](basics.md#addresses)); the wallet shows the action like any other (what leaves the account, to whom and why)
 and signs it. Saltix's own signing request QR serves an account's own linked browsers only, not a third-party page; an
 action request for pages (`saltix-act:1:`, a QR code for a wallet on another phone) is specified for the operators'

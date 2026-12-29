@@ -60,14 +60,14 @@ made for the test network is worthless on another.
 | Kind | Address prefix | |
 |---|---|---|
 | `mainnet` | `salt` | the main network (not launched yet) |
-| `testnet` | `tsalt` | a kind no public network runs yet |
-| `devnet` | `dsalt` | development networks, **Saltix's public test network among them** |
+| `testnet` | `tsalt` | **Saltix's public test network** |
+| `devnet` | `dsalt` | development networks: `grain dev`'s own, one of your nodes |
 
 - A network is named by its **genesis hash**, which `node_status` gives (`genesis`) and every network-bound signature
   starts with. A network that is reset gets a new genesis hash: everything signed for the old one stops checking,
   developer keys included.
-- Relays and `grain_info` name the network's kind (`devnet` on the test network). The SDK's `network: "devnet"` is that
-  kind.
+- Relays and `grain_info` name the network's kind (`testnet` on the test network). The SDK's `network: "testnet"` is that
+  kind; a relay of another is refused.
 - **Slots** are seconds from `genesis_time` (`node_status`); chain formats count in slots, app formats in Unix ms.
 
 ## Addresses
@@ -83,8 +83,9 @@ address    = Bech32m(prefix, q ‖ identifier)          or 0x… (EIP-55) for EV
 | 5 | the hash of the phrase's first root key | a **managed account** ([below](#accounts-whose-keys-change)) |
 | 3 | a module's name | the chain's own modules (funds, registries); never an app's |
 
-The kind enters the derivation only: an address names none, so every address reads `salt1q…` (`tsalt1q…`,
-`dsalt1q…`), a contract's as anyone's. The other kinds (contracts, and kinds retired before launch) are not an app's.
+The kind enters the derivation only: an address names none, so every address reads
+`salt1q…` (`tsalt1q…`, `dsalt1q…`), a contract's as anyone's. The other kinds (contracts, and kinds retired before
+launch) are not an app's.
 
 - **Bech32m** (BIP-350), all lowercase or all uppercase (uppercase for QR codes). The checksum catches up to 4 errors.
 - **The account id** is the 20-byte identifier: the network is not part of it. JSON gives accounts as a Bech32m address

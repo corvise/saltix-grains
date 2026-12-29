@@ -44,6 +44,7 @@ import {
 import { type Fit, IconError, parseColour, runIcon } from "./icon.js";
 import { accessRun, appNameOf, configureRun, doctorRun, draftApp, faucetRun, fundRun, lintApp, publishRun, retireRun, showRun } from "./app-publish.js";
 import { ensureGitignore, gitignoreOk } from "./pair.js";
+import { lintEvm } from "./evm.js";
 import { SITE_PROFILE, lintSite, siteAgentsMd, siteAlone, siteFiles, siteReadme } from "./site.js";
 import { keepReached, reachFor, relayWords } from "./reach.js";
 
@@ -546,7 +547,8 @@ async function projectProblems(manifestPath: string, keyPath: string): Promise<{
   if (signed && !verifyManifest(signed)) errors.push("signature: does not check against owner_key");
   // What Saltix's Connect sheet shows before anyone signs in: the profile, the icon, the permissions (19-connect §12).
   const projectDir = dirname(resolve(manifestPath));
-  for (const more of [lintConnect(projectDir, manifest), lintIcon(projectDir, manifest)]) {
+  const reader = await chainModule();
+  for (const more of [lintConnect(projectDir, manifest), lintIcon(projectDir, manifest), lintEvm(reader, manifest, projectDir)]) {
     errors.push(...more.errors);
     warnings.push(...more.warnings);
   }
@@ -564,7 +566,7 @@ async function projectProblems(manifestPath: string, keyPath: string): Promise<{
     const publicDir = join(projectDir, "public");
     if (!siteAlone(projectDir)) warnings.push(...lintPages(publicDir));
     if (existsSync(publicDir)) {
-      const said = lintSite(await chainModule(), manifest, publicDir, filesUnder(publicDir, false));
+      const said = lintSite(reader, manifest, publicDir, filesUnder(publicDir, false));
       errors.push(...said.errors);
       warnings.push(...said.warnings);
       site = said.host;
@@ -671,7 +673,7 @@ async function main(argv: string[], log: DevLog): Promise<number> {
       // A page that works on its own; with --sign-in, one for some people only that checks first and renders after.
       writeFileSync(join(dir, "public", "index.html"), template.indexHtml(names.page, signIn));
       writeFileSync(join(dir, "public", "app.js"), template.appJs(slug, signIn));
-      const bridge = fileURLToPath((import.meta as unknown as { resolve(s: string): string }).resolve("@saltix/grain"));
+      const bridge = fileURLToPath((import.meta as unknown as { resolve(s: string): string }).resolve("@saltix/grain/bundle"));
       copyFileSync(bridge, join(dir, "public", "grain.js"));
       // Sealed from the start, as grain publish will put it into the network: no placeholder host to be told about, and
       // the Connect sheet's preview says what users will read (a sealed app's code changes only with a version its

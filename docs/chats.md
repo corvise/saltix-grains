@@ -207,7 +207,7 @@ const certified = await ChatServer.start({
   spec: doc.spec,                       // chat.signed.json's hex, or a SignedGrainChatSpec
   secret: serverSecret,                 // server.key
   cert,                                 // cert.json
-  chain: { genesis, network: "devnet" }, // Saltix's test network is of the devnet kind (dsalt1…)
+  chain: { genesis, network: "testnet" }, // the kind Saltix's test network is of (tsalt1…)
   ownerKey: manifest.owner_key,         // optional: checks the spec and certificate as a wallet does, at start
   node: "http://127.0.0.1:30334",       // the registry, and the relays its relay_tickets names, pinned by their certificates
   store: fileChatStore("chat.store.json"),
@@ -331,7 +331,7 @@ UTC and the version with the card's text, and never a secret.
 const chat = await ChatServer.start({ appKey, spec, store: fileChatStore("chat.store.json"), version: "1.4.2" });
 
 // Who is on the team, from the registry (cached per beacon block), and whether the app can reach each one yet.
-const team = await chat.team();      // [{ account, owner: true, roles: 7, address: "dsalt1q…" }, { …, address: null }]
+const team = await chat.team();      // [{ account, owner: true, roles: 7, address: "tsalt1q…" }, { …, address: null }]
 
 // Feedback, digests, alerts: unasked, to the owner and the developers by default.
 await chat.notifyTeam(card().text("A user wrote: the key did not open the site").fields({ Site: "saltix.io" }));
@@ -583,9 +583,9 @@ app's chat as a wallet does, by `AppChatUser` (`@saltix/grain-server`), over a `
 ```js
 import { AppChatUser, RelayClient } from "@saltix/grain-server";
 
-const relay = await RelayClient.connect({ secret: myKey, network: "devnet", endpoints });
+const relay = await RelayClient.connect({ secret: myKey, network: "testnet", endpoints });
 const mill = await AppChatUser.open({
-  relay, network: "devnet", genesis, name: "mill_shop", issued: "42",    // the name and its issue, from its record
+  relay, network: "testnet", genesis, name: "mill_shop", issued: "42",    // the name and its issue, from its record
   servers,                                                            // the app's server keys, as its document names them
   grainSecret,                                                        // this program's own: its keys in every app derive from it
 });

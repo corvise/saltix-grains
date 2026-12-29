@@ -113,6 +113,7 @@ domain or address of its own to take down, no keeper's leaving takes it away, an
 |---|---|---|
 | is a page that works on its own: a game, a calculator, a converter, a timer, notes | **No** | the page alone; what it keeps of each person goes in that person's own cloud: `grain.storage` (records, 1 MiB), `grain.files` (files up to 2 GiB), `grain.db` (a database of the person's own), encrypted, on every device of theirs |
 | lets users who have it open play or talk together live (a two-player game) | **No** | frames between users' keys in the app, through the relays (`grain.relay`; `keep` holds one in the other's mailbox) |
+| works on Ethereum, Arbitrum, Base or another EVM network: a wallet of several, an exchange's page | **No** | `grain.evm.provider`: Saltix gives the address and signs, the page reads and sends by the nodes it names ([An app on other EVM networks](evm.md)) |
 | is a chat: commands and cards in Saltix, a home drawn from its spec | **Yes** | `ChatServer` with its paired key ([docs/chats.md](chats.md)) |
 | takes payments for something it delivers | **Yes** | the program signs the invoice and delivers once `chat.paymentOf` finds the payment on chain ([payments](payments.md)) |
 | pays someone other than the app's owner (a seller, a shop) | **Yes** | a server key the owner key certified (`grain cert`, for an app whose owner holds a key file): a developer key's invoice pays the owner only |

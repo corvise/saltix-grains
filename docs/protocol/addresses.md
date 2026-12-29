@@ -39,8 +39,8 @@ const key = appKeyFromEnvironment();   // the key `grain pair` wrote: its owner 
 const zone = { name: key.slug, secret: key.secret() };
 
 const reached = await reachChain();
-const { count } = await giveAddress(reached, zone, "vanya", { account: "dsalt1…" });
-await db.addresses.put({ label: "vanya", to: "dsalt1…", count });
+const { count } = await giveAddress(reached, zone, "vanya", { account: "tsalt1…" });
+await db.addresses.put({ label: "vanya", to: "tsalt1…", count });
 
 await giveAddress(reached, zone, "vanya", null, { above: count });   // taken back
 ```

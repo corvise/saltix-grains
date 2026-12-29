@@ -1,5 +1,6 @@
-// The words of "Sign in with Saltix" (Saltix 19-connect §12–§13), in English and Russian: the same everywhere, so users
-// recognise them; Saltix's own sheet speaks the same language.
+// The words of "Sign in with Saltix" (Saltix 19-connect §12–§13) and of a request to sign on another EVM network
+// (70-evm-for-apps §10), in English and Russian: the same everywhere, so users recognise them; Saltix's own sheets speak
+// the same language.
 
 export type Lang = "en" | "ru";
 
@@ -20,6 +21,15 @@ export const WORDS = {
     close: "Close",
     note: "Saltix shows this site and what it gets before you continue. Nothing secret leaves your phone.",
     qr: "A QR code for Saltix",
+    askAccount: "Scan with Saltix to connect your address",
+    askTransaction: "Scan with Saltix to confirm the transaction",
+    askSign: "Scan with Saltix to sign",
+    askRead: "Continue in Saltix: check what it shows and confirm",
+    askReadByAnother: "Another phone read this code too. If it was not yours, make a new code and scan that one.",
+    askLate: "The time to answer this request has passed.",
+    askLong: "This request is too long to open in Saltix on this phone. Open the site on a computer and scan its code.",
+    askNew: "New code",
+    askNote: "Nothing is signed without your confirmation in Saltix. The keys never leave your phone or your Keystone.",
   },
   ru: {
     signIn: "Войти через Saltix",
@@ -37,5 +47,14 @@ export const WORDS = {
     close: "Закрыть",
     note: "Прежде чем продолжить, Saltix покажет этот сайт и то, что он получит. Ничего секретного не покидает телефон.",
     qr: "QR-код для Saltix",
+    askAccount: "Отсканируйте в Saltix, чтобы подключить свой адрес",
+    askTransaction: "Отсканируйте в Saltix, чтобы подтвердить транзакцию",
+    askSign: "Отсканируйте в Saltix, чтобы подписать",
+    askRead: "Продолжите в Saltix: проверьте, что он показывает, и подтвердите",
+    askReadByAnother: "Этот код прочитал ещё один телефон. Если это были не вы, создайте новый код и отсканируйте его.",
+    askLate: "Время ответа на этот запрос вышло.",
+    askLong: "Этот запрос слишком длинный, чтобы открыть его в Saltix на этом же телефоне. Откройте сайт на компьютере и отсканируйте код.",
+    askNew: "Новый код",
+    askNote: "Без вашего подтверждения в Saltix ничего не подписывается. Ключи не покидают телефон и Keystone.",
   },
 } as const satisfies Record<Lang, Record<string, string>>;

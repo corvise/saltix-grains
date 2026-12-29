@@ -321,7 +321,7 @@ The app
 - Name: {name}
 - Its name on the network: {slug} (people open it at {address})
 - Form: no page yet: its first one comes with the first version published from this computer
-- Network: the Saltix test network (devnet kind: addresses dsalt1…, genesis {genesis}); it is reset now and then, and a key made before a reset stops working
+- Network: the Saltix test network (testnet kind: addresses tsalt1…, genesis {genesis}); it is reset now and then, and a key made before a reset stops working
 - About: {what it is for}
 
 SDK: https://github.com/corvise/saltix-grains (public). Read first: docs/how-it-works.md (what runs where, every step to a published app), then AGENTS.md and docs/first-app.md. To start:

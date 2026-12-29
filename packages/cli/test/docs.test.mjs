@@ -2,7 +2,7 @@
 // reads a node where a node listens by default.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -27,10 +27,30 @@ test("npm run dev reads a node at a node's own default port, as the README says"
   }
 });
 
-test("examples name the test network by its kind", () => {
-  for (const doc of ["README.md", "docs/chats.md", "docs/first-app.md"]) {
-    assert.doesNotMatch(read(doc), /network: "testnet"/, `${doc}: Saltix's test network is of the devnet kind`);
+test("every page names the test network by the kind this release is of", () => {
+  // The release's pins say it (chain-pins.ts), and so do the network's relays: a site that names another kind is
+  // refused at its first code. The pages said `devnet` for a month after the network became of the testnet kind.
+  const [, kind] = /export const NETWORK = "([a-z]+)";/.exec(read("packages/server/src/chain-pins.ts"));
+  const prefix = { mainnet: "salt", testnet: "tsalt", devnet: "dsalt" }[kind];
+  const pages = readdirSync(new URL("docs", root), { recursive: true }).filter((f) => f.endsWith(".md")).map((f) => `docs/${f}`);
+  // What was found and decided then stays as it was written: the record of the developer experience, and the SDK's own.
+  const records = ["docs/devex.md", "docs/agents/sdk.md"];
+  let named = 0;
+  for (const page of ["README.md", "AGENTS.md", ...pages.filter((f) => !records.includes(f)), "packages/connect/example/server.mjs"]) {
+    const text = read(page);
+    for (const [said, of] of text.matchAll(/(?:network"?: ?"|SALTIX_NETWORK \?\? ")(mainnet|testnet|devnet)"/g)) {
+      // The three kinds in a row are a form's, not a setting.
+      if (text.includes(`${said}, "testnet" or "devnet"`)) continue;
+      named++;
+      assert.equal(of, kind, `${page}: ${said}`);
+    }
+    for (const [address, of] of text.matchAll(/(?<![a-z])([td]?salt)1(?:…|q\w*…)/g)) {
+      // Where every network's prefix is listed, each is right.
+      if (/`salt1/.test(text.split("\n").find((line) => line.includes(address)))) continue;
+      assert.equal(of, prefix, `${page}: ${address}`);
+    }
   }
+  assert.ok(named >= 9, `${named} settings read`);
 });
 
 test("a Connect grant a page opened is for showing an account; a server's login is the server-held mode, never a hosted check alone", () => {
@@ -155,7 +175,7 @@ test("how-it-works.md: the pieces, whether an app needs a server, and the lifecy
   const table = page.slice(page.indexOf("## Do I need a server?"), page.indexOf("## The lifecycle"));
   const rows = table.split("\n").filter((l) => l.startsWith("| ") && !l.startsWith("| The app") && !l.startsWith("|---"));
   const answers = rows.map((r) => r.split("|")[2].trim());
-  assert.deepEqual(answers.filter((a) => a === "**No**").length, 2, "a page alone, and users together live");
+  assert.deepEqual(answers.filter((a) => a === "**No**").length, 3, "a page alone, users together live, and one that works on another network");
   assert.ok(answers.filter((a) => a === "**Yes**").length >= 5, answers.join(" "));
   assert.ok(rows[0].includes("a page that works on its own") && rows[0].includes("`grain.storage`"));
   for (const need of ["is a chat", "takes payments", "keeps state shared between users", "notifies users while the app is closed"]) {

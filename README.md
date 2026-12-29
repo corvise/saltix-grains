@@ -64,7 +64,8 @@ users: a link, an e-mail address, a username, or a Saltix address with its holde
 them in the app's chat, handing over to a person (**[Support for your app](docs/support.md)**, `grain support`,
 `examples/support-agent`). Websites and DApps sign their users in with the same standard:
 **[Sign in with Saltix](docs/connect.md)** (`@saltix/connect`): into the page, for display, or into a session the
-site's server holds (`@saltix/connect/server`) — never a hosted check as the only way.
+site's server holds (`@saltix/connect/server`) — never a hosted check as the only way. One on Ethereum, Arbitrum, Base
+and the like has its visitors' Saltix sign there: **[On a website](docs/evm.md#on-a-website)** (`connectEvm`).
 
 **Safe by default; full screen only with viewport-fit=cover and the insets**: Saltix lays an app's page inside the safe
 area, below its controls; a page that declares `viewport-fit=cover` is drawn edge to edge and pads by the variables
@@ -73,9 +74,9 @@ Saltix sets. Test at the Galaxy Z Fold's sizes in `grain dev` ([AGENTS.md](AGENT
 
 | Package | What it is |
 |---|---|
-| [`@saltix/grain`](packages/grain) | the page's side of the bridge: typed `grain_*` methods, events, `inWallet()`, `appAddress()` and `appLink()` (the app's address, `chess.salt`, and the link that carries it to whoever has no Saltix), `slugLink()`, `walletLink()`, `grain.chat.open()`, `grain.layout()` (the page's safe area and the wallet's controls, as CSS variables below the wallet's own), `viewportFitCover()`, `frameFor()`, `pageColorOf()` and `frameColors()` (the frame and its colours as Saltix makes them, for tools that play the wallet), `shortAddress()` (an address as Saltix shortens it, `dsalt1qabcd…uvwxyz`), `grain.manage.open()` |
+| [`@saltix/grain`](packages/grain) | the page's side of the bridge: typed `grain_*` methods, events, `inWallet()`, `appAddress()` and `appLink()` (the app's address, `chess.salt`, and the link that carries it to whoever has no Saltix), `slugLink()`, `walletLink()`, `grain.chat.open()`, `grain.layout()` (the page's safe area and the wallet's controls, as CSS variables below the wallet's own), `viewportFitCover()`, `frameFor()`, `pageColorOf()` and `frameColors()` (the frame and its colours as Saltix makes them, for tools that play the wallet), `shortAddress()` (an address as Saltix shortens it, `tsalt1qabcd…uvwxyz`), `grain.manage.open()` |
 | [`@saltix/grain-server`](packages/server) | the server's side: check sign-ins, make and sign invoices, certify an invoice key, find payments on chain, sign the manifest and the Connect profile, the registry's calls, Address v1, key event logs checked offline, and the grain's chat (`ChatServer`, from a developer key alone); `@saltix/grain-server/web` is what runs in a page |
-| [`@saltix/connect`](packages/connect) | "Sign in with Saltix" for websites and DApps: the page's side of Saltix Connect (`createConnect`: the session, the offer as a QR code and a link, the grant checked, the connection kept), the button standard (`signInButton`, `connect.css`), the dialog (`openConnectDialog`), a site's profile read as a wallet reads it, and the server's side for a site with a session of its own (`@saltix/connect/server`: `createServerConnect` makes the offer's keys, takes the login after every check and spends the offer once; the page is its courier, `createConnect({server})`; [`packages/connect/example`](packages/connect/example) is a whole site to copy, `npm run example:connect`) ([docs/connect.md](docs/connect.md)) |
+| [`@saltix/connect`](packages/connect) | "Sign in with Saltix" for websites and DApps: the page's side of Saltix Connect (`createConnect`: the session, the offer as a QR code and a link, the grant checked, the connection kept), the button standard (`signInButton`, `connect.css`), the dialog (`openConnectDialog`), a site's profile read as a wallet reads it, and the server's side for a site with a session of its own (`@saltix/connect/server`: `createServerConnect` makes the offer's keys, takes the login after every check and spends the offer once; the page is its courier, `createConnect({server})`; [`packages/connect/example`](packages/connect/example) is a whole site to copy, `npm run example:connect`) ([docs/connect.md](docs/connect.md)); and `connectEvm`, a visitor's Saltix as the site's wallet on other EVM networks ([docs/evm.md](docs/evm.md#on-a-website)) |
 | [`@saltix/grain-cli`](packages/cli) | the `grain` command line: `init`, `pair`, `status`, `doctor`, `dev`, `lint`, `draft`, `icon`, `sign`, `bundle`, `publish`, `retire`, `show`, `profile`, `support`, `connect-profile`, `chat-spec`, `cert`, `configure`, `access`, `rate`, `bind`, `app-key`, `sponsor`, `faucet`; every command run in a project logs its steps to `.grain/log.jsonl` (codes and timings, nothing secret) |
 | [`simulator/`](simulator) | the wallet's side of the bridge in a desktop browser, for development: a preview of Saltix's Connect sheet from `connect.json` before the app opens, the page framed as Saltix frames it (inside the safe area, or edge to edge with `viewport-fit=cover`) with the wallet's controls, on a phone, the Galaxy Z Fold's sizes and an iPhone-like screen, and a chat pane |
 | [`examples/hello-grain`](examples/hello-grain) | a grain with its server: sign-in, storage, an invoice paid and found on chain, and a chat that runs from its paired key (`npm run example`) |
@@ -85,6 +86,7 @@ Saltix sets. Test at the Galaxy Z Fold's sizes in `grain dev` ([AGENTS.md](AGENT
 | [`AGENTS.md`](AGENTS.md) | the rules a coding agent (and a person) follows: an app's page (safe by default, full screen with `viewport-fit=cover`), what a page gets from Saltix (and that it gets no design tokens), checking first, naming apps and people, and work on this repository; `CLAUDE.md` points to it; [`docs/agents/`](docs/agents/README.md) goes on from it |
 | [`docs/chats.md`](docs/chats.md) | grain chats: the spec, the server, registered and certified keys, private apps and members, the console and the team's hellos, the numbers an app reports, files, and what a wallet shows and refuses |
 | [`docs/payments.md`](docs/payments.md) | payments: invoices from a registered key (a paired one: to the app's owner) or a certified key, in a chat card or from a page, finding the payment on chain, and what a wallet refuses |
+| [`docs/evm.md`](docs/evm.md) | an app on Ethereum, Arbitrum, Base and other EVM networks: from a page with viem or ethers to a Saltix app, or a website by the same provider (`connectEvm`), `evm.json`, the rules that decide whether a request is signed, what to do after each refusal and after a lost answer |
 | [`docs/support.md`](docs/support.md) | support for your app: the four forms of the support contact, `grain support`, a support address's consent, the support agent, what a user sees; and [what an agent with an address of its own still needs](docs/support-agent-address.md) |
 | [`docs/connect.md`](docs/connect.md) | Sign in with Saltix on a website or DApp, three ways with one sheet: the site's Connect profile, the button, the QR code or the link, the Connect sheet, the grant checked and the relay path a page needs (the page's own sign-in); the server's sign-in for a site with a session (the server-held mode: the library, a worked example for a DApp's back end and one for a plain website, the test plan a site runs — the login taken once, a replay, a stale `at`, a wrong signature); never a hosted check as the only way |
 | [`docs/icons.md`](docs/icons.md) | an app's icon: the standard (512 × 512, opaque, sRGB, 64 KiB, the rounded-square mask, the keyline circle), what `grain icon` makes from any picture, its checks and preview, and how it goes into the network |
@@ -216,7 +218,7 @@ npx grain profile                         # the Connect profile (connect.json): 
                                           # signed by the key file that owns the app; --clear removes it
 npx grain support @dice                   # who answers users: connect.json's support contact, checked as the network
                                           # will (a username bound to the app opens its chat); then grain profile
-npx grain support dsalt1q… --consent support-consent.json   # a Saltix address (protocol version 9) and its holder's consent
+npx grain support tsalt1q… --consent support-consent.json   # a Saltix address (protocol version 9) and its holder's consent
 SALTIX_SUPPORT_KEY=… npx grain support consent --slug dice   # the holder's side: its consent, the key from the environment
 npx grain connect-profile --origin https://dex.example --name "Example DEX" --category finance --key site.key
                                           # a website's profile, for /.well-known/salarium-connect (docs/connect.md)
@@ -556,6 +558,11 @@ const db = await grain.db.open("main", { tickets: { indexes: { byDraw: ["draw", 
 await db.collection("tickets").put("t1", { draw: 42, number: 7, won: false });
 const mine = await db.collection("tickets").query({ index: "byDraw", equals: [42] });
 db.collection("tickets").watch({ index: "byDraw", equals: [42] }, (page) => render(page.records));
+
+// The person's address and signatures on Ethereum, Arbitrum, Base and more (bridge 6; docs/evm.md): Saltix signs, the
+// app's own nodes read and send. EIP-1193, for viem, ethers and wagmi.
+const wallet = grain.evm.provider({ rpc: { 42161: "https://arb1.example/rpc" } });
+const [account] = await wallet.request({ method: "eth_requestAccounts" });   // from a tap; the person agrees once
 ```
 
 Frames without a sponsor use the relay's free share, never the user's own channel.
@@ -575,6 +582,13 @@ A lotto's tickets and a game's progress are each player's own there; what player
 chain's, live play goes through `grain.relay`, and a table only the app's owner must hold is its server's, holding
 only what a player chose to send. `grain.cloud.pick` lets the person hand the app a file of their whole cloud, read
 and never changed. `grain dev`'s simulator keeps the app's folder in memory while it runs.
+
+**Other EVM networks** (bridge version 6, Saltix 70-evm-for-apps): a sealed app names the networks it works on in
+`public/evm.json`, the person agrees to them on the Connect sheet and confirms each signature on Saltix's own sheet, with
+the phone's key or their Keystone. Saltix signs and hands the bytes back; it reaches no such network, so reading and
+sending are the app's, by nodes it names (`entry.sealed.connect`). `grain.evm.provider` is what a library takes in the
+place of `window.ethereum`; `grain dev` signs in the simulator by a test phrase, by Saltix's own rules, and `grain lint`
+checks `evm.json`. The guide: [docs/evm.md](docs/evm.md); every refusal: [docs/protocol/evm.md](docs/protocol/evm.md).
 
 **Check first, render after** (Saltix [12-grains §5.1a](docs/protocol/grains.md#51a-the-teams-sign-in-check-first-render-after)): a page for some people only (its team, a private circle)
 shows a splash (its icon and name, marked `data-grain-splash`) until `grain.signIn({ url })` resolves, then the app or a
@@ -641,7 +655,7 @@ const certified = signInvoice({ slug: "chess", to, asset: "SALT", amount: 2_500_
 const payment = await findPayment(nodeUrl, myAddress, reference);
 
 // Users through the relays, under the server key: frames both ways and notifications.
-const relay = await RelayClient.connect({ node: nodeUrl, secret: serverSecret, network: "devnet" });   // the test network's kind
+const relay = await RelayClient.connect({ node: nodeUrl, secret: serverSecret, network: "testnet" });   // the test network's kind
 await relay.notify(userGrainAddress, signNotification(
   { slug: "chess", title: "Your move", body: "Bob played e4", start: "game-7", at: Date.now() }, serverSecret, genesisHash, cert));
 await relay.send(userGrainAddress, bytes);                       // live; { keep: true } for the mailbox

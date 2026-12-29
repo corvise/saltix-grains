@@ -7,17 +7,18 @@
 // members, so that sign-ins carry member proofs; `/api/dev/rpc`, a node's wallet interface for the app's own server), and
 // a sealed grain's pages carry what Saltix serves them with, its Content-Security-Policy first. The person's cloud is
 // played in memory while it runs (`DevFiles`): the app's folder the simulator writes to, and its files at the reserved
-// paths the page reads.
+// paths the page reads. The person's key on other EVM networks is played by the simulator itself, by the chain's client
+// served to it.
 // What a file is served as and with, and what a site's paths are answered with (Saltix 67-sites), is said by the reader
 // Saltix opens apps and sites by: the chain's client (`chainModule`).
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { basename, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { siteHeaders, siteType } from "@salarium/client";
+import { siteHeaders, siteType, wasmUrl } from "@salarium/client";
 import { type AppKey, type Manifest, ROLES, chainModule, iconHash } from "@saltix/grain-server";
 import { createDevRegistry } from "@saltix/grain-server/dev";
-import { DevFiles, FILE_PIECE_MAX, FILE_WRITE_HEAD } from "@saltix/grain/rules";
+import { DEV_CLIENT, DevFiles, FILE_PIECE_MAX, FILE_WRITE_HEAD } from "@saltix/grain/rules";
 import { forOrigin, sign, originOf } from "./project.js";
 import { filesUnder, makeBundle, refusedInBundle, sealed } from "./bundle.js";
 import { ICON_FILES } from "./icon.js";
@@ -176,6 +177,11 @@ export async function serve(root: string, manifest: () => Manifest, secret: Uint
     }
     if (path === SIMULATOR.slice(0, -1)) {
       res.writeHead(302, { location: SIMULATOR }).end();
+      return;
+    }
+    if (path === DEV_CLIENT) {
+      // What the simulator reads and signs for other EVM networks by (70-evm-for-apps §9), in the browser itself.
+      res.writeHead(200, { "content-type": "application/wasm", "cache-control": "no-store" }).end(readFileSync(wasmUrl));
       return;
     }
     if (path.startsWith(SIMULATOR)) {

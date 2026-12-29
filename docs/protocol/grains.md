@@ -183,7 +183,11 @@ wraps it with types and events. The bridge version is `grain_info.bridge`:
 - **5** (2026-12-21): the app's folder of the person's cloud — `grain_files_*`, `grain_cloud_pick`, a write's pieces
   as binary messages (`window.saltix.write`), the reserved paths a page reads its files at, the `files` event and the
   codes `4404` and `4507` (§5.3). `@saltix/grain` and the simulator have it; Saltix for Android answers it from 0.4.82,
-  and an older one answers `4200`, by which `grain.db` stays the device's own.
+  and an older one answers `4200`, by which `grain.db` stays the device's own;
+- **6** (2026-12-29): the person's address and signatures on other EVM networks — `grain_evm_account`,
+  `grain_evm_signTransaction`, `grain_evm_signTypedData`, `grain_evm_signMessage` and the `evm` event — for a sealed app
+  whose bundle names the networks in `evm.json` ([Signatures on other EVM networks](evm.md)). `@saltix/grain` and the
+  simulator have it; an older Saltix answers `4200`.
 
 A grain detects a method by the version and keeps working without it; `min_host` (§2) is only for a grain that cannot.
 
@@ -199,7 +203,7 @@ the page reads it; older wallets answer `5000` and drop a longer event). Bytes t
 it again without a tap); `4100` not permitted (the manifest does not ask for it, no consent, no tap before a payment or
 before leaving the grain, or not on the app's team; a write past the app's allowance, with `data.needs`); `4200`
 unsupported method; `4290` rate limited; `4404` nothing stands at that path of the app's folder; `4507` the person's
-storage has no room for it; `-32602` invalid parameters; `5000` the wallet failed. (`@saltix/grain` adds `4900`: not
+storage has no room for it; `4902` a network the app does not name, or the wallet does not know ([evm](evm.md)); `-32602` invalid parameters; `5000` the wallet failed. (`@saltix/grain` adds `4900`: not
 in a wallet.)
 
 | Method | Consent | Returns |
@@ -227,10 +231,12 @@ in a wallet.)
 | `grain_files_pick {path?, accept?, multiple?}` (version 5) | the `storage` permission; a tap; the person picks, each time | `{files}`: what the person picked of the phone's own, put into the folder by the wallet |
 | `grain_files_allow {bytes}` (version 5) | the `storage` permission; a tap; the person's answer on the wallet's sheet | `{allowance}`: 1, 2 or 5 GiB, or all that is left |
 | `grain_cloud_pick {accept?, multiple?}` (version 5) | a tap; the person picks, each time | `{files: [{token, name, size, type}]}`: files of the person's whole cloud, read at `/.well-known/saltix-cloud/<token>` while the app runs |
+| `grain_evm_account {ask?}`, `grain_evm_signTransaction`, `grain_evm_signTypedData`, `grain_evm_signMessage` (version 6) | the person's agreement to the networks `evm.json` names; a tap and the wallet's sheet for each signature | the address there, and what was signed ([evm](evm.md)) |
 
 - **A tap first.** `grain_pay`, `grain_chat_open`, `grain_manage_open`, and asking again for what the user switched off
   on the Connect sheet (`grain_requestAddress`, `grain_notifications_allow`), work only within 5 seconds of the user's
-  tap on the grain, which the wallet records itself: the page's word, or a script calling the bridge, does not count.
+  tap on the grain, which the wallet records itself: the page's word, or a script calling the bridge, does not count. A
+  signature on another EVM network too, but for the one that may follow a signature given to a tap ([evm](evm.md)).
 - **The app's own page** (`grain_manage_open`). Only the owner's wallet signs what changes the registry record (members,
   access, server keys, manifest), so a page cannot; it can take its team there. The wallet opens the manage page of the
   grain itself (no parameter names another), at `section`, above the grain; Back returns to it. It does so only when
@@ -239,7 +245,7 @@ in a wallet.)
   `-32602`; a wallet without it answers `4200`.
 - **Events** (`saltix.on(event, handler)`): `theme {theme}` and `visibility {visible}`; `insets {safe_area, controls}`
   (version 3); `permissions` (version 4, §6.1); `files {path, kept?, here?, done?, total?}` (version 5, §5.3); `relay
-  {from, payload}` once the page opened the relay (§5.4). `back` and `payment` are reserved for later.
+  {from, payload}` once the page opened the relay (§5.4); `evm {accounts, chains, why?}` (version 6, [evm](evm.md)). `back` and `payment` are reserved for later.
 
 **The page's frame: insets and the wallet's controls (version 3).** A wallet lays a page out inside the safe area by
 default, or edge to edge when the page declares `viewport-fit=cover` (§7). It tells the page, in CSS pixels, from the

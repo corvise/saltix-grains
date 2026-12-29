@@ -8,6 +8,8 @@
  * Two modes (§15): the page's own, where the page makes the keys and checks the grant, and the server-held, where the
  * site's server does both and the page is its courier (`createConnect({server})`, `courier.ts` the wire between them;
  * `@saltix/connect/server` is the server's side, for Node, and never part of this bundle).
+ * And the visitor's key on other EVM networks (Saltix 70-evm-for-apps §10): `connectEvm`, the wallet behind the provider a
+ * mini-app has, each request by a code of its own (`ask.ts`); a site may use either, or both.
  */
 export * from "./client.js";
 export * from "./courier.js";
@@ -20,6 +22,10 @@ export * from "./grant.js";
 export * from "./seal.js";
 export * from "./relay.js";
 export * from "./session.js";
+export * from "./evm.js";
+export * from "./ask.js";
+export * from "./pagekey.js";
+export * from "./slot.js";
 export * from "./store.js";
 export * from "./verify.js";
 export * from "./node.js";

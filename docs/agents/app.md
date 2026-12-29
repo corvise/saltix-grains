@@ -79,7 +79,7 @@ Pairing makes no developer key to copy, and Saltix makes no new ones (Saltix 24-
 program's own first start runs `grain pair` once. One made before keeps working until its owner pairs a server in its
 place: the server says so at start (`warning: this server runs on a developer key made in Saltix…`), and `grain status`
 too. `app.key` holds a paired key in the same form, `salarium-app:1:<hrp>:<genesis>:<slug>:<secret>`: the network's
-address prefix (`dsalt` on the test network), the first 8 bytes of its genesis hash, the app's slug, and the server
+address prefix (`tsalt` on the test network), the first 8 bytes of its genesis hash, the app's slug, and the server
 key's Ed25519 secret. Whoever holds it speaks for the app until the owner replaces it.
 
 - Keep it in `app.key`, owner-only, in `SALTIX_APP_KEY` from a secret store, or in a file `SALTIX_APP_KEY_FILE` names
@@ -110,7 +110,7 @@ npx grain pair --app <slug> --owner <address> --genesis <16 hex>   # the command
 npm start
 ```
 
-`npm start` logs one JSON line per event. `{"event":"ready","slug":…,"address":…,"network":"devnet","spec":4}` means
+`npm start` logs one JSON line per event. `{"event":"ready","slug":…,"address":…,"network":"testnet","spec":4}` means
 the app answers. It exits with **78** when it has no key (not paired yet: `chat_unpaired`, run `grain pair`), when
 `app.key` is readable by others (`chat_key_exposed`), when the key cannot work (another network's, replaced, revoked,
 the app retired) or when `chat.json` changed under a version it served (`setupCannotWork`: an `AppKeyError` or a
@@ -188,7 +188,7 @@ and **Payments and contacts** (Saltix 19-connect [§12.1](../protocol/connect.md
 any app may ask the user to pay or to pick a contact, and the user confirms each in Saltix's own sheet (or by quick pay
 within their daily limit). No permission bit turns it on or off, so it is not something your manifest asks for and
 there is nothing to drop; `grain lint` never warns of it. The owner is named by a username, else a short address
-(`dsalt1qabcd…uvwxyz`, `shortAddress` in `@saltix/grain`), as `grain dev`'s preview shows it.
+(`tsalt1qabcd…uvwxyz`, `shortAddress` in `@saltix/grain`), as `grain dev`'s preview shows it.
 
 ```json
 {
